@@ -93,7 +93,7 @@ consent, address, password) are columns of `user_account`; the optional ones (`t
 want the current password again as `password`:
 
 - `newPassword`: set at once (`logoutOtherDevices` closes the other sessions). It cancels a waiting reset link, not a waiting change of address.
-- `notificationEmails`: addresses that also receive cycles, reminders and warnings (`;` between, 5 at most). Effective at once; a notice goes to the login address.
+- `notificationEmails`: addresses that also receive the export of each finished cycle, and nothing else: every other mail goes to the login address only (`;` between, 5 at most). Effective at once; a notice goes to the login address.
 - `loginEmail`: the address every recovery rests on; also wants the TOTP `code` if set. It only *asks*: a link goes to the **new**
   address and the change happens when it is used. The current address is told; an address another account has gets a mail saying so
   (same answer); sessions stay open.

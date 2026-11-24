@@ -167,8 +167,7 @@ function db_querie_update_user_account_login_email($db, $no_user_account, string
 // Every account that can sign in (address proved), the demo accounts excepted: whom a notice to all users goes to.
 function db_querie_select_user_account_to_notify($db): array {
 	return db_ops_rows($db,
-		"SELECT u.no_user_account, u.name, u.login_email, ne.value_str AS notification_emails, u.language FROM user_account AS u"
-		. db_querie_sql_setting_join("u", "ne", "notification_emails") . "
+		"SELECT u.no_user_account, u.name, u.login_email, u.language FROM user_account AS u
 		WHERE u.email_verified_at IS NOT NULL AND u.no_user_account NOT IN (" . ACCOUNT_DEMO_IDS_SQL . ")
 		ORDER BY u.no_user_account"
 	);
@@ -601,11 +600,10 @@ function db_querie_select_cycles_finished($db): array {
 // the accounts with no day written for 35 days, registered for more than that, not yet reminded
 function db_querie_select_user_account_inactive($db): array {
 	return db_ops_rows($db,
-		"SELECT c.no_user_account, c.name, MAX(o.last_write_db) AS last_day_written, c.login_email, ne.value_str AS notification_emails, c.language, c.inscription_date
-		FROM user_account AS c LEFT JOIN day_timeline AS o ON c.no_user_account = o.no_user_account"
-		. db_querie_sql_setting_join("c", "ne", "notification_emails") . "
+		"SELECT c.no_user_account, c.name, MAX(o.last_write_db) AS last_day_written, c.login_email, c.language, c.inscription_date
+		FROM user_account AS c LEFT JOIN day_timeline AS o ON c.no_user_account = o.no_user_account
 		WHERE c.no_user_account NOT IN (" . ACCOUNT_DEMO_IDS_SQL . ") AND c.is_inactive = 0 AND c.email_verified_at IS NOT NULL AND c.inscription_date < DATE(NOW()) - INTERVAL 35 DAY
-		GROUP BY c.no_user_account, c.name, c.login_email, ne.value_str, c.language, c.inscription_date
+		GROUP BY c.no_user_account, c.name, c.login_email, c.language, c.inscription_date
 		HAVING DATE(last_day_written) < DATE(NOW()) - INTERVAL 35 DAY OR last_day_written IS NULL
 		ORDER BY last_day_written DESC, c.no_user_account LIMIT 20"
 	);
@@ -615,11 +613,10 @@ function db_querie_select_user_account_inactive($db): array {
 // table is reduced to one MAX() per account in a derived table, joined once, rather than a subquery per account. Without the demo
 // accounts. The retention is re-evaluated on every run, so no "warned" flag exists: any activity takes the account out of both lists.
 const DB_SQL_USER_ACCOUNT_LAST_ACTIVITY =
-	"SELECT u.no_user_account, u.name, u.login_email, ne.value_str AS notification_emails, u.language,
+	"SELECT u.no_user_account, u.name, u.login_email, u.language,
 	GREATEST(u.inscription_date, COALESCE(u.last_auth_date, u.inscription_date), COALESCE(dt.last_activity, u.inscription_date),
 		COALESCE(de.last_activity, u.inscription_date), COALESCE(at.last_activity, u.inscription_date)) AS last_activity
 	FROM user_account u
-	LEFT JOIN user_setting ne ON ne.no_user_account = u.no_user_account AND ne.name = 'notification_emails'
 	LEFT JOIN (SELECT no_user_account, MAX(last_write_db) AS last_activity FROM day_timeline GROUP BY no_user_account) dt ON dt.no_user_account = u.no_user_account
 	LEFT JOIN (SELECT no_user_account, MAX(last_write_db) AS last_activity FROM day_description GROUP BY no_user_account) de ON de.no_user_account = u.no_user_account
 	LEFT JOIN (SELECT no_user_account, MAX(date_use) AS last_activity FROM auth_token GROUP BY no_user_account) at ON at.no_user_account = u.no_user_account

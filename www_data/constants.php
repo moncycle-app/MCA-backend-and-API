@@ -117,8 +117,8 @@ const ACCOUNT_DEMO_IDS_SQL = ACCOUNT_DEMO_ID_CERVICAL_MUCUS . ", " . ACCOUNT_DEM
 // The widths of the columns of user_account, and the birth years a person can give.
 const ACCOUNT_LIMIT_NICKNAME_CHARS = 255;           // user_account.name varchar(255)
 const ACCOUNT_LIMIT_REGISTER_COMMENT_CHARS = 255;   // user_account.register_comment varchar(255)
-// user_setting "notification_emails": the addresses that receive the cycles, the reminders and the warnings with the login address, as the
-// client sends and reads them and as they are stored (lower case, no duplicate).
+// user_setting "notification_emails": the addresses that receive the export of each finished cycle with the login address (no other mail),
+// as the client sends and reads them and as they are stored (lower case, no duplicate).
 const ACCOUNT_NOTIFICATION_EMAILS_SEPARATOR = ";";
 const ACCOUNT_NOTIFICATION_EMAILS_MAX = 5;                 // how many
 const ACCOUNT_LIMIT_NOTIFICATION_EMAILS_CHARS = 255;       // user_setting.value_str varchar(255)

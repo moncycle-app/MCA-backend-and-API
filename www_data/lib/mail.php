@@ -162,7 +162,7 @@ function mail_p(string $html): string {
 // A link in the text ($url escaped here).
 function mail_a(string $url, string $html): string {
 	$url = htmlspecialchars($url);
-	return "<a class=\"mc-link\" href=\"{$url}\" style=\"color:#178048;text-decoration:underline;\">{$html}</a>";
+	return "<a class=\"mc-link\" href=\"{$url}\" style=\"color:#1e824c;text-decoration:underline;\">{$html}</a>";
 }
 
 // The team's address, as a link.
@@ -173,7 +173,7 @@ function mail_contact(): string {
 // A short code, a token prefix (escaped here).
 function mail_code(string $text): string {
 	$text = htmlspecialchars($text);
-	return "<code class=\"mc-code\" style=\"background:#e9efeb;color:#14231a;border-radius:6px;padding:2px 6px;font-family:Menlo,Consolas,monospace;font-size:13px;\">{$text}</code>";
+	return "<code class=\"mc-code\" style=\"background:#e9ebe9;color:#141414;border-radius:6px;padding:2px 6px;font-family:Menlo,Consolas,monospace;font-size:13px;\">{$text}</code>";
 }
 
 // A panel of [label => value] rows (the label is plain text of the language file, the value HTML).
@@ -181,17 +181,17 @@ function mail_facts(array $rows): string {
 	$html = "";
 	foreach ($rows as $label => $value) {
 		$label = htmlspecialchars((string) $label);
-		$html .= "<tr><td class=\"mc-fact-label mc-muted\" width=\"42%\" style=\"padding:8px 12px 8px 0;font-size:14px;line-height:20px;color:#5f6e65;\">{$label}</td>"
-			. "<td class=\"mc-fact-value mc-heading\" style=\"padding:8px 0;font-size:14px;line-height:20px;font-weight:600;color:#14231a;\">{$value}</td></tr>";
+		$html .= "<tr><td class=\"mc-fact-label mc-muted\" width=\"42%\" style=\"padding:8px 12px 8px 0;font-size:14px;line-height:20px;color:#6b6f6c;\">{$label}</td>"
+			. "<td class=\"mc-fact-value mc-heading\" style=\"padding:8px 0;font-size:14px;line-height:20px;font-weight:600;color:#141414;\">{$value}</td></tr>";
 	}
 	return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:4px 0 20px 0;\"><tr>"
-		. "<td class=\"mc-panel\" bgcolor=\"#f4f8f5\" style=\"background:#f4f8f5;border:1px solid #e3ebe5;border-radius:12px;padding:8px 18px;\">"
+		. "<td class=\"mc-panel\" bgcolor=\"#ffffff\" style=\"background:#ffffff;border:1px solid #e3e5e3;border-radius:8px;padding:8px 18px;\">"
 		. "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">{$html}</table></td></tr></table>";
 }
 
 // A box: "info" (green, a tip) or "warn" (amber: "if this is not you", an erasure ahead).
 function mail_callout(string $kind, string $html): string {
-	[$background, $border, $color] = $kind === "warn" ? ["#fff7e0", "#e0a800", "#5a4300"] : ["#eaf8f0", "#32be73", "#14402a"];
+	[$background, $border, $color] = $kind === "warn" ? ["#fbefc4", "#efc21a", "#5a4300"] : ["#e4f0ea", "#1e824c", "#0f3b22"];
 	return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:4px 0 20px 0;\"><tr>"
 		. "<td class=\"mc-callout-{$kind}\" bgcolor=\"{$background}\" style=\"background:{$background};border-left:4px solid {$border};border-radius:8px;padding:14px 18px;font-size:15px;line-height:23px;color:{$color};\">{$html}</td>"
 		. "</tr></table>";
@@ -217,8 +217,8 @@ function mail_forgot_password(string $email): string {
 // What every mail shares
 // ---------------------------------------------------------------------------
 
-// Who gets what the owner is meant to read (the cycles, the reminder, the warning before an erasure): the login address and the
-// notification list, once each.
+// Who gets the export of a finished cycle: the login address and the notification list, once each. Every other mail (reminder, warning
+// before an erasure, terms) is the owner's alone and goes to the login address only: the listed addresses are for the export.
 function mail_recipients(array $account): array {
 	$list = explode(ACCOUNT_NOTIFICATION_EMAILS_SEPARATOR, $account["notification_emails"] ?? "");
 	return array_values(array_unique(array_filter(array_merge([$account["login_email"]], $list))));
@@ -429,7 +429,7 @@ function mail_send_new_login(array $account, string $name, string $prefix, strin
 function mail_send_reminder(array $account): bool {
 	mail_language($account["language"]);
 	$email = $account["login_email"];
-	return mail_send('reminder', mail_recipients($account), mail_t("reminder.subject", ["when" => mail_when()]), [
+	return mail_send('reminder', [$email], mail_t("reminder.subject", ["when" => mail_when()]), [
 		"preheader" => mail_t("reminder.preheader"),
 		"eyebrow" => mail_t("reminder.eyebrow"),
 		"title" => mail_t("reminder.title"),
@@ -446,7 +446,7 @@ function mail_send_reminder(array $account): bool {
 function mail_send_deletion_warning(array $account, int $days): bool {
 	mail_language($account["language"]);
 	$email = $account["login_email"];
-	return mail_send('deletion_warning', mail_recipients($account), mail_t("deletion_warning.subject", ["date" => date(mail_t("format.date"), strtotime("+$days days"))]), [
+	return mail_send('deletion_warning', [$email], mail_t("deletion_warning.subject", ["date" => date(mail_t("format.date"), strtotime("+$days days"))]), [
 		"preheader" => mail_t("deletion_warning.preheader", ["days" => $days]),
 		"eyebrow" => mail_t("deletion_warning.eyebrow"),
 		"title" => mail_t("deletion_warning.title"),
@@ -461,12 +461,12 @@ function mail_send_deletion_warning(array $account, int $days): bool {
 	]);
 }
 
-// The notice of new terms of service to the whole account (login address and notifications). $url and $effective_date ("YYYY-MM-DD") are
-// the caller's, checked by it (script/terms_notice.php): the template escapes the URL all the same.
+// The notice of new terms of service, to the login address. $url and $effective_date ("YYYY-MM-DD") are the caller's, checked by it
+// (script/terms_notice.php): the template escapes the URL all the same.
 function mail_send_terms_update(array $account, string $url, string $effective_date): bool {
 	mail_language($account["language"]);
 	$day = mail_long_date($effective_date);
-	return mail_send('terms_update', mail_recipients($account), mail_t("terms_update.subject", ["day" => $day]), [
+	return mail_send('terms_update', [$account["login_email"]], mail_t("terms_update.subject", ["day" => $day]), [
 		"preheader" => mail_t("terms_update.preheader", ["day" => $day]),
 		"eyebrow" => mail_t("terms_update.eyebrow"),
 		"title" => mail_t("terms_update.title"),
@@ -491,7 +491,7 @@ function mail_cycle_file(string $format, string $color, string $tint, string $ab
 		<td width="52" valign="top" style="padding:0 14px 16px 0;">
 			<div style="width:52px;line-height:30px;text-align:center;border-radius:8px;background:{$tint};color:{$color};font-size:12px;font-weight:700;letter-spacing:.6px;">{$format}</div>
 		</td>
-		<td valign="top" class="mc-text" style="padding:4px 0 16px 0;font-size:14px;line-height:21px;color:#3b4a41;">{$about}</td>
+		<td valign="top" class="mc-text" style="padding:4px 0 16px 0;font-size:14px;line-height:21px;color:#141414;">{$about}</td>
 	</tr>
 	HTML;
 }
@@ -504,7 +504,7 @@ function mail_send_cycle(array $account, string $first_day, string $last_day, in
 	$settings_url = APP_URL . "settings#notifications";
 	$marks = ["first" => $first_day, "last" => $last_day, "n" => $nb_days];
 	$files_html = mail_cycle_file("PDF", "#b03a2e", "#fbeceb", $about["pdf"])
-		. mail_cycle_file("CSV", "#178048", "#e3f6eb", $about["csv"])
+		. mail_cycle_file("CSV", "#1e824c", "#e4f0ea", $about["csv"])
 		. mail_cycle_file("NFP", "#3949ab", "#eaecf8", $about["nfp"]);
 	return mail_send('cycle', mail_recipients($account), mail_t("cycle.subject", $marks), [
 		"preheader" => mail_t("cycle.preheader", $marks),
@@ -516,7 +516,7 @@ function mail_send_cycle(array $account, string $first_day, string $last_day, in
 				mail_t("cycle.fact_cycle") => htmlspecialchars(mail_t("cycle.range", $marks)),
 				mail_t("cycle.fact_duration") => htmlspecialchars(mail_t("cycle.duration", $marks)),
 			])
-			. "<div class=\"mc-heading\" style=\"padding:4px 0 14px 0;font-size:16px;font-weight:700;color:#14231a;\">" . htmlspecialchars(mail_t("cycle.attachments")) . "</div>"
+			. "<div class=\"mc-heading\" style=\"padding:4px 0 14px 0;font-size:16px;font-weight:600;color:#141414;\">" . htmlspecialchars(mail_t("cycle.attachments")) . "</div>"
 			. "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">{$files_html}</table>",
 		"ps" => htmlspecialchars($opt_out) . " " . mail_a($settings_url, htmlspecialchars(mail_t("cycle.manage"))),
 		"ps_text" => $opt_out . "\n" . $settings_url,

@@ -144,12 +144,12 @@ return [
 
 	// A quiet account, then an account about to be erased
 	"reminder.subject" => "Comment allez-vous\u{a0}? ({when})",
-	"reminder.preheader" => "Votre tableau vous attend, et nous sommes là si besoin.",
+	"reminder.preheader" => "Votre tableau n'a pas reçu de nouvelle observation depuis quelques semaines.",
 	"reminder.eyebrow" => "Des nouvelles",
 	"reminder.title" => "Tout va bien\u{a0}?",
 	"reminder.quiet" => "Cela fait quelques semaines que votre tableau n'a pas reçu de nouvelle observation.",
 	"reminder.pause" => "Si vous avez fait une pause, aucun souci\u{a0}: vos observations sont conservées et vous pouvez reprendre quand vous le souhaitez.",
-	"reminder.feedback" => "<strong>Votre avis nous aide.</strong> Une question, une idée, quelque chose qui ne vous convient pas dans l'application\u{a0}? {@contact.reply} Nous lisons chaque message.",
+	"reminder.feedback" => "Une question, une idée, quelque chose qui ne vous convient pas dans l'application\u{a0}? {@contact.reply} Nous lisons tout.",
 	"reminder.button" => "Ouvrir mon tableau",
 	"reminder.ps" => "Vous ne souhaitez plus utiliser MONCYCLE.APP\u{a0}? Ignorez ce mail, vous n'en recevrez pas d'autre.",
 
@@ -176,15 +176,15 @@ return [
 	"cycle.preheader" => "Votre cycle de {n} jours est terminé : PDF, CSV et NFP en pièces jointes.",
 	"cycle.eyebrow" => "Cycle terminé",
 	"cycle.title" => "Votre cycle est terminé",
-	"cycle.intro" => "Voici l’export complet de votre cycle, dans trois formats, pour le consulter, le partager ou le conserver.",
+	"cycle.intro" => "Voici l’export de votre cycle, en trois formats.",
 	"cycle.range" => "du {first} au {last}",
 	"cycle.duration" => "{@lifetime.days}",
 	"cycle.fact_cycle" => "Cycle",
 	"cycle.fact_duration" => "Durée",
 	"cycle.attachments" => "Dans les pièces jointes",
-	"cycle.about_pdf" => "Le tableau de votre cycle, à partager avec votre moniteur ou votre instructrice.",
+	"cycle.about_pdf" => "Le tableau de votre cycle, à montrer à votre moniteur ou votre instructrice.",
 	"cycle.about_csv" => "Vos observations jour par jour, à ouvrir dans LibreOffice ou Microsoft Excel pour une analyse plus détaillée.",
-	"cycle.about_nfp" => "Le fichier NFP contient toutes les données de ce cycle dans un format d’échange\u{a0}: conservez-le comme sauvegarde, vous pourrez le réimporter dans moncycle.app depuis {@app.settings}, section «\u{a0}Importer un fichier NFP\u{a0}». Il est également compatible avec d’autres applications si vous souhaitez migrer vos données.",
+	"cycle.about_nfp" => "Toutes les données de ce cycle dans un format d’échange\u{a0}: gardez-le comme sauvegarde, vous pourrez le réimporter depuis {@app.settings}, section «\u{a0}Importer un fichier NFP\u{a0}». D’autres applications le lisent aussi.",
 	"cycle.opt_out" => "Cet envoi est automatique. Vous pouvez le désactiver à tout moment\u{a0}: ouvrez «\u{a0}Réglages\u{a0}», section «\u{a0}{@app.cycles_by_email}\u{a0}», puis décochez «\u{a0}Recevoir chaque cycle par e-mail\u{a0}».",
 	"cycle.manage" => "Gérer cet envoi",
 ];

@@ -43,7 +43,7 @@ nickname can) stays as it is.
 |---|---|---|---|
 | `subject` | text | yes | the subject, also the `<title>` (`mail_send()` adds it) |
 | `preheader` | text | yes | the line a mailbox shows after the subject (hidden in the mail itself); one sentence, not a repeat of the subject |
-| `eyebrow` | text | no | the small green label above the title |
+| `eyebrow` | text | no | the small green line above the title |
 | `title` | text | no | the heading of the mail |
 | `greeting` | text | yes | "Bonjour Alice," (the nickname as it is: the template escapes it) |
 | `content` | HTML | yes | the message, made of the components below |
@@ -107,19 +107,20 @@ The mails reuse words the web app shows («⚙️ Réglages», «Cycles par e-ma
 
 ## Colours
 
-`#32be73` is the brand: the band on top of the card, the wordmark, the button. White text on it does not read (contrast 2.4:1), so the
-button text is the dark green `#06301a` (6:1), in both themes. On a light background a link or a small text is `#178048` (5:1);
-on the dark card it is `#5fd696` (9:1).
+The mails use the web app's own colours (MCA-web-APP `src/css/theme.css`), so that a mail and the sign-in page look alike: change them together.
+The button is `--green` with white text, uppercase; "cycle" in the wordmark (weight 800) and the links are `--green-ink`. The four
+squares of the logo (`#ac2433`, `#fbca0b`, `#1e824c`, `#ffffff`) are the same in both themes: the `mc-logo-*` classes pin them against the
+dark rules (Gmail's own inversion cannot be stopped).
 
 | | Light | Dark |
 |---|---|---|
-| page | `#eef3ef` | `#0c120f` |
-| card | `#ffffff`, border `#e0e8e2` | `#161f1a`, border `#26332b` |
-| heading | `#14231a` | `#eef5f0` |
-| text | `#3b4a41` | `#c4d1c8` |
-| muted | `#5f6e65` | `#8b9a90` |
-| link | `#178048` | `#5fd696` |
-| panel | `#f4f8f5` | `#1e2923` |
+| page | `#ffffff` | `#000000` |
+| card | `#f5f6f5`, border `#e3e5e3` | `#121212`, border `#2c2c2c` |
+| heading, text | `#141414` | `#ececec` |
+| muted | `#6b6f6c` | `#9a9e9b` |
+| button (hover) | `#1e824c` (`#166339`) | `#23955a` (`#2aa866`) |
+| "cycle", link | `#1e824c` | `#3fc47c` |
+| panel | `#ffffff`, border `#e3e5e3` | `#1c1c1c`, border `#2c2c2c` |
 
 Dark mode: Apple Mail, iOS Mail, Outlook for Mac/iOS, Thunderbird follow `prefers-color-scheme`; Outlook.com and the Outlook apps
 take the `[data-ogsc]` / `[data-ogsb]` rules; the Gmail apps ignore both and invert the colours themselves. Outlook for Windows

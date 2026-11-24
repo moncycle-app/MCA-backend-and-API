@@ -73,7 +73,7 @@ if (MAINTENANCE_MODE) {
 }
 
 if (!is_null($test_email)) {
-	$sent = mail_send_terms_update(["name" => "Test", "login_email" => $test_email, "notification_emails" => "", "language" => $language], $url, $date);
+	$sent = mail_send_terms_update(["name" => "Test", "login_email" => $test_email,"language" => $language], $url, $date);
 	echo ($sent ? "trial mail sent to " : "COULD NOT send the trial mail to ") . $test_email . PHP_EOL;
 	exit($sent ? 0 : 1);
 }
@@ -86,7 +86,7 @@ foreach ($accounts as $account) {
 	if (mail_send_terms_update($account, $url, $date)) $sent++;
 	else {
 		$failed++;
-		echo "COULD NOT send to {$account["login_email"]} (and {$account["notification_emails"]})" . PHP_EOL;
+		echo "COULD NOT send to {$account["login_email"]}" . PHP_EOL;
 	}
 }
 echo "{$sent} sent, {$failed} failed" . PHP_EOL;

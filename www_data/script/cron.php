@@ -101,14 +101,14 @@ foreach (db_querie_select_user_account_inactive($db) as $account) {
 	log_context(["uid" => intval($account["no_user_account"])]);
 	$handled++;
 	if ($dry_run) {
-		echo "[dry run] would send a reminder to {$account["login_email"]} (and {$account["notification_emails"]})" . PHP_EOL;
+		echo "[dry run] would send a reminder to {$account["login_email"]}" . PHP_EOL;
 		continue;
 	}
 	$sent = mail_send_reminder($account);
 	log_cron_count($sent ? "sent" : "ko");
 	if (!$sent) $failed++;
 	if ($sent) db_querie_update_is_inactive($db, $account["no_user_account"], 1);
-	echo ($sent ? "reminder sent to " : "COULD NOT send a reminder to ") . "{$account["login_email"]} (and {$account["notification_emails"]})" . PHP_EOL;
+	echo ($sent ? "reminder sent to " : "COULD NOT send a reminder to ") . $account["login_email"] . PHP_EOL;
 }
 log_cron_step("reminders", $handled, $failed);
 
@@ -119,13 +119,13 @@ foreach (db_querie_select_user_account_to_warn_before_deletion($db, ACCOUNT_INAC
 	log_context(["uid" => intval($account["no_user_account"])]);
 	$handled++;
 	if ($dry_run) {
-		echo "[dry run] would send a deletion warning to {$account["login_email"]} (and {$account["notification_emails"]})" . PHP_EOL;
+		echo "[dry run] would send a deletion warning to {$account["login_email"]}" . PHP_EOL;
 		continue;
 	}
 	$sent = mail_send_deletion_warning($account, ACCOUNT_INACTIVITY_WARNING_DAYS_BEFORE);
 	log_cron_count($sent ? "sent" : "ko");
 	if (!$sent) $failed++;
-	echo ($sent ? "deletion warning sent to " : "COULD NOT send a deletion warning to ") . "{$account["login_email"]} (and {$account["notification_emails"]})" . PHP_EOL;
+	echo ($sent ? "deletion warning sent to " : "COULD NOT send a deletion warning to ") . $account["login_email"] . PHP_EOL;
 }
 log_cron_step("deletion_warnings", $handled, $failed);
 

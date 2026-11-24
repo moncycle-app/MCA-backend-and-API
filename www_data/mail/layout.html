@@ -28,6 +28,7 @@
 	<style>table, td, div, p, a { font-family: Arial, Helvetica, sans-serif !important; }</style>
 	<![endif]-->
 	<style>
+		/* The colours are those of the web app (css/theme.css): --green for a button, --green-ink for "cycle" and links. */
 		:root { color-scheme: light dark; supported-color-schemes: light dark; }
 		body { margin: 0 !important; padding: 0 !important; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
 		/* Not "collapse": it disables border-radius on the cells of the card and the panels. */
@@ -35,7 +36,7 @@
 		img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; }
 		a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
 		u + #body a { color: inherit; text-decoration: none; }
-		.mc-button:hover { background: #2aa864 !important; }
+		.mc-button:hover { background: #166339 !important; }
 
 		@media only screen and (max-width: 620px) {
 			.mc-outer { padding: 16px 8px !important; }
@@ -50,36 +51,45 @@
 		/* Dark: Apple Mail, iOS Mail, Outlook for Mac and iOS, Thunderbird, Hey... The Gmail apps ignore it and invert on their own:
 		   the light colours are chosen to invert well. */
 		@media (prefers-color-scheme: dark) {
-			.mc-page { background: #0c120f !important; }
-			.mc-card { background: #161f1a !important; border-color: #26332b !important; }
-			.mc-heading { color: #eef5f0 !important; }
-			.mc-text, .mc-text p, .mc-text li { color: #c4d1c8 !important; }
-			.mc-muted { color: #8b9a90 !important; }
-			.mc-link { color: #5fd696 !important; }
-			.mc-eyebrow { background: #173325 !important; color: #5fd696 !important; }
-			.mc-panel { background: #1e2923 !important; border-color: #2a3830 !important; }
-			.mc-divider { border-color: #26332b !important; }
-			.mc-code { background: #26332b !important; color: #eef5f0 !important; }
-			.mc-callout-warn { background: #2b2410 !important; border-color: #f0be1e !important; }
+			.mc-page { background: #000000 !important; }
+			.mc-card { background: #121212 !important; border-color: #2c2c2c !important; }
+			.mc-heading { color: #ececec !important; }
+			.mc-text, .mc-text p, .mc-text li { color: #ececec !important; }
+			.mc-muted { color: #9a9e9b !important; }
+			.mc-link, .mc-eyebrow, .mc-logo-cycle { color: #3fc47c !important; }
+			.mc-button-cell, .mc-button { background: #23955a !important; }
+			.mc-button:hover { background: #2aa866 !important; }
+			/* The four squares of the logo are the same in every theme. */
+			.mc-logo-red { background: #ac2433 !important; }
+			.mc-logo-yellow { background: #fbca0b !important; }
+			.mc-logo-green { background: #1e824c !important; }
+			.mc-logo-white { background: #ffffff !important; }
+			.mc-panel { background: #1c1c1c !important; border-color: #2c2c2c !important; }
+			.mc-divider { border-color: #2c2c2c !important; }
+			.mc-code { background: #232323 !important; color: #ececec !important; }
+			.mc-callout-warn { background: #261f04 !important; border-color: #efc21a !important; }
 			.mc-callout-warn, .mc-callout-warn p { color: #f3dc93 !important; }
-			.mc-callout-info { background: #173325 !important; border-color: #32be73 !important; }
-			.mc-callout-info, .mc-callout-info p { color: #c9f0da !important; }
+			.mc-callout-info { background: #152c20 !important; border-color: #23955a !important; }
+			.mc-callout-info, .mc-callout-info p { color: #d4f0e0 !important; }
 		}
 		/* The same for Outlook.com and the Outlook apps, which mark their own dark mode with these attributes. */
-		[data-ogsc] .mc-heading { color: #eef5f0 !important; }
-		[data-ogsc] .mc-text, [data-ogsc] .mc-text p, [data-ogsc] .mc-text li { color: #c4d1c8 !important; }
-		[data-ogsc] .mc-muted { color: #8b9a90 !important; }
-		[data-ogsc] .mc-link { color: #5fd696 !important; }
-		[data-ogsc] .mc-eyebrow { color: #5fd696 !important; }
-		[data-ogsb] .mc-page { background: #0c120f !important; }
-		[data-ogsb] .mc-card { background: #161f1a !important; }
-		[data-ogsb] .mc-eyebrow { background: #173325 !important; }
-		[data-ogsb] .mc-panel { background: #1e2923 !important; }
+		[data-ogsc] .mc-heading { color: #ececec !important; }
+		[data-ogsc] .mc-text, [data-ogsc] .mc-text p, [data-ogsc] .mc-text li { color: #ececec !important; }
+		[data-ogsc] .mc-muted { color: #9a9e9b !important; }
+		[data-ogsc] .mc-link, [data-ogsc] .mc-eyebrow, [data-ogsc] .mc-logo-cycle { color: #3fc47c !important; }
+		[data-ogsb] .mc-page { background: #000000 !important; }
+		[data-ogsb] .mc-card { background: #121212 !important; }
+		[data-ogsb] .mc-button-cell, [data-ogsb] .mc-button { background: #23955a !important; }
+		[data-ogsb] .mc-logo-red { background: #ac2433 !important; }
+		[data-ogsb] .mc-logo-yellow { background: #fbca0b !important; }
+		[data-ogsb] .mc-logo-green { background: #1e824c !important; }
+		[data-ogsb] .mc-logo-white { background: #ffffff !important; }
+		[data-ogsb] .mc-panel { background: #1c1c1c !important; }
 	</style>
 </head>
-<body id="body" class="mc-page" style="margin:0;padding:0;background:#eef3ef;word-spacing:normal;">
+<body id="body" class="mc-page" style="margin:0;padding:0;background:#ffffff;word-spacing:normal;">
 	<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;">{{preheader}}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
-	<table role="presentation" class="mc-page" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef3ef" style="background:#eef3ef;">
+	<table role="presentation" class="mc-page" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background:#ffffff;">
 	<tr><td align="center" class="mc-outer" style="padding:32px 12px;">
 		<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td><![endif]-->
 		<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
@@ -92,47 +102,45 @@
 							<!-- Each square rounds its own outer corner: a radius on the table is lost where a reader drops overflow:hidden. -->
 							<table role="presentation" cellpadding="0" cellspacing="0" border="0">
 								<tr>
-									<td width="11" height="11" bgcolor="#ac2433" style="width:11px;height:11px;font-size:0;line-height:0;background:#ac2433;border-radius:4px 0 0 0;">&nbsp;</td>
-									<td width="11" height="11" bgcolor="#fbca0b" style="width:11px;height:11px;font-size:0;line-height:0;background:#fbca0b;border-radius:0 4px 0 0;">&nbsp;</td>
+									<td class="mc-logo-red" width="11" height="11" bgcolor="#ac2433" style="width:11px;height:11px;font-size:0;line-height:0;background:#ac2433;border-radius:4px 0 0 0;">&nbsp;</td>
+									<td class="mc-logo-yellow" width="11" height="11" bgcolor="#fbca0b" style="width:11px;height:11px;font-size:0;line-height:0;background:#fbca0b;border-radius:0 4px 0 0;">&nbsp;</td>
 								</tr>
 								<tr>
-									<td width="11" height="11" bgcolor="#1e824c" style="width:11px;height:11px;font-size:0;line-height:0;background:#1e824c;border-radius:0 0 0 4px;">&nbsp;</td>
-									<td width="11" height="11" bgcolor="#ffffff" style="width:11px;height:11px;font-size:0;line-height:0;background:#ffffff;border-radius:0 0 4px 0;">&nbsp;</td>
+									<td class="mc-logo-green" width="11" height="11" bgcolor="#1e824c" style="width:11px;height:11px;font-size:0;line-height:0;background:#1e824c;border-radius:0 0 0 4px;">&nbsp;</td>
+									<td class="mc-logo-white" width="11" height="11" bgcolor="#ffffff" style="width:11px;height:11px;font-size:0;line-height:0;background:#ffffff;border-radius:0 0 4px 0;">&nbsp;</td>
 								</tr>
 							</table>
 						</td>
-						<td valign="middle" class="mc-heading" style="font-size:21px;line-height:24px;font-weight:700;letter-spacing:-.3px;color:#14231a;">mon<span style="color:#32be73;">cycle</span>.app</td>
+						<td valign="middle" class="mc-heading" style="font-size:21px;line-height:24px;font-weight:500;color:#141414;">mon<span class="mc-logo-cycle" style="color:#1e824c;font-weight:800;">cycle</span>.app</td>
 					</tr></table>
 				</a>
 			</td></tr>
 
 			<!-- Card -->
-			<tr><td class="mc-card" bgcolor="#ffffff" style="background:#ffffff;border:1px solid #e0e8e2;border-radius:20px;overflow:hidden;">
+			<tr><td class="mc-card" bgcolor="#f5f6f5" style="background:#f5f6f5;border:1px solid #e3e5e3;border-radius:10px;overflow:hidden;">
 				<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-					<tr><td height="6" bgcolor="#32be73" style="height:6px;line-height:6px;font-size:0;background:#32be73;border-radius:20px 20px 0 0;">&nbsp;</td></tr>
-
 					<tr><td class="mc-pad" style="padding:34px 40px 0 40px;">
 						{{#eyebrow}}
-						<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:14px;"><tr>
-							<td class="mc-eyebrow" bgcolor="#e3f6eb" style="background:#e3f6eb;color:#178048;border-radius:999px;padding:5px 12px;font-size:12px;line-height:16px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;">{{eyebrow}}</td>
+						<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:10px;"><tr>
+							<td class="mc-eyebrow" style="color:#1e824c;padding:0;font-size:13px;line-height:18px;font-weight:600;">{{eyebrow}}</td>
 						</tr></table>
 						{{/eyebrow}}
 						{{#title}}
-						<h1 class="mc-heading mc-title" style="margin:0 0 18px 0;font-size:26px;line-height:33px;font-weight:700;letter-spacing:-.4px;color:#14231a;">{{title}}</h1>
+						<h1 class="mc-heading mc-title" style="margin:0 0 18px 0;font-size:24px;line-height:31px;font-weight:600;color:#141414;">{{title}}</h1>
 						{{/title}}
-						<p class="mc-heading" style="margin:0 0 14px 0;font-size:17px;line-height:26px;font-weight:600;color:#14231a;">{{greeting}}</p>
+						<p class="mc-heading" style="margin:0 0 14px 0;font-size:16px;line-height:26px;font-weight:600;color:#141414;">{{greeting}}</p>
 					</td></tr>
 
 					<!-- The body of the mail: HTML made by the code, with the components of docs/mail.md. -->
-					<tr><td class="mc-pad mc-text" style="padding:0 40px;font-size:16px;line-height:26px;color:#3b4a41;">
+					<tr><td class="mc-pad mc-text" style="padding:0 40px;font-size:16px;line-height:26px;color:#141414;">
 						{{{content}}}
 					</td></tr>
 
 					{{#button_url}}
 					<tr><td class="mc-pad" style="padding:12px 40px 8px 40px;">
 						<table role="presentation" class="mc-button-table" cellpadding="0" cellspacing="0" border="0"><tr>
-							<td class="mc-button-cell" bgcolor="#32be73" style="background:#32be73;border-radius:12px;">
-								<a class="mc-button" href="{{button_url}}" target="_blank" style="display:inline-block;padding:15px 28px;border-radius:12px;background:#32be73;color:#06301a;font-size:16px;line-height:20px;font-weight:700;text-decoration:none;mso-padding-alt:0;">
+							<td class="mc-button-cell" bgcolor="#1e824c" style="background:#1e824c;border-radius:8px;">
+								<a class="mc-button" href="{{button_url}}" target="_blank" style="display:inline-block;padding:12px 24px;border-radius:8px;background:#1e824c;color:#ffffff;font-size:14px;line-height:20px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;text-decoration:none;mso-padding-alt:0;">
 									<!--[if mso]><i style="mso-font-width:150%;mso-text-raise:30pt" hidden>&emsp;</i><![endif]-->
 									<span style="mso-text-raise:15pt;">{{button_label}}</span>
 									<!--[if mso]><i style="mso-font-width:150%;" hidden>&emsp;&#8203;</i><![endif]-->
@@ -142,42 +150,42 @@
 					</td></tr>
 					{{/button_url}}
 					{{#button_note}}
-					<tr><td class="mc-pad mc-muted" style="padding:6px 40px 0 40px;font-size:14px;line-height:21px;color:#5f6e65;">{{button_note}}</td></tr>
+					<tr><td class="mc-pad mc-muted" style="padding:6px 40px 0 40px;font-size:14px;line-height:21px;color:#6b6f6c;">{{button_note}}</td></tr>
 					{{/button_note}}
 					{{#button_url}}
 					<tr><td class="mc-pad" style="padding:18px 40px 0 40px;">
 						<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-							<td class="mc-panel" bgcolor="#f4f8f5" style="background:#f4f8f5;border:1px solid #e3ebe5;border-radius:12px;padding:14px 16px;font-size:13px;line-height:19px;">
-								<span class="mc-muted" style="color:#5f6e65;">{{button_fallback}}</span><br />
-								<a class="mc-link" href="{{button_url}}" style="color:#178048;word-break:break-all;text-decoration:underline;">{{button_url}}</a>
+							<td class="mc-panel" bgcolor="#ffffff" style="background:#ffffff;border:1px solid #e3e5e3;border-radius:8px;padding:14px 16px;font-size:13px;line-height:19px;">
+								<span class="mc-muted" style="color:#6b6f6c;">{{button_fallback}}</span><br />
+								<a class="mc-link" href="{{button_url}}" style="color:#1e824c;word-break:break-all;text-decoration:underline;">{{button_url}}</a>
 							</td>
 						</tr></table>
 					</td></tr>
 					{{/button_url}}
 
 					<tr><td class="mc-pad" style="padding:30px 40px 0 40px;">
-						<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="mc-divider" style="border-top:1px solid #e6ece8;font-size:0;line-height:0;">&nbsp;</td></tr></table>
+						<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="mc-divider" style="border-top:1px solid #e3e5e3;font-size:0;line-height:0;">&nbsp;</td></tr></table>
 					</td></tr>
-					<tr><td class="mc-pad mc-text" style="padding:20px 40px 0 40px;font-size:16px;line-height:26px;color:#3b4a41;">
+					<tr><td class="mc-pad mc-text" style="padding:20px 40px 0 40px;font-size:16px;line-height:26px;color:#141414;">
 						{{signoff}}<br />
-						<a href="{{site_url}}" class="mc-heading" style="color:#14231a;font-weight:700;text-decoration:none;">mon<span style="color:#32be73;">cycle</span>.app</a>
+						<a href="{{site_url}}" class="mc-heading" style="color:#141414;font-weight:500;text-decoration:none;">mon<span class="mc-logo-cycle" style="color:#1e824c;font-weight:800;">cycle</span>.app</a>
 					</td></tr>
 					{{#ps}}
-					<tr><td class="mc-pad mc-muted" style="padding:16px 40px 0 40px;font-size:14px;line-height:21px;color:#5f6e65;">{{{ps}}}</td></tr>
+					<tr><td class="mc-pad mc-muted" style="padding:16px 40px 0 40px;font-size:14px;line-height:21px;color:#6b6f6c;">{{{ps}}}</td></tr>
 					{{/ps}}
 					<tr><td style="height:34px;line-height:34px;font-size:0;">&nbsp;</td></tr>
 				</table>
 			</td></tr>
 
 			<!-- Footer: why this mail came. -->
-			<tr><td class="mc-muted" align="center" style="padding:22px 24px 0 24px;font-size:12px;line-height:18px;color:#5f6e65;text-align:center;">
+			<tr><td class="mc-muted" align="center" style="padding:22px 24px 0 24px;font-size:12px;line-height:18px;color:#6b6f6c;text-align:center;">
 				{{footer_auto}}<br />
 				{{why}}
 			</td></tr>
-			<tr><td class="mc-muted" align="center" style="padding:12px 24px 0 24px;font-size:12px;line-height:18px;color:#5f6e65;text-align:center;">
-				<a class="mc-link" href="{{site_url}}" style="color:#178048;text-decoration:none;font-weight:600;">moncycle.app</a>
+			<tr><td class="mc-muted" align="center" style="padding:12px 24px 0 24px;font-size:12px;line-height:18px;color:#6b6f6c;text-align:center;">
+				<a class="mc-link" href="{{site_url}}" style="color:#1e824c;text-decoration:none;font-weight:600;">moncycle.app</a>
 				&nbsp;·&nbsp;
-				<a class="mc-link" href="mailto:{{contact_email}}" style="color:#178048;text-decoration:none;font-weight:600;">{{contact_email}}</a>
+				<a class="mc-link" href="mailto:{{contact_email}}" style="color:#1e824c;text-decoration:none;font-weight:600;">{{contact_email}}</a>
 			</td></tr>
 		</table>
 		<!--[if mso]></td></tr></table><![endif]-->
