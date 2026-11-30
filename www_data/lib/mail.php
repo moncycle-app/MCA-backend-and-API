@@ -46,7 +46,7 @@ function mail_smtp_settings(#[\SensitiveParameter] string $url): array {
 
 // Sends one mail. $kind names it in the log, which keeps nothing else of it but how many addresses and files (never an address, a
 // subject or a body: several hold a link that opens an account). $body is the slots of the template (the subject added), or a whole HTML
-// page of its own (the weekly report). $text is the plain-text part: with slots, its body only (the frame adds greeting, link, sign-off
+// page of its own. $text is the plain-text part: with slots, its body only (the frame adds greeting, link, sign-off
 // and footer, layout.txt; null = the "content" slot as text), otherwise the whole text. Empty addresses are skipped; $attachments is [file name => content];
 // $log_fields is what the caller adds to the log line. An answer goes to MAIL_REPLY_TO. True when the SMTP server took it; never throws.
 function mail_send(string $kind, array $to, string $subject, array|string $body, ?string $text = null, array $attachments = [], array $log_fields = []): bool {

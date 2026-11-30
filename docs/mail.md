@@ -8,8 +8,6 @@ Every mail to a user (`lib/mail.php`) is made of three things, each in its place
 | the words | `www_data/res/lang/<language>/mail.php` (`fr/mail.php`) | every text a user reads: subjects, titles, sentences, labels, date formats. **The only file to translate.** |
 | the code | `www_data/lib/mail.php` | which mail says what, with which values. **No word a user reads.** |
 
-The weekly report of the team (`lib/weekly_report.php`) is not one of them: it has a page of its own.
-
 `tests/mail_preview/run.sh` renders every mail to `tests/mail_preview/out/index.html` (each in light, dark and phone width, with its
 subject, addresses and text part), sends nothing and touches no database. It also checks that the language file and the code agree:
 every key a mail asks for exists, every key of the file is asked for. Run it after any change to a mail or to the layout.
@@ -73,7 +71,7 @@ slots, nothing escaped, and one blank line between blocks. The mail gives no tex
 `content` slot (a paragraph or a row on its own line, the cells of a row joined by `: `, a link as `label (url)`), so that no sentence
 is written twice; the frame adds the greeting, the button as its label and link, the note, the PS, the sign-off and the footer. `ps`
 is HTML and is made text the same way, or is the `ps_text` the mail gives (the cycle mail, whose PS links to a page).
-`mail_send()` takes a `$text` only for a page of its own (the weekly report).
+`mail_send()` takes a `$text` only for a page of its own (a whole HTML body).
 
 ### Contact
 
