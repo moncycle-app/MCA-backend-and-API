@@ -294,7 +294,10 @@ const DAY_INPUT_FIELDS = [
 	"codifiedBleedingObservation", "codifiedBleedingBrown", "codifiedMucusSensation", "codifiedMucusObservation", "codifiedNumberObservations", "codifiedPainObservations",
 	"comment", "lastWriteClientUtc",
 ];
-const DAY_OUTPUT_ONLY_FIELDS = ["cycleStartDate", "cycleDay", "lastWriteDb"];
+const DAY_OUTPUT_ONLY_FIELDS = ["cycleStartDate", "cycleDay", "lastWriteDb", "revision"];
+
+// The largest day revision an If-Match can name: day_timeline.revision is an INT UNSIGNED.
+const DAY_REVISION_MAX = 4294967295;
 
 // The codes of the "issues" of a 400 validation_failed: what is wrong with ONE field of a body, a query string or a path.
 const INPUT_ISSUE_CODES = [
@@ -454,6 +457,7 @@ const LOG_EVENTS = [
 	"account.deleted" => "info",
 	"data.day_saved" => "info",
 	"data.day_cleared" => "info",
+	"data.day_revision_mismatch" => "info",
 	"data.description_saved" => "info",
 	"data.description_deleted" => "info",
 	"data.import" => "info",

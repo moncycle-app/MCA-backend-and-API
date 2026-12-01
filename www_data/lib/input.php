@@ -18,7 +18,7 @@ declare(strict_types=1);
 // What a request may say. Every endpoint reads its path, its query string and its body through here and collects the problems as
 // issues {"field", "code", "message"} (codes: INPUT_ISSUE_CODES), so that one 400 `validation_failed` tells the client everything that
 // is wrong at once. A message names the field, the type that came and what is expected; it never holds the value sent (a password, a
-// code, the text of a day). `field` is `stampColor`, `freeMucusSensation[2]`, `query.from` or `path.date`.
+// code, the text of a day). `field` is `stampColor`, `freeMucusSensation[2]`, `query.from`, `path.date` or a header (`If-Match`).
 
 require_once __DIR__ . "/date.php";
 require_once __DIR__ . "/http.php";
@@ -220,6 +220,27 @@ function input_timestamp(mixed $value, string $field, array &$issues): ?string {
 function input_last_write(array $values, array &$issues, string $prefix = ""): string {
 	$utc = input_timestamp($values["lastWriteClientUtc"] ?? null, $prefix . "lastWriteClientUtc", $issues);
 	return $utc && $utc >= TIMESTAMP_STORABLE_MIN && $utc <= TIMESTAMP_STORABLE_MAX ? $utc : date('Y-m-d H:i:s');
+}
+
+// ---------------------------------------------------------------------------
+// The headers
+// ---------------------------------------------------------------------------
+
+// The condition of a write of a day, `If-Match`: null when absent, "*" (only if the day has a row), or the revision the client saw ("0":
+// only if it has none). One strong ETag only, as GET /api/v3/day/{date} gives it: a weak one (W/"7"), a list or a bare number is an
+// issue, so that a client that means a condition never writes without one.
+function input_if_match(array &$issues): int|string|null {
+	$value = $_SERVER['HTTP_IF_MATCH'] ?? null;
+	if (is_null($value)) return null;
+	$value = is_string($value) ? trim($value) : "";
+	if ($value === "*") return "*";
+	if (preg_match('/\A"(0|[1-9][0-9]*)"\z/', $value, $m)) {
+		if (strlen($m[1]) <= 10 && intval($m[1]) <= DAY_REVISION_MAX) return intval($m[1]);
+		$issues[] = input_issue("If-Match", "out_of_range", "'If-Match' names a revision over " . DAY_REVISION_MAX . ".");
+		return null;
+	}
+	$issues[] = input_issue("If-Match", "invalid_value", "'If-Match' must be * or one revision in double quotes, as the ETag of GET /day/{date} gives it: \"7\" (\"0\" for a day never written).");
+	return null;
 }
 
 // ---------------------------------------------------------------------------

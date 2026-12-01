@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """GET/POST/DELETE /day: writing a day replaces it whole, reading it back, what is refused, which write wins."""
 import datetime
+import json
 
 from moncycle import *
 
@@ -210,3 +211,154 @@ class LateWrites(ApiTest):
         # another device with a right clock: its moment is now, which is later than the DB clock of the first write
         now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.assertStatus(a.post("day/" + D, {"stampColor": "Green", "lastWriteClientUtc": now}), 200)
+
+
+def if_match(value):
+    return {"headers": {"If-Match": value}}
+
+
+class Revisions(ApiTest):
+    """Each write of a day moves its revision by one; If-Match makes a write conditional on the revision the client saw."""
+
+    def test_a_day_is_revision_1_when_made_and_grows_by_one_at_each_write_and_clear(self):
+        a = Account()
+        self.assertEqual(a.post("day/" + D, {"stampColor": "Red"}).data["revision"], 1)
+        self.assertEqual(a.post("day/" + D, {"stampColor": "Red"}).data["revision"], 2)   # the same content is a write too
+        self.assertEqual(a.delete("day/" + D).headers["ETag"], '"3"')
+        r = a.get("day/" + D)
+        self.assertEqual((r.data["revision"], r.headers["ETag"]), (3, '"3"'))
+        self.assertEqual([d["revision"] for d in a.get("timeline_sync").data["days"]], [3])
+        self.assertEqual([d["revision"] for d in a.get("day?dates=" + D).data], [3])
+
+    def test_a_date_never_written_is_revision_0(self):
+        a = Account()
+        r = a.get("day/2026-01-01")
+        self.assertEqual((r.data["revision"], r.headers["ETag"]), (0, '"0"'))
+        self.assertEqual(a.delete("day/2026-01-01").headers["ETag"], '"0"')   # nothing to clear, still no row
+
+    def test_a_write_on_the_revision_it_saw_goes_through_and_answers_the_new_one(self):
+        a = Account()
+        a.post("day/" + D, {"stampColor": "Red"})
+        r = a.post("day/" + D, {"stampColor": "Green"}, **if_match('"1"'))
+        self.assertStatus(r, 200)
+        self.assertEqual((r.data["revision"], r.headers["ETag"]), (2, '"2"'))
+        self.assertStatus(a.post("day/" + D, {"stampColor": "Yellow"}, **if_match(r.headers["ETag"])), 200)   # chained, no read between
+
+    def test_a_write_on_an_older_revision_is_412_with_the_day_as_it_is_and_nothing_is_written(self):
+        a = Account()
+        a.post("day/" + D, {"stampColor": "Red", "freeMucusObservation": ["creamy"], "comment": "theirs"})
+        a.post("day/" + D, {"stampColor": "Red", "freeMucusObservation": ["creamy"], "comment": "theirs again"})
+        r = a.post("day/" + D, {"stampColor": "Green", "comment": "mine"}, **if_match('"1"'))
+        self.assertError(r, 412, "revision_mismatch")
+        current = r.error["details"]["current"]
+        self.assertEqual(current, a.get("day/" + D).data)   # the shape of GET /day/{date}
+        self.assertEqual((current["revision"], current["comment"], current["freeMucusObservation"]), (2, "theirs again", ["creamy"]))
+
+    def test_a_clear_on_an_older_revision_is_412_and_on_the_right_one_goes_through(self):
+        a = Account()
+        a.post("day/" + D, {"stampColor": "Red"})
+        a.post("day/" + D, {"stampColor": "Green"})
+        r = a.delete("day/" + D, **if_match('"1"'))
+        self.assertError(r, 412, "revision_mismatch")
+        self.assertEqual((r.error["details"]["current"]["stampColor"], a.get("day/" + D).data["stampColor"]), ("Green", "Green"))
+        r = a.delete("day/" + D, **if_match('"2"'))
+        self.assertStatus(r, 204)
+        self.assertEqual(r.headers["ETag"], '"3"')
+        self.assertEqual(a.get("day/" + D).data["stampColor"], None)
+
+    def test_if_match_0_is_only_if_the_day_has_no_row(self):
+        a = Account()
+        r = a.post("day/" + D, {"stampColor": "Red"}, **if_match('"0"'))
+        self.assertStatus(r, 201)
+        r = a.post("day/" + D, {"stampColor": "Green"}, **if_match('"0"'))
+        self.assertError(r, 412, "revision_mismatch")
+        self.assertEqual(r.error["details"]["current"]["stampColor"], "Red")
+
+    def test_if_match_star_is_only_if_the_day_has_a_row(self):
+        a = Account()
+        r = a.post("day/" + D, {"stampColor": "Red"}, **if_match("*"))
+        self.assertError(r, 412, "revision_mismatch")
+        current = r.error["details"]["current"]
+        self.assertEqual((current["date"], current["revision"], current["stampColor"], current["comment"]), (D, 0, None, ""))
+        self.assertEqual(a.get("day/" + D).data["revision"], 0)   # nothing was written
+        self.assertError(a.delete("day/" + D, **if_match("*")), 412, "revision_mismatch")
+        a.post("day/" + D, {"stampColor": "Red"})
+        self.assertStatus(a.post("day/" + D, {"stampColor": "Green"}, **if_match("*")), 200)
+
+    def test_a_malformed_if_match_is_a_400_naming_the_header(self):
+        a = Account()
+        a.post("day/" + D, {"stampColor": "Red"})
+        for value in ('1', '"x"', '"-1"', 'W/"1"', '"1", "2"', '""', '"01"', '"99999999999"'):
+            with self.subTest(value=value):
+                self.assertIssues(a.post("day/" + D, {"stampColor": "Green"}, **if_match(value)), "If-Match")
+                self.assertIssues(a.delete("day/" + D, **if_match(value)), "If-Match")
+        self.assertEqual(a.get("day/" + D).data["revision"], 1)
+
+    def test_a_right_if_match_skips_the_clocks(self):
+        a = Account()
+        a.post("day/" + D, {"stampColor": "Red", "lastWriteClientUtc": "2026-10-01T10:00:00Z"})
+        late = {"stampColor": "Green", "lastWriteClientUtc": "2026-10-01T09:00:00Z"}
+        self.assertError(a.post("day/" + D, late), 409, "stale_write")   # without If-Match: as before
+        self.assertStatus(a.post("day/" + D, late, **if_match('"1"')), 200)
+        self.assertError(a.delete("day/%s?lastWriteClientUtc=2026-10-01T08:00:00Z" % D), 409, "stale_write")
+        self.assertStatus(a.delete("day/%s?lastWriteClientUtc=2026-10-01T08:00:00Z" % D, **if_match('"2"')), 204)
+
+    def test_a_day_read_with_its_revision_can_be_sent_back_and_the_revision_is_ignored(self):
+        a = Account()
+        a.post("day/" + D, {"stampColor": "Red"})
+        a.post("day/" + D, {"stampColor": "Red"})
+        d = a.get("day/" + D).data
+        d["revision"] = 99
+        r = a.post("day/" + D, d)
+        self.assertStatus(r, 200)
+        self.assertEqual(r.data["revision"], 3)
+
+    def test_an_nfp_import_moves_the_revisions(self):
+        src = Account()
+        src.post("day/2026-09-20", {"cycleFirstDay": True, "stampColor": "Red"})
+        f = src.get("export/nfp?from=2026-09-01&to=2026-09-30").json
+        self.assertNotIn("revision", json.dumps(f))   # the NFP format is fixed
+        dst = Account()
+        dst.post("day/2026-09-20", {"stampColor": "Green"})
+        self.assertStatus(dst.post("import?override=true", f), 200)
+        self.assertEqual(dst.get("day/2026-09-20").data["revision"], 2)
+
+
+class Labels(ApiTest):
+    def test_a_new_name_in_free_other_is_a_400_and_the_day_is_unchanged(self):
+        a = Account()
+        a.post("day/" + D, {"stampColor": "Red", "freeMucusSensation": ["wet"]})
+        r = a.post("day/" + D, {"stampColor": "Green", "freeOther": ["brand new"]})
+        self.assertIssues(r, "freeOther")
+        d = a.get("day/" + D).data
+        self.assertEqual((d["stampColor"], d["freeMucusSensation"], d["freeOther"], d["revision"]), ("Red", ["wet"], [], 1))
+
+
+# A family emoji (two people joined by U+200D ZERO WIDTH JOINER), a RIGHT-TO-LEFT MARK, a SOFT HYPHEN and a private-use character: all text.
+KEPT = "\U0001F469‍\U0001F467 ‏مرحبا cer­vix "
+
+
+class Texts(ApiTest):
+    """What the server does to a text: line endings as \\n, control characters out, trimmed; nothing else."""
+
+    def test_a_comment_keeps_joiners_marks_and_soft_hyphens_byte_for_byte(self):
+        a = Account()
+        self.assertEqual(a.post("day/" + D, {"comment": KEPT}).data["comment"], KEPT)
+        self.assertEqual(a.get("day/" + D).data["comment"].encode("utf-8"), KEPT.encode("utf-8"))
+
+    def test_a_comment_has_its_line_endings_made_lf_its_controls_removed_and_is_trimmed(self):
+        a = Account()
+        sent = " \n\t one\r\ntwo\rthree\x00\x07\x1b\tfour \r\n "
+        self.assertEqual(a.post("day/" + D, {"comment": sent}).data["comment"], "one\ntwo\nthree\tfour")
+
+    def test_the_limit_counts_the_cleaned_text(self):
+        a = Account()
+        r = a.post("day/" + D, {"comment": "  " + "é" * 256 + "\x00\x07" + "é" * 256 + "\r\n"})
+        self.assertStatus(r, 201)
+        self.assertEqual(r.data["comment"], "é" * 512)
+
+    def test_a_label_name_is_cleaned_the_same_way_then_lower_cased(self):
+        a = Account()
+        r = a.post("day/" + D, {"freeMucusObservation": ["  Cer­vix \U0001F469‍\U0001F467\x07 "]})
+        self.assertEqual(r.data["freeMucusObservation"], ["cer­vix \U0001F469‍\U0001F467"])
+        self.assertEqual([d["name"] for d in a.get("description").data], ["cer­vix \U0001F469‍\U0001F467"])

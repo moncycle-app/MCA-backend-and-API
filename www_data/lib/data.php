@@ -39,8 +39,12 @@ function data_day(array $row, ?string $cycle, ?array $descriptions = null): arra
 
 // One day read from the database.
 function data_construct_day($db, string $date, $no_user_account): array {
+	return data_day_of_row($db, $date, db_querie_select_day_timeline($db, $date, $no_user_account), $no_user_account);
+}
+
+// The day of a row already read (null: a date never written), with its cycle and its descriptions.
+function data_day_of_row($db, string $date, ?array $row, $no_user_account): array {
 	$cycle = db_querie_select_cycle($db, $date, $no_user_account);
-	$row = db_querie_select_day_timeline($db, $date, $no_user_account);
 	if (is_null($row)) return data_day(["date_obs" => $date], $cycle);
 	return data_day($row, $cycle, db_querie_select_all_day_description_for_day_timeline($db, $no_user_account, $row["no_day"]));
 }
@@ -111,27 +115,41 @@ function data_write_day($db, int $no_user_account, string $date, ?array $existin
 	return $no_day;
 }
 
-// Inside the write's transaction: the account held, then the stored day (null when none), or false when the day was written after the
-// moment the write carries (a device that was offline replaying an old change). The same moment is not later: a write sent twice goes
-// through. The stored moment counts as at most the DB's own, so that a client whose clock runs ahead cannot shut the others out.
-function data_day_for_write($db, int $no_user_account, string $date, string $last_write_client_UTC): array|false|null {
+// Inside the write's transaction: the account held, then the stored day ("existing", null when none) and whether the write is refused
+// ("refused": null, "stale_write" or "revision_mismatch").
+// - With $if_match (input_if_match(): a revision, "0" for no row, or "*" for any row), the client says which version it saw: any other
+//   is a revision_mismatch, answered with the day as it is ("current", the JSON of GET /api/v3/day/{date}, built from the row read here,
+//   under the lock). A match skips the clocks: the client has proved it saw the latest version, a clock running late must not stop it.
+// - Without it, the clocks: stale_write when the day was written after the moment the write carries (a device that was offline replaying an
+//   old change). The same moment is not later: a write sent twice goes through. The stored moment counts as at most the DB's own, so that a
+//   client whose clock runs ahead cannot shut the others out.
+function data_day_for_write($db, int $no_user_account, string $date, string $last_write_client_UTC, int|string|null $if_match = null): array {
 	db_querie_select_user_account_for_update($db, $no_user_account);
 	$existing = db_querie_select_day_timeline($db, $date, $no_user_account);
-	if (is_null($existing)) return null;
-	log_context(["day" => intval($existing["no_day"])]);
-	if (empty($existing["last_write_client_UTC"])) return $existing;
+	if (!is_null($existing)) log_context(["day" => intval($existing["no_day"])]);
+
+	if (!is_null($if_match)) {
+		$revision = is_null($existing) ? 0 : intval($existing["revision"]);
+		if ($if_match === "*" ? !is_null($existing) : $if_match === $revision) return ["existing" => $existing, "refused" => null];
+		log_event("data.day_revision_mismatch", ["dt" => $date, "ifm" => $if_match, "drv" => $revision]);
+		return ["existing" => $existing, "refused" => "revision_mismatch", "current" => day_format_to_json(data_day_of_row($db, $date, $existing, $no_user_account))];
+	}
+
+	if (is_null($existing) || empty($existing["last_write_client_UTC"])) return ["existing" => $existing, "refused" => null];
 	$last_write = empty($existing["last_write_db"]) ? $existing["last_write_client_UTC"] : min($existing["last_write_client_UTC"], $existing["last_write_db"]);
-	return $last_write > $last_write_client_UTC ? false : $existing;
+	return ["existing" => $existing, "refused" => $last_write > $last_write_client_UTC ? "stale_write" : null];
 }
 
-// A day checked by day_format_validate(), with its descriptions (created when a name is new), in one transaction. True when the day is
-// new, null when the stored day is later than the write. The log names the day and the descriptions made, never the ones the day
-// carries (one join would give back what the day holds). A new name in `freeOther` is refused (nothing is written): the answer is then the
-// name of that field.
-function data_save_day($db, int $no_user_account, string $date, array $day, string $last_write_client_UTC): bool|string|null {
-	$saved = db_ops_transaction($db, function () use ($db, $no_user_account, $date, $day, $last_write_client_UTC) {
-		$existing = data_day_for_write($db, $no_user_account, $date, $last_write_client_UTC);
-		if ($existing === false) return null;
+// A day checked by day_format_validate(), with its descriptions (created when a name is new), in one transaction, on the condition of
+// $if_match (data_day_for_write()). Answers ["outcome" => "created" | "updated" | "stale_write" | "revision_mismatch" | "unknown_label",
+// "current" => the day as it is, for a revision_mismatch, "field" => the field, for an unknown_label]. A new name in `freeOther` is an
+// unknown_label: nothing is written. The log names the day and the descriptions made, never the ones the day carries (one join would give
+// back what the day holds).
+function data_save_day($db, int $no_user_account, string $date, array $day, string $last_write_client_UTC, int|string|null $if_match = null): array {
+	$saved = db_ops_transaction($db, function () use ($db, $no_user_account, $date, $day, $last_write_client_UTC, $if_match) {
+		$for_write = data_day_for_write($db, $no_user_account, $date, $last_write_client_UTC, $if_match);
+		if (!is_null($for_write["refused"])) return ["outcome" => $for_write["refused"], "current" => $for_write["current"] ?? null];
+		$existing = $for_write["existing"];
 
 		$known = [];
 		$no_descriptions = [];
@@ -139,33 +157,35 @@ function data_save_day($db, int $no_user_account, string $date, array $day, stri
 		foreach ([DESCRIPTION_TYPE_UNDEFINED => 'freeOther', DESCRIPTION_TYPE_OBSERVATION => 'freeMucusObservation', DESCRIPTION_TYPE_SENSATION => 'freeMucusSensation'] as $type => $field) {
 			foreach ($day[$field] ?? [] as $name) {
 				$description = data_resolve_description($db, $no_user_account, $name, $type, $last_write_client_UTC, $known);
-				if (is_null($description)) return $field;
+				if (is_null($description)) return ["outcome" => "unknown_label", "field" => $field];
 				$no_descriptions[] = $description["id"];
 				if ($description["created"]) $created[] = $description["id"];
 			}
 		}
 
 		log_context(["day" => data_write_day($db, $no_user_account, $date, $existing, day_format_from_json($day), $no_descriptions, $last_write_client_UTC)]);
-		return [is_null($existing), $created];
+		return ["outcome" => is_null($existing) ? "created" : "updated", "created" => $created];
 	});
-	if (is_null($saved) || is_string($saved)) return $saved;
+	if (!in_array($saved["outcome"], ["created", "updated"], true)) return $saved;
 
-	[$is_new, $created] = $saved;
-	log_event("data.day_saved", ["dt" => $date, "new" => $is_new, "dsc" => $created ?: null]);
-	return $is_new;
+	log_event("data.day_saved", ["dt" => $date, "new" => $saved["outcome"] === "created", "dsc" => $saved["created"] ?: null]);
+	return ["outcome" => $saved["outcome"]];
 }
 
 // The row stays, empty and stamped: that is how the sync tells the other clients the day is gone. A date never written has nothing to
-// clear and logs nothing. False when the stored day is later than the clear.
-function data_clear_day($db, int $no_user_account, string $date, string $last_write_client_UTC): bool {
-	[$cleared_row, $cleared] = db_ops_transaction($db, function () use ($db, $no_user_account, $date, $last_write_client_UTC) {
-		$existing = data_day_for_write($db, $no_user_account, $date, $last_write_client_UTC);
-		if ($existing === false) return [false, false];
-		if (!is_null($existing)) data_write_day($db, $no_user_account, $date, $existing, [], [], $last_write_client_UTC);
-		return [!is_null($existing), true];
+// clear and logs nothing. On the condition of $if_match, as data_save_day(). Answers ["outcome" => "cleared" | "stale_write" |
+// "revision_mismatch", "revision" => the revision the day is left with (0: no row), "current" => the day as it is, for a revision_mismatch].
+function data_clear_day($db, int $no_user_account, string $date, string $last_write_client_UTC, int|string|null $if_match = null): array {
+	$cleared = db_ops_transaction($db, function () use ($db, $no_user_account, $date, $last_write_client_UTC, $if_match) {
+		$for_write = data_day_for_write($db, $no_user_account, $date, $last_write_client_UTC, $if_match);
+		if (!is_null($for_write["refused"])) return ["outcome" => $for_write["refused"], "current" => $for_write["current"] ?? null];
+		$existing = $for_write["existing"];
+		if (is_null($existing)) return ["outcome" => "cleared", "revision" => 0, "row" => false];
+		data_write_day($db, $no_user_account, $date, $existing, [], [], $last_write_client_UTC);
+		return ["outcome" => "cleared", "revision" => intval($existing["revision"]) + 1, "row" => true];
 	});
 
-	if ($cleared_row) log_event("data.day_cleared", ["dt" => $date]);
+	if (!empty($cleared["row"])) log_event("data.day_cleared", ["dt" => $date]);
 	return $cleared;
 }
 

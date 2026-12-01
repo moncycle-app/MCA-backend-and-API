@@ -101,6 +101,8 @@ Every key the code can write. The first block is on every line.
 | `day` | Day id (`no_day`). On every line of a request about one day, even when the write is refused. |
 | `dt` | The `date_obs` of a day. |
 | `new` | The row was created by this write. |
+| `ifm` | The day revision a write's `If-Match` named (a number, or `*` for "any"). |
+| `drv` | The day's revision when the write was refused (`0`: the date has no row). |
 | `dsc` | Description id (`no_day_description`), on every line of a request about one description; on `data.day_saved` the ids of the descriptions the save created (never the ones the day carries). |
 | `dry` | The import, or the cron run, was a dry run (the cron's lines carry it only when it is): the counts of a step are then what it would do. |
 | `ovr` | The import was allowed to overwrite days (`override`). |
@@ -162,6 +164,7 @@ Every key the code can write. The first block is on every line.
 | `account.deleted` | info | `why`, `ndy`, `nds` | An account erased, by its owner or for inactivity (RGPD). |
 | `data.day_saved` | info | `day`, `dt`, `new`, `dsc` | Written once the transaction has committed. |
 | `data.day_cleared` | info | `day`, `dt` | Nothing is logged for a date that had never been written. |
+| `data.day_revision_mismatch` | info | `day`, `dt`, `ifm`, `drv` | A `POST` or `DELETE /api/v3/day/{date}` refused with `412 revision_mismatch`: the day is not the version its `If-Match` named. Nothing was written. `day` is absent for a date with no row. |
 | `data.description_saved` | info | `dsc`, `new`, `tch` | `tch` on a rename or a retype: the days it re-stamped. |
 | `data.description_deleted` | info | `dsc`, `tch` | `tch`: the days it re-stamped (the links go with the description). |
 | `data.import` | info | `dry`, `ovr`, `rd`, `cr`, `ow`, `nds`, `dt0`, `dt1`, `day0`, `day1`, `dsc0`, `dsc1` | One line per import, not per day. A dry run writes nothing and so has no bounds. A refused or rolled-back import logs nothing but its `http.request`. |

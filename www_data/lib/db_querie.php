@@ -456,11 +456,11 @@ function db_querie_delete_linked_day_descriptions($db, $no_day, $no_day_descript
 }
 
 // A day shows its labels by name and type: renaming, retyping or deleting one changes the days it is on for the sync, though their rows
-// do not change, so they are stamped.
+// do not change, so they are stamped, and their revision moves (a client holding the old name would write it back as a new label).
 function db_querie_update_day_timeline_touch_day_description($db, $no_user_account, $no_day_description): int {
 	return db_ops_exec($db,
 		"UPDATE day_timeline AS dt JOIN link_day_timeline_day_description AS ld ON ld.no_day = dt.no_day
-		SET dt.last_write_db = CURRENT_TIMESTAMP
+		SET dt.last_write_db = CURRENT_TIMESTAMP, dt.revision = dt.revision + 1
 		WHERE ld.no_day_description = :no_day_description AND dt.no_user_account = :no_user_account",
 		["no_day_description" => $no_day_description, "no_user_account" => $no_user_account]
 	);
@@ -500,7 +500,7 @@ function db_querie_select_day_timelines_range($db, string $start_date, ?string $
 	return db_ops_rows($db,
 		"SELECT no_day, date_obs, day_not_observed, fc_bleeding, fc_bleeding_brown, fc_mucus_sensation, fc_mucus_observation, fc_number_observations,
 		fc_pain, fc_arrow, stamp, temperature, time_temp_taken, is_peak, counter_start,
-		union_sex, cycle_1st_day, observation_paused, comment, last_write_client_UTC, last_write_db
+		union_sex, cycle_1st_day, observation_paused, comment, last_write_client_UTC, last_write_db, revision
 		FROM day_timeline
 		WHERE no_user_account = :no_user_account AND date_obs >= :start_date AND (:end_date IS NULL OR date_obs < :end_date)
 		ORDER BY date_obs ASC",
@@ -521,12 +521,14 @@ function db_querie_select_day_timeline_dates_frame($db, string $start_date, stri
 	);
 }
 
+// Revision 0: the db_querie_update_day_timeline() that always follows makes it 1, the revision of a day written once.
 function db_querie_insert_day_timeline($db, string $date, $no_user_account): string {
-	return db_ops_insert($db, "INSERT INTO day_timeline (no_user_account, date_obs, stamp) VALUES (:no_user_account, :date, '')", ["no_user_account" => $no_user_account, "date" => $date]);
+	return db_ops_insert($db, "INSERT INTO day_timeline (no_user_account, date_obs, stamp, revision) VALUES (:no_user_account, :date, '', 0)", ["no_user_account" => $no_user_account, "date" => $date]);
 }
 
 // What a day holds ($fields: day_format_from_json(); one left out is written empty). last_write_db is set here, not by ON UPDATE: a
-// write that changes only the labels a day carries must still reach the sync.
+// write that changes only the labels a day carries must still reach the sync. Every write moves the revision by one, even one that
+// changes nothing: a client that sent If-Match learns that its write is the one stored.
 function db_querie_update_day_timeline($db, string $date, $no_user_account, string $last_write_client_UTC, array $fields = []): int {
 	$fields += [
 		"stamp" => '', "fc_bleeding" => null, "fc_bleeding_brown" => null, "fc_mucus_sensation" => null, "fc_mucus_observation" => null,
@@ -538,7 +540,7 @@ function db_querie_update_day_timeline($db, string $date, $no_user_account, stri
 		fc_mucus_observation = :fc_mucus_observation, fc_number_observations = :fc_number_observations, fc_pain = :fc_pain, fc_arrow = :fc_arrow, temperature = :temp, time_temp_taken = :htemp,
 		is_peak = :is_peak, union_sex = :union_sex, cycle_1st_day = :cycle_1st_day, day_not_observed = :day_not_observed,
 		observation_paused = :observation_paused, comment = :comment, counter_start = :counter_start, last_write_client_UTC = :last_write_client_UTC,
-		last_write_db = CURRENT_TIMESTAMP
+		last_write_db = CURRENT_TIMESTAMP, revision = revision + 1
 		WHERE date_obs = :date AND no_user_account = :no_user_account",
 		$fields + ["last_write_client_UTC" => $last_write_client_UTC, "date" => $date, "no_user_account" => $no_user_account]
 	);

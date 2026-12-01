@@ -73,14 +73,19 @@ Also:
   `db_ops.php`). A read answers what the caller needs: a list of rows, one row or `null`, a column, a scalar; a write answers a row count,
   an insert the new id. No business logic.
 - **`data.php`** what the app does with its data: `data_day` (a day built from its row, its cycle and its descriptions, no query: the
-  sync, `GET /api/v3/day` and the exports all go through it), `data_construct_day` (one day read), `data_days_range`,
-  `data_descriptions_by_day`, `data_sync` (the answer of `GET /api/v3/timeline_sync`),
-  `data_save_description` (create, or rename / retype: partial), `data_save_day` / `data_write_day` (the one way a day is written, by
-  the API and the NFP import alike), `data_resolve_description`, `data_reactivate_account`, and the two SQL files of `script/db/`:
+  sync, `GET /api/v3/day` and the exports all go through it), `data_construct_day` (one day read) and `data_day_of_row` (the same from a
+  row already read), `data_days_range`, `data_descriptions_by_day`, `data_sync` (the answer of `GET /api/v3/timeline_sync`),
+  `data_save_description` (create, or rename / retype: partial), `data_save_day` / `data_clear_day` / `data_write_day` (the one way a day is
+  written, by the API and the NFP import alike; every write moves the day's `revision` by one), `data_day_for_write` (inside the write's
+  transaction, under the account lock: the stored day, and the refusal of a write, `revision_mismatch` for an `If-Match` that names another
+  revision, with the current day built from that same row, or `stale_write` by the clocks when no `If-Match` was sent), `data_resolve_description`, `data_reactivate_account`, and the two SQL files of `script/db/`:
   `data_init_database` (schema, plus demo when `DEMO_ENABLED`, into a database with no table) and `data_reload_demo_accounts` (the
   hourly reset of `script/demo_reset.php`).
 - **`day_format.php`** a day in its shapes: DB columns to and from the JSON day (`day_format_to_json` / `_from_json`), and the
-  rules to store one (`day_format_validate`, `_fc_code`, `_fc_mucus_letters`, `_clean_text`, `_time`). The only file that knows the packed
+  rules to store one (`day_format_validate`, `_fc_code`, `_fc_mucus_letters`, `_clean_text`, `_time`). `day_format_clean_text()` is the
+  one cleaning of every client text (comment, label names, nickname, `discoveredComment`, token name, NFP and CSV): `\r\n` and `\r` to
+  `\n`, the controls (`\p{Cc}`) out but `\n` and `\t`, trimmed; nothing else (format characters such as the emoji joiner U+200D, private use and
+  unassigned code points are text; no normalisation), as "Texts you send" in the YAML says. The only file that knows the packed
   `stamp` and the `fc_*` columns: the FertilityCare note is never one string in the database or the API (`fc_bleeding`, `fc_bleeding_brown`,
   `fc_mucus_sensation`, `fc_mucus_observation`, `fc_number_observations`, `fc_pain`). The NFP file is where the parts of bleeding and the
   mucus letters are written together, and nowhere else (`nfp_format_bleeding_note`, `nfp_format_note_to_day`); the CSV and the PDF read that.
@@ -238,17 +243,20 @@ the code follows the file, never the other way round, and a refactor, a fix or a
   `api_start()`); a request with no `Origin` is not a browser's and passes.
 - **Types.** A body or query field a function reads as a string is checked `is_string()` first: a client can send a list, an object or
   a number (`?date[]=`, `"password":["x"]`, a cookie `MONCYCLEAPP_TOKEN[]=x`), and PHP throws a `TypeError`. A text from a client bound
-  for a varchar goes through `day_format_text()` (string, cleaned, within the `*_LIMIT_*_CHARS` limit) before the DB; a number through
-  its `*_STORABLE_*` range. The DB must never be the one to refuse a value.
+  for a varchar goes through `day_format_text()` (string, cleaned by `day_format_clean_text()`, within the `*_LIMIT_*_CHARS` limit counted
+  after cleaning) before the DB; a number through its `*_STORABLE_*` range. The DB must never be the one to refuse a value. The cleaning
+  is part of the contract ("Texts you send"): it removes controls and trims, it never removes or rewrites what a user reads as text.
 - **Sync.** `GET /api/v3/timeline_sync` selects on `last_write_db` (the DB clock), never on `last_write_client_UTC`. Any write of a day goes
-  through `db_querie_update_day_timeline()`, which stamps it; a change that alters what a day *shows* without touching its row (a description
-  renamed, retyped or deleted) must stamp the days itself (`db_querie_update_day_timeline_touch_description`). The descriptions come whole in
-  every sync: that is how a deletion reaches a client.
-- **Late writes.** A write of a day carries the client's own moment (`lastWriteClientUtc`) and the write made last wins:
-  `data_save_day()` / `data_clear_day()` refuse one older than the stored day (`data_day_is_newer()`, inside the account lock) and the
-  endpoint answers 409 `stale_write`; the same moment goes through, so a write sent twice is harmless. The stored moment counts as at
-  most `last_write_db`, so a client whose clock runs ahead cannot shut the others out. The NFP import does not compare: it is an
-  explicit overwrite.
+  through `db_querie_update_day_timeline()`, which stamps it and moves its `revision`; a change that alters what a day *shows* without touching
+  its row (a description renamed, retyped or deleted) must stamp the days and move their revision itself
+  (`db_querie_update_day_timeline_touch_day_description`). The descriptions come whole in every sync: that is how a deletion reaches a client.
+- **Late writes.** Two guards, in `data_day_for_write()`, inside the account lock. With `If-Match` (`POST` / `DELETE /api/v3/day/{date}`,
+  read by `input_if_match()`), the write happens only on the revision the client names (`"0"`: no row, `*`: a row), else 412
+  `revision_mismatch` with `details.current`, the day as `GET` shows it; a match skips the clocks. Without it, the client's own moment
+  (`lastWriteClientUtc`) decides and the write made last wins: one older than the stored day is 409 `stale_write`; the same moment goes
+  through, so a write sent twice is harmless. The stored moment counts as at most `last_write_db`, so a client whose clock runs ahead cannot
+  shut the others out. `GET`, `POST` and `DELETE /api/v3/day/{date}` answer the day's revision as `ETag`. The NFP import does not compare: it
+  is an explicit overwrite, and moves the revisions. The NFP file never carries `revision`.
 - **One writer per account.** A transaction that reads then inserts (a day, a label, a link) starts with
   `db_querie_select_user_account_for_update()`, or two concurrent requests both find the row missing and the unique key throws.
   `data_save_day`, `data_clear_day`, `data_save_description` and `nfp_import_write_plan` do; a new write path must too. A unique key

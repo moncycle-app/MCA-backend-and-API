@@ -19,6 +19,12 @@ class Settings(ApiTest):
         d = a.get("account").data
         self.assertEqual((d["nickname"], d["research"], d["method"]), ("New", True, "cervicalMucus"))
 
+    def test_a_nickname_keeps_an_emoji_sequence_loses_its_controls_and_is_trimmed(self):
+        a = Account()
+        r = a.post("account", {"nickname": " \U0001F469‍\U0001F467‏ M\x00B\x1b \r\n"})
+        self.assertStatus(r, 200)
+        self.assertEqual(a.get("account").data["nickname"], "\U0001F469‍\U0001F467‏ MB")
+
     def test_an_empty_body_is_valid_and_changes_nothing(self):
         r = Account().post("account", {})
         self.assertStatus(r, 200)

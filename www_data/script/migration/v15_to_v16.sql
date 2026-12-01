@@ -138,6 +138,12 @@ ALTER TABLE `day_timeline`
 DROP IF EXISTS `fc_score`,
 ALGORITHM=INSTANT;
 
+-- The version of a day, moved by one at each write of it (or of a label it carries): a client sends the one it saw as If-Match, and a
+-- write made on an older version is refused (412 revision_mismatch). A day already stored was written once at least: 1.
+ALTER TABLE `day_timeline`
+ADD COLUMN IF NOT EXISTS `revision` int(10) unsigned NOT NULL DEFAULT 1,
+ALGORITHM=INSTANT;
+
 -- The version of the schema, which the code checks at every request (APP_VERSION, constants.php): a database that says another
 -- number is not served (503 schema_mismatch). Every migration ends by setting it to its own number.
 INSERT INTO `key_value` (`key`, `value`) VALUES ('schema_version', 16) ON DUPLICATE KEY UPDATE `value` = 16;

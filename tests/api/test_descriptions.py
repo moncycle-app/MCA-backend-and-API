@@ -54,6 +54,22 @@ class Descriptions(ApiTest):
         a.post("description/%d" % did, {"name": "milky"})
         self.assertEqual(a.get("day/2026-09-20").data["freeMucusObservation"], ["milky"])
 
+    def test_renaming_retyping_or_deleting_a_label_moves_the_revision_of_its_days(self):
+        a = Account()
+        a.post("day/2026-09-20", {"freeMucusObservation": ["creamy"]})
+        a.post("day/2026-09-21", {"stampColor": "Red"})   # does not carry it
+        did = a.get("description").data[0]["id"]
+        a.post("description/%d" % did, {"name": "milky"})
+        self.assertEqual(a.get("day/2026-09-20").data["revision"], 2)
+        a.post("description/%d" % did, {"type": "sensation"})
+        self.assertEqual(a.get("day/2026-09-20").data["revision"], 3)
+        a.delete("description/%d" % did)
+        self.assertEqual((a.get("day/2026-09-20").data["revision"], a.get("day/2026-09-21").data["revision"]), (4, 1))
+        # a client still holding "milky" on revision 3 cannot write it back as a new label
+        r = a.post("day/2026-09-20", {"freeMucusObservation": ["milky"]}, headers={"If-Match": '"3"'})
+        self.assertError(r, 412, "revision_mismatch")
+        self.assertEqual(a.get("description").data, [])
+
     def test_refusals(self):
         a = Account()
         self.assertIssues(a.post("description", {"name": "x", "type": "nope"}), "type")

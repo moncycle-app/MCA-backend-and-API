@@ -43,9 +43,12 @@ function day_format_fc_mucus_letters(array $letters): ?array {
 // What a stored value has to follow
 // ---------------------------------------------------------------------------
 
-// Control characters out (they make the CSV unreadable), line breaks and tabs kept (a comment has them). Invalid UTF-8 gives "".
+// Line endings as "\n", the control characters (Cc: NUL, BEL, ESC...; they make the CSV unreadable) out but line breaks and tabs (a
+// comment has them), trimmed. Only Cc: the rest of category C is text, a joiner inside an emoji sequence (U+200D), a direction mark, a
+// soft hyphen, a private-use character, or a code point newer than PCRE's tables (unassigned to it, an emoji to the user). Invalid
+// UTF-8 gives "".
 function day_format_clean_text(string $text): string {
-	$text = preg_replace('/[^\P{C}\n\t]+/u', '', str_replace(["\r\n", "\r"], "\n", $text));
+	$text = preg_replace('/[^\P{Cc}\n\t]+/u', '', str_replace(["\r\n", "\r"], "\n", $text));
 	return is_null($text) ? '' : trim($text);
 }
 
@@ -212,6 +215,7 @@ function day_format_to_json(array $day): array {
 		'comment' => $day['comment'] ?? '',
 		'lastWriteClientUtc' => http_iso8601($day['last_write_client_UTC'] ?? null),
 		'lastWriteDb' => http_iso8601($day['last_write_db'] ?? null),
+		'revision' => intval($day['revision'] ?? 0),   // 0: a date with no row
 		'codifiedBleedingBrown' => boolval($day['fc_bleeding_brown'] ?? false),
 		'codifiedMucusObservation' => $mucus_letters !== '' ? explode(',', $mucus_letters) : [],
 	], $fc_codes);

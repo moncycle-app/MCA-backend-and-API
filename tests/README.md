@@ -43,7 +43,7 @@ SMTP (`SMTP_URL=smtps://tests%40moncycle.test@127.0.0.1:1`), the default passwor
 |---|---|
 | `api/test_public.py` | `server_info`, `health_check`, `pub_stat`, 401/404/405/415/403 shared by all endpoints |
 | `api/test_infra.py` | the ids (`BIGINT UNSIGNED`, whole through the API), the keys the reads count on, how `SMTP_URL` is read |
-| `api/test_days.py` | `GET/POST/DELETE /day`: replace-whole-day, validation, ranges, late writes (409) |
+| `api/test_days.py` | `GET/POST/DELETE /day`: replace-whole-day, validation, ranges, late writes (409), revisions and `If-Match` (412), the cleaning of texts |
 | `api/test_descriptions.py` | `/description`: create, rename, retype, delete, uniqueness, isolation between accounts |
 | `api/test_sync.py` | `GET /timeline_sync`: `since`, overlap, deletions, cycles |
 | `api/test_settings.py` | optional settings (default, set, reset with `null`, wrong values), `customSettings`, exports following the date format and the unit |

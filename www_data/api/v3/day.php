@@ -40,7 +40,9 @@ if ($method === "GET" && $path !== []) {
 	$day = data_construct_day($db, $date, $no_user_account);
 	log_context(["day" => isset($day["no_day"]) ? intval($day["no_day"]) : null]);
 	log_note(["n" => isset($day["no_day"]) ? 1 : 0]);
-	http_data(200, day_format_to_json($day));
+	$json = day_format_to_json($day);
+	http_etag($json["revision"]);
+	http_data(200, $json);
 }
 
 // READING SEVERAL DAYS: the dates asked for, or a range
@@ -113,20 +115,27 @@ elseif ($method === "POST") {
 
 	$day = day_format_validate($body, $issues);
 	$last_write_client_UTC = input_last_write($body, $issues);
+	$if_match = input_if_match($issues);
 	input_exit_if_issues($issues);
 
 	data_reactivate_account($db, $user_account);
 
-	$is_new = data_save_day($db, $no_user_account, $date, $day, $last_write_client_UTC);
-	if (is_string($is_new)) {
-		input_exit_if_issues([input_issue($is_new, "invalid_value", "'$is_new' only holds labels that exist already: a new label is a sensation or an observation.")]);
+	$saved = data_save_day($db, $no_user_account, $date, $day, $last_write_client_UTC, $if_match);
+	if ($saved["outcome"] === "unknown_label") {
+		input_exit_if_issues([input_issue($saved["field"], "invalid_value", "'{$saved["field"]}' only holds labels that exist already: a new label is a sensation or an observation.")]);
 	}
-	if (is_null($is_new)) {
+	if ($saved["outcome"] === "revision_mismatch") {
+		http_error(412, "revision_mismatch", "This day is no longer the version named by If-Match: it was not saved. details.current is the day as it is now.", ["current" => $saved["current"]]);
+	}
+	if ($saved["outcome"] === "stale_write") {
 		http_error(409, "stale_write", "This day was written more recently than this change: it was not saved.");
 	}
 
+	$is_new = $saved["outcome"] === "created";
 	if ($is_new) http_location("day/$date");
-	http_data($is_new ? 201 : 200, day_format_to_json(data_construct_day($db, $date, $no_user_account)));
+	$json = day_format_to_json(data_construct_day($db, $date, $no_user_account));
+	http_etag($json["revision"]);
+	http_data($is_new ? 201 : 200, $json);
 }
 
 // CLEARING ONE DAY
@@ -134,11 +143,17 @@ else {
 	$query = input_query(["lastWriteClientUtc"], $issues);
 	input_check_no_body($issues);
 	$last_write_client_UTC = input_last_write($query, $issues, "query.");
+	$if_match = input_if_match($issues);
 	input_exit_if_issues($issues);
 
-	if (!data_clear_day($db, $no_user_account, $date, $last_write_client_UTC)) {
+	$cleared = data_clear_day($db, $no_user_account, $date, $last_write_client_UTC, $if_match);
+	if ($cleared["outcome"] === "revision_mismatch") {
+		http_error(412, "revision_mismatch", "This day is no longer the version named by If-Match: it was not cleared. details.current is the day as it is now.", ["current" => $cleared["current"]]);
+	}
+	if ($cleared["outcome"] === "stale_write") {
 		http_error(409, "stale_write", "This day was written more recently than this deletion: it was not cleared.");
 	}
 
+	http_etag($cleared["revision"]);
 	http_no_content();
 }

@@ -107,6 +107,11 @@ function http_location(string $path): void {
 	header("Location: " . rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? "/api/v3/x"), "/") . "/" . ltrim($path, "/"));
 }
 
+// A strong ETag: what a client sends back in If-Match (a day's revision).
+function http_etag(int|string $version): void {
+	header('ETag: "' . $version . '"');
+}
+
 // The app stores UTC as "YYYY-MM-DD HH:MM:SS"; the API shows it as RFC 3339.
 function http_iso8601(?string $utc_timestamp): ?string {
 	if (empty($utc_timestamp)) return null;

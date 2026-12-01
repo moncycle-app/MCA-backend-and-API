@@ -69,7 +69,7 @@ function doc_export_day(array $day): array {
 	$day["comments"] = $day["comment"];
 	$day["codifiedBleedingObservation"] = nfp_format_bleeding_note($day) ?: null;
 	$day["codifiedMucusObservation"] = implode('', $day["codifiedMucusObservation"]) ?: null;
-	unset($day["dayNotObserved"], $day["comment"], $day["codifiedBleedingBrown"], $day["lastWriteClientUtc"], $day["lastWriteDb"]);   // sync metadata, not content
+	unset($day["dayNotObserved"], $day["comment"], $day["codifiedBleedingBrown"], $day["lastWriteClientUtc"], $day["lastWriteDb"], $day["revision"]);   // sync metadata, not content
 	$day["isGap"] = false;
 	return $day;
 }

@@ -54,6 +54,15 @@ class Sync(ApiTest):
         days = a.get("timeline_sync?since=" + stamp).data["days"]
         self.assertEqual([d["freeMucusObservation"] for d in days], [["milky"]])
 
+    def test_each_day_carries_its_revision_a_cleared_one_included(self):
+        a = Account()
+        a.post("day/2026-09-20", {"stampColor": "Red"})
+        a.post("day/2026-09-20", {"stampColor": "Green"})
+        a.post("day/2026-09-21", {"stampColor": "Red"})
+        a.delete("day/2026-09-21")
+        days = a.get("timeline_sync").data["days"]
+        self.assertEqual([(d["date"], d["revision"]) for d in days], [("2026-09-20", 2), ("2026-09-21", 2)])
+
     def test_observation_paused_dates_are_listed(self):
         a = Account()
         a.post("day/2026-09-20", {"cycleFirstDay": True})

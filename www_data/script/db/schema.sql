@@ -68,6 +68,7 @@ CREATE TABLE `day_timeline` (
   `comment` varchar(512) COLLATE utf8mb4_bin DEFAULT NULL,
   `last_write_client_UTC` timestamp NULL DEFAULT NULL,
   `last_write_db` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE current_timestamp(),
+  `revision` int(10) unsigned NOT NULL DEFAULT 1,
   PRIMARY KEY (`no_day`),
   UNIQUE KEY `unique_user_account_and_date` (`no_user_account`,`date_obs`),
   KEY `user_account_last_write_date` (`no_user_account`,`last_write_db`,`date_obs`),

@@ -69,6 +69,7 @@ info:
     | `401` | Not signed in (`unauthorized`) |
     | `403` | Refused: `read_only_token`, `cross_origin_refused`, `account_locked`... |
     | `409` | Conflict with the current state (`stale_write`, `duplicate_name`...) |
+    | `412` | `revision_mismatch`: a write with `If-Match` on a day that is no longer the version you named; nothing was written, `details.current` is the day as it is now (see "Writing only what you have seen", section 8) |
     | `413` | `file_too_large`: the body is over the server's limit (10 MB by default, an operator setting; `requestBodyMaxBytes` of `GET /server_info` tells it), on any endpoint |
     | `415` | `unsupported_media_type`: a body that is not sent as JSON. `multipart/form-data` and `application/x-www-form-urlencoded` are refused on every endpoint, before anything is read: the API takes no upload and no form |
     | `429` | Too many attempts from your IP address (`rate_limited`) |
@@ -101,13 +102,13 @@ info:
     }
     ```
 
-    - `field` is a body field (`stampColor`, `freeMucusSensation[2]`), `query.from` or `path.date`.
+    - `field` is a body field (`stampColor`, `freeMucusSensation[2]`), `query.from`, `path.date` or a header (`If-Match`).
     - `code` is a stable slug (`unknown_field`, `wrong_type`, `out_of_range`, `too_long`, `invalid_date`...; the list is the `ValidationIssue` schema).
 
     Nothing is silently ignored: a typo in a field name is an error. Two exceptions: the computed fields of a day
     are dropped when you send a day back, and a field set to `null` is the same as a field not sent.
 
-    Other errors (`unauthorized`, `invalid_password`, `stale_write`, `not_found`, `totp_invalid`...) keep their own code and status.
+    Other errors (`unauthorized`, `invalid_password`, `stale_write`, `revision_mismatch`, `not_found`, `totp_invalid`...) keep their own code and status.
 
     ### Compatibility
 
@@ -222,6 +223,10 @@ info:
     answer is the stored day, so you can refresh your copy without a `GET`. (`POST /account` is the opposite: only
     the fields sent change.)
 
+    Every day has a `revision`, a number that grows at each write of it. Send the one you read as `If-Match: "7"`
+    and the write only happens if nobody changed the day meanwhile (else `412 revision_mismatch`): see "Writing only
+    what you have seen" in section 8.
+
     ## 6. Dates, times and null
 
     | Thing | Format | Example |
@@ -239,8 +244,27 @@ info:
       the server's clock is used. On a day it decides which write is the latest (see "A write that arrives late" on `POST /day/{date}`).
     - **`lastWriteDb`**: the server's clock, read-only. `GET /timeline_sync` is based on it, so a wrong clock on your side cannot make you miss anything.
 
+    A day also has a **`revision`** (read-only): which version of the day you hold, for `If-Match` (section 8). It is not a time.
+
     `null` means "no value recorded", `[]` "no labels", `""` "no comment". Booleans are JSON booleans, never
     `"true"`. On a request, `null` is the same as not sent.
+
+    ### Texts you send
+
+    The server cleans every free text before it checks and stores it: a day's `comment`, a label name
+    (`freeMucusSensation`, `freeMucusObservation`, `freeOther`, the `name` of `POST /description`), `nickname`,
+    `discoveredComment` and the `name` of a token.
+
+    - Line endings become `\n` (`\r\n` and `\r` alike).
+    - Control characters are removed (NUL, BEL, ESC...: Unicode category Cc), except the line break and the tab.
+      Nothing else is touched: emoji sequences joined by U+200D, direction marks, soft hyphens, private-use and
+      recent characters are kept as they are. No Unicode normalisation, no collapsing of spaces.
+    - Spaces and line breaks at both ends are trimmed.
+    - A label name is then lower-cased.
+    - The limit of a field (`maxLength`) counts characters (code points) **after** cleaning.
+
+    **The answer holds the stored form: keep that, not what you sent.** A client that compares its own raw text with
+    the stored one would see a change that does not exist.
 
     ## 7. Two tracking methods
 
@@ -264,11 +288,15 @@ info:
     picklist and rename or delete a label everywhere at once.
 
     - A name is **lower case with no leading or trailing space**, and unique per account. Anything you send is
-      trimmed and lower-cased (`"Dry "` becomes `dry`).
+      cleaned as "Texts you send" (section 6) says, then lower-cased (`"Dry "` becomes `dry`). Names compare byte
+      for byte: two names that differ only by an invisible character (a joiner, a mark) are two labels.
     - A name keeps the type it was created with. If "dry" is an `observation`, sending it in `freeMucusSensation`
       links that same label.
-    - A label can have `type: "undefined"`. A day shows it in `freeOther`, and keeps it only if you send it back
-      there. To classify it, `POST /description/{id}` with a `type`.
+    - A new label is a `sensation` or an `observation`: it is created by a new name in `freeMucusSensation` or
+      `freeMucusObservation`, or by `POST /description` with one of these two types.
+    - Older labels can still have `type: "undefined"` (no new one is made with it). A day shows them in `freeOther`,
+      and keeps one only if you send it back there; `freeOther` takes only labels that exist already, a new name
+      there is `400 validation_failed`. To classify one, `POST /description/{id}` with a `type`.
 
     ## 8. Keeping a local copy in sync
 
@@ -286,23 +314,53 @@ info:
     The loop:
 
     ```
-    1. Send your own unsent days and labels (POST/DELETE).
-         A day answered 409 stale_write was written later by someone else: drop yours.
+    1. Send your own unsent days and labels (POST/DELETE), each day with If-Match = the revision your change
+       was based on, and keep the day each answer gives back (it is the stored form, with its new revision).
+         A day answered 412 revision_mismatch was changed by someone else since you read it: keep your change,
+         put the day aside for the user to choose (see "Writing only what you have seen" below), go on with the others.
+         A day answered 409 stale_write (a write sent without If-Match) was written later by someone else: drop yours.
     2. GET /account                         (send its ETag back to get a 304)
     3. GET /timeline_sync?since=<lastSync>  (first time: no parameter)
     4. Merge into your copy:
          - each returned day replaces yours; an empty day means "forget this day";
          - the returned labels and lists of cycles and pauses replace yours;
-         - except a day you changed after step 1: keep yours, you are about to send it
+         - except a day you changed after step 1, or one put aside in step 1: keep yours and the revision it was
+           based on; the next write of it is answered 412, and the user chooses then
     5. Save syncTimestamp as lastSync, after step 4.
     ```
+
+    ### Writing only what you have seen
+
+    Two devices can change the same day: B reads it at 9:00, A changes it at 10:00, B writes at 11:00 from its 9:00
+    copy. Without a condition, B's write silently replaces A's. With one, it is refused:
+
+    1. Keep the `revision` of every day you read (`GET /day`, `GET /timeline_sync`, the answer of a `POST /day/{date}`,
+       the `ETag` of `GET /day/{date}`, `POST /day/{date}` and `DELETE /day/{date}`). A date with no row is `revision: 0`.
+    2. When the user starts changing a day, remember the revision the change is **based on**, and send it as
+       `If-Match: "<revision>"` on `POST /day/{date}` or `DELETE /day/{date}` (`If-Match: "0"` for a day you believe was
+       never written; `If-Match: *` means "only if the day exists").
+    3. `200`/`201`/`204`: the answer's `ETag` is the new revision; you can write again with it without reading.
+    4. `412 revision_mismatch`: nothing was written; `error.details.current` is the day as it is now on the server
+       (`revision: 0` and empty when it has no row). **Never pick a side for the user**: keep the local change, show the
+       user both days (theirs and `details.current`) and let them choose. One exception: when your day and
+       `details.current` are equal once the fields the server computes (`cycleStartDate`, `cycleDay`, `lastWriteDb`,
+       `revision`) and the moment of the write (`lastWriteClientUtc`) are set aside, the label lists compared as sets
+       and your texts in their stored form ("Texts you send", section 6), there is nothing to choose: take the server's day.
+    5. After the choice, write the chosen day again with `If-Match` = the `revision` of `details.current`. Another `412`
+       means a third write happened meanwhile: show the new version.
+
+    With `If-Match` the clocks are not compared: you proved you saw the latest version, so a late clock does not
+    block you (no `409 stale_write`). Without it, writes behave as before. Renaming, retyping or deleting a label
+    moves the revision of every day that carries it. An import (`POST /import`) overwrites without condition, and
+    moves the revisions too.
 
     Good to know:
 
     - Take the cursor from `syncTimestamp` only, and hand it back unchanged.
     - The server re-sends the last 120 seconds, so **your merge must tolerate a day received twice** (replacing it is enough).
-    - `DELETE /day/{date}` keeps the row: the day comes back empty in `days`. A deleted label is simply absent from
-      `descriptions`. Renaming, retyping or deleting a label also returns the days that carry it.
+    - `DELETE /day/{date}` keeps the row: the day comes back empty in `days`, with a new `revision`. A deleted label is
+      simply absent from `descriptions`. Renaming, retyping or deleting a label also returns the days that carry it,
+      with a new `revision`.
     - Setting or clearing `cycleFirstDay` returns every following day up to the next first day, with their new
       `cycleStartDate` and `cycleDay`. You never compute a cycle yourself.
     - The answer is not paged (about 500 bytes a day); the first call is the whole timeline.
@@ -585,7 +643,7 @@ paths:
                 nickname:
                   type: string
                   maxLength: 255
-                  description: A nickname, their initials for instance. Do not ask for a name.
+                  description: A nickname, their initials for instance. Do not ask for a name. Cleaned ("Texts you send", introduction section 6); keep the stored form `GET /account` answers.
                   example: MB
                 email:
                   type: string
@@ -626,7 +684,7 @@ paths:
                 discoveredComment:
                   type: string
                   maxLength: 255
-                  description: Free-text answer to "how did you find this app?". Optional.
+                  description: Free-text answer to "how did you find this app?". Optional. Cleaned ("Texts you send", introduction section 6).
                   example: recommended by my midwife
                 okForResearch:
                   type: boolean
@@ -1808,12 +1866,16 @@ paths:
         { "data": { "date": "2026-03-15", "stampColor": null, "isPeak": false, "comment": "", "...": null } }
         ```
 
-        The day includes the computed `cycleStartDate` and `cycleDay`.
+        The day includes the computed `cycleStartDate` and `cycleDay`, and its `revision` (`0` for a date with nothing
+        stored), which the `ETag` header repeats for `If-Match`.
       parameters:
         - $ref: '#/components/parameters/DatePath'
       responses:
         "200":
           description: The day, empty when nothing is stored for the date.
+          headers:
+            ETag:
+              $ref: '#/components/headers/DayETag'
           content:
             application/json:
               schema:
@@ -1850,7 +1912,8 @@ paths:
         wrong:     POST {"comment": "new"}     <- clears everything else
         ```
 
-        A day you read can be sent back as it is: `cycleStartDate`, `cycleDay` and `lastWriteDb` are accepted and dropped.
+        A day you read can be sent back as it is: `cycleStartDate`, `cycleDay`, `lastWriteDb` and `revision` are accepted and dropped.
+        (A `revision` in the body is no condition: the condition is the `If-Match` header.)
         A `date` in the body must be the date of the address (else `date_mismatch`). A field the day does not have is
         refused (`unknown_field`).
 
@@ -1860,8 +1923,12 @@ paths:
 
         ### Free-text labels
 
-        Names in `freeMucusSensation`, `freeMucusObservation` and `freeOther` are trimmed and lower-cased. An existing name is
-        reused (and keeps its original type), a new one is created: no need to call `POST /description` first.
+        Names in `freeMucusSensation`, `freeMucusObservation` and `freeOther` are cleaned ("Texts you send", introduction
+        section 6) and lower-cased. An existing name is reused (and keeps its original type). A new name in
+        `freeMucusSensation` or `freeMucusObservation` is created with that type: no need to call `POST /description` first.
+
+        `freeOther` takes **only labels that exist already** (the older labels of type `undefined`, sent back as the day
+        showed them): a new name there is `400 validation_failed` with an issue on `freeOther`, and nothing is written.
 
         A label you do not send back is unlinked, `freeOther` included. A client that does not know `freeOther` and omits it
         unlinks the day's untyped labels.
@@ -1880,6 +1947,16 @@ paths:
         nothing is stored. The same moment is accepted. On this answer, drop your change, `GET` the day again and show it to
         the user. Without `lastWriteClientUtc` the server's clock is used, so the write is never late. A client clock set in
         the future cannot lock other writers out.
+
+        ### Writing only what you have seen
+
+        Send `If-Match: "<revision>"`, the `revision` of the day your change is based on (`"0"`: the day has no row;
+        `*`: it has one). If the day is still that version, the write happens, without comparing clocks (no `409
+        stale_write`), and the answer's `ETag` is the new revision. If not, `412 revision_mismatch`: nothing is written and
+        `error.details.current` is the day as it is now, in the shape of `GET /day/{date}`. Do not pick a side for the user:
+        show both days and let them choose, then write the chosen one with `If-Match` = `details.current.revision`
+        (introduction, section 8, "Writing only what you have seen"). A malformed `If-Match` (a bare `7`, `W/"7"`, a list,
+        `"x"`) is `400 validation_failed` with an issue on `If-Match`.
 
         Writing a day marks the account as active (accounts inactive for 4 years are deleted).
 
@@ -1900,7 +1977,7 @@ paths:
         | `observationPaused` | boolean | The observations are paused from this date: it ends the cycle, and a new cycle resumes them. |
         | `freeMucusSensation` | array of string (max 256 each) | Cervical mucus: what the user feels. |
         | `freeMucusObservation` | array of string (max 256 each) | Cervical mucus: what the user sees. |
-        | `freeOther` | array of string (max 256 each) | Cervical mucus: labels with no type yet. |
+        | `freeOther` | array of string (max 256 each) | Cervical mucus: older labels with no type, existing names only. |
         | `temperature` | number or null (0 to 99.99) | Basal body temperature. `0` means none. |
         | `temperatureTime` | string or null (`hh:mm:ss`) | When it was taken. Ignored without a `temperature`. |
         | `codifiedBleedingObservation` | string or null | FertilityCare, the flow: `VH`, `H`, `M`, `L`, `VL`. |
@@ -1910,11 +1987,12 @@ paths:
         | `codifiedNumberObservations` | string or null | FertilityCare: `X1`, `X2`, `X3`, `AD`. |
         | `codifiedPainObservations` | string or null | FertilityCare: `AP`, `RAP`, `LAP`. |
         | `codifiedArrow` | `Up`, `Down`, `Right` or null | FertilityCare: the arrow drawn on the chart. |
-        | `comment` | string (max 512) | Free note. |
-        | `lastWriteClientUtc` | string or null (RFC 3339) | Your clock; decides which of two writes is the latest. |
-        | `cycleStartDate`, `cycleDay`, `lastWriteDb` | | Computed by the server: accepted so a day read can be sent back, then ignored. |
+        | `comment` | string (max 512) | Free note, cleaned ("Texts you send"). |
+        | `lastWriteClientUtc` | string or null (RFC 3339) | Your clock; decides which of two writes is the latest (when no `If-Match` is sent). |
+        | `cycleStartDate`, `cycleDay`, `lastWriteDb`, `revision` | | Computed by the server: accepted so a day read can be sent back, then ignored. |
       parameters:
         - $ref: '#/components/parameters/DatePath'
+        - $ref: '#/components/parameters/DayIfMatch'
       requestBody:
         required: true
         description: The **complete** day, without its `date` (or with the date of the address). Everything is optional but omitting it clears it.
@@ -1954,6 +2032,8 @@ paths:
               description: "`/api/v3/day/{date}`."
               schema:
                 type: string
+            ETag:
+              $ref: '#/components/headers/DayETag'
           content:
             application/json:
               schema:
@@ -1963,6 +2043,9 @@ paths:
                     $ref: '#/components/schemas/Day'
         "200":
           description: The day replaced the one stored.
+          headers:
+            ETag:
+              $ref: '#/components/headers/DayETag'
           content:
             application/json:
               schema:
@@ -1983,11 +2066,13 @@ paths:
         "405":
           $ref: '#/components/responses/MethodNotAllowed'
         "409":
-          description: "`stale_write` — this day was written more recently than this change (see \"A write that arrives late\"). Nothing was stored."
+          description: "`stale_write` — this day was written more recently than this change (see \"A write that arrives late\"). Nothing was stored. Not answered to a write with `If-Match`."
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+        "412":
+          $ref: '#/components/responses/RevisionMismatch'
         "415":
           $ref: '#/components/responses/UnsupportedMediaType'
         "503":
@@ -2003,8 +2088,13 @@ paths:
 
         `lastWriteClientUtc` works as on `POST /day/{date}`: a clear made before the last write of the day is refused with
         `409 stale_write`. A `DELETE` takes no body, so it is a query parameter.
+
+        `If-Match` works as on `POST /day/{date}` ("Writing only what you have seen"): the clear happens only if the day is
+        still the version named, else `412 revision_mismatch` with `details.current`. A clear is a write: the row stays,
+        empty, with a new `revision`, which the `ETag` of the `204` gives (`"0"` for a date that has no row).
       parameters:
         - $ref: '#/components/parameters/DatePath'
+        - $ref: '#/components/parameters/DayIfMatch'
         - name: lastWriteClientUtc
           in: query
           required: false
@@ -2016,6 +2106,9 @@ paths:
       responses:
         "204":
           description: The day is clear.
+          headers:
+            ETag:
+              $ref: '#/components/headers/DayETag'
         "400":
           $ref: '#/components/responses/ValidationFailed'
         "401":
@@ -2029,11 +2122,13 @@ paths:
         "405":
           $ref: '#/components/responses/MethodNotAllowed'
         "409":
-          description: "`stale_write` — the day was written more recently than this clear. Nothing was cleared."
+          description: "`stale_write` — the day was written more recently than this clear. Nothing was cleared. Not answered to a clear with `If-Match`."
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+        "412":
+          $ref: '#/components/responses/RevisionMismatch'
         "503":
           $ref: '#/components/responses/ServiceUnavailable'
 
@@ -2073,17 +2168,18 @@ paths:
         Creates a label. You rarely need to: a name sent in a day is created for you (`POST /day/{date}`). Use it for a
         "most used first" picklist or to prepare labels.
 
-        The name must be **lower case with no leading or trailing space**: what you send is trimmed and lower-cased
-        (`"Humide "` is saved as `humide`). It is unique per account: a name that exists is `409 duplicate_name`. The type is
-        `sensation` (felt) or `observation` (seen); `undefined` is a label nobody classified yet (classify it later with
-        `POST /description/{id}`).
+        The name must be **lower case with no leading or trailing space**: what you send is cleaned ("Texts you send",
+        introduction section 6) and lower-cased (`"Humide "` is saved as `humide`). It is unique per account: a name that
+        exists is `409 duplicate_name`. The type is `sensation` (felt) or `observation` (seen). `undefined` is refused
+        (`400 validation_failed`): it only exists on older labels, which are still listed and can be reclassified with
+        `POST /description/{id}`.
 
         ### Body fields
 
         | Key | Type | Required | Usage |
         |---|---|---|---|
         | `name` | string (max 256) | Yes | Name of the label. |
-        | `type` | `undefined`, `observation` or `sensation` | Yes | What the label stands for. |
+        | `type` | `observation` or `sensation` | Yes | What the label stands for. |
         | `lastWriteClientUtc` | string (RFC 3339) | No | Your own clock. |
       requestBody:
         required: true
@@ -2096,10 +2192,10 @@ paths:
                 name:
                   type: string
                   maxLength: 256
-                  description: Trimmed and lower-cased by the server.
+                  description: Cleaned ("Texts you send", introduction section 6) and lower-cased by the server; the answer holds the stored name.
                   example: stretchy
                 type:
-                  $ref: '#/components/schemas/DescriptionType'
+                  $ref: '#/components/schemas/DescriptionTypeWritable'
                 lastWriteClientUtc:
                   type: string
                   format: date-time
@@ -2160,7 +2256,10 @@ paths:
         | Key | Type | Usage |
         |---|---|---|
         | `name` | string (max 256) | New name. |
-        | `type` | `undefined`, `observation` or `sensation` | New type. |
+        | `type` | `observation` or `sensation` | New type (`undefined` is refused: a label can be classified, not declassified). |
+
+        Every day that carries the label gets a new `revision` (a client that writes such a day with the older revision in
+        `If-Match` gets `412 revision_mismatch`, and sees the new name in `details.current`).
         | `lastWriteClientUtc` | string (RFC 3339) | Your own clock. |
       parameters:
         - $ref: '#/components/parameters/DescriptionId'
@@ -2174,10 +2273,10 @@ paths:
                 name:
                   type: string
                   maxLength: 256
-                  description: Trimmed and lower-cased by the server.
+                  description: Cleaned ("Texts you send", introduction section 6) and lower-cased by the server; the answer holds the stored name.
                   example: very stretchy
                 type:
-                  $ref: '#/components/schemas/DescriptionType'
+                  $ref: '#/components/schemas/DescriptionTypeWritable'
                 lastWriteClientUtc:
                   type: string
                   format: date-time
@@ -2227,7 +2326,7 @@ paths:
       summary: Delete a label
       description: |-
         Deletes a label **and its links to the days**: the days that carried it lose it and come back in the next
-        `GET /timeline_sync` without it.
+        `GET /timeline_sync` without it, with a new `revision`.
       parameters:
         - $ref: '#/components/parameters/DescriptionId'
       responses:
@@ -2712,7 +2811,104 @@ components:
               code: maintenance
               message: The server is under maintenance. Try again later.
 
+    RevisionMismatch:
+      description: |-
+        `revision_mismatch` — the day is no longer the version `If-Match` named: someone wrote it since you read it (or
+        `"0"` was sent and the day exists, or `*` and it does not). **Nothing was written.** `error.details.current` is
+        the day as it is now, in the shape of `GET /day/{date}`, with its `revision` (`0` and empty when the date has no
+        row). Show both days to the user and let them choose; then write again with `If-Match` = `details.current.revision`
+        (introduction, section 8, "Writing only what you have seen").
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message, details]
+                properties:
+                  code:
+                    type: string
+                    enum: [revision_mismatch]
+                  message:
+                    type: string
+                  details:
+                    type: object
+                    required: [current]
+                    properties:
+                      current:
+                        $ref: '#/components/schemas/Day'
+          example:
+            error:
+              code: revision_mismatch
+              message: "This day is no longer the version named by If-Match: it was not saved. details.current is the day as it is now."
+              details:
+                current:
+                  date: "2026-03-12"
+                  cycleStartDate: "2026-03-10"
+                  cycleDay: 3
+                  cycleFirstDay: false
+                  dayNotObserved: false
+                  stampColor: Green
+                  stampBaby: false
+                  isPeak: false
+                  counterStart: null
+                  sexUnion: false
+                  observationPaused: false
+                  freeMucusSensation: [dry]
+                  freeMucusObservation: []
+                  freeOther: []
+                  temperature: 36.45
+                  temperatureTime: "06:40:00"
+                  codifiedArrow: null
+                  comment: written on the other phone
+                  lastWriteClientUtc: "2026-03-12T10:02:11Z"
+                  lastWriteDb: "2026-03-12T10:02:12Z"
+                  revision: 5
+                  codifiedBleedingBrown: false
+                  codifiedMucusObservation: []
+                  codifiedBleedingObservation: null
+                  codifiedMucusSensation: null
+                  codifiedNumberObservations: null
+                  codifiedPainObservations: null
+
+  headers:
+
+    DayETag:
+      description: |-
+        The `revision` of the day, as a strong ETag (`"7"`; `"0"` for a date with no row): the value to send back as
+        `If-Match` on the next write of this day. On a `POST` or `DELETE`, the revision the write left.
+      schema:
+        type: string
+        pattern: '^"(0|[1-9][0-9]*)"$'
+      example: '"7"'
+
   parameters:
+
+    DayIfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: |-
+        Write only if the day is still this version (introduction, section 8, "Writing only what you have seen"):
+        `"<revision>"`, the `revision` your change is based on, in double quotes (a strong ETag, as the `ETag` header gives
+        it); `"0"` = only if the date has no row; `*` = only if it has one. When it matches, the clocks are not compared
+        (no `409 stale_write`); when it does not, `412 revision_mismatch` and nothing is written. Anything else (a bare
+        `7`, `W/"7"`, `"x"`, `"-1"`, two values) is `400 validation_failed` with an issue on `If-Match`. Without it, the
+        write is unconditional, as before.
+      schema:
+        type: string
+      examples:
+        revision:
+          summary: The version the change is based on
+          value: '"7"'
+        noRow:
+          summary: Only if the day was never written
+          value: '"0"'
+        anyRow:
+          summary: Only if the day exists
+          value: '*'
 
     DatePath:
       name: date
@@ -2795,7 +2991,7 @@ components:
         name:
           type: string
           maxLength: 256
-          description: What the token is called in `GET /token`. One line. Absent or empty, `API`.
+          description: What the token is called in `GET /token`. One line. Absent or empty, `API`. Cleaned ("Texts you send", introduction section 6).
           example: backup script
         scope:
           type: string
@@ -2904,7 +3100,7 @@ components:
           description: "The language of the account. The mails the server sends to the account are written in it."
         nickname:
           type: string
-          description: The user's nickname, their initials for instance (the app does not collect the identity of its users).
+          description: The user's nickname, their initials for instance (the app does not collect the identity of its users). The stored form, cleaned ("Texts you send", introduction section 6).
           example: MB
         inscriptionDate:
           type: string
@@ -3029,7 +3225,7 @@ components:
 
         Three groups of fields:
 
-        - **read-only**, computed by the server (dropped if you send them back): `cycleStartDate`, `cycleDay`, `lastWriteDb`;
+        - **read-only**, computed by the server (dropped if you send them back): `cycleStartDate`, `cycleDay`, `lastWriteDb`, `revision`;
         - **common**: the stamp, `isPeak`, `cycleFirstDay`, `sexUnion`, `temperature`, `comment`...;
         - **method-specific**: `freeMucus*` and `freeOther` for `cervicalMucus`, `codified*` for FertilityCare.
 
@@ -3112,8 +3308,8 @@ components:
             **Cervical mucus only.** What the user *feels*, as labels, for example `["dry"]`.
 
             A new name is created for you. A name that already exists under another type is reused and keeps that
-            type. Names should be lower case with no leading or trailing space; the server trims and lower-cases them,
-            and the day comes back with the stored form.
+            type. Names should be lower case with no leading or trailing space; the server cleans them ("Texts you
+            send", introduction section 6) and lower-cases them, and the day comes back with the stored form: keep that.
           items:
             type: string
             maxLength: 256
@@ -3128,8 +3324,11 @@ components:
         freeOther:
           type: array
           description: |-
-            **Cervical mucus only.** Labels with no type yet (classify them with `POST /description/{id}`).
-            Always present on read. On write, leave it out and these labels are unlinked.
+            **Cervical mucus only.** The older labels of type `undefined` the day carries (classify them with
+            `POST /description/{id}`). Always present on read. On write it takes **only names that exist already**: a
+            new name here is `400 validation_failed` (issue on `freeOther`) and nothing is written; a new label goes in
+            `freeMucusSensation` or `freeMucusObservation`. Leave it out and these labels are unlinked. Names are cleaned
+            and lower-cased as in `freeMucusSensation`.
           items:
             type: string
             maxLength: 256
@@ -3198,7 +3397,10 @@ components:
           type: string
           maxLength: 512
           default: ""
-          description: A free note from the user. Read back as `""` when empty, never `null`.
+          description: |-
+            A free note from the user. Read back as `""` when empty, never `null`. Cleaned ("Texts you send", introduction
+            section 6): line endings as `\n`, control characters removed, trimmed; the limit counts the cleaned text. The
+            answer holds the stored form: keep that, not what you sent.
           example: cramps in the morning
 
         lastWriteClientUtc:
@@ -3214,6 +3416,16 @@ components:
           readOnly: true
           description: '**Read-only.** The server clock at the last write of the day, or of a label it carries. `GET /timeline_sync` is based on it.'
           example: "2026-03-10T07:12:03Z"
+        revision:
+          type: integer
+          minimum: 0
+          readOnly: true
+          description: |-
+            **Read-only.** The version of the day: `1` when it is first written, one more at each write of it (`POST`,
+            `DELETE`, an import) and each rename, retype or deletion of a label it carries; `0` for a date with no row.
+            Send it back as `If-Match: "<revision>"` to write only if nobody changed the day meanwhile (introduction,
+            section 8). Sent in a body it is ignored: it is no condition there. Not part of the NFP file.
+          example: 4
 
     Description:
       type: object
@@ -3229,9 +3441,7 @@ components:
           description: The label text, always trimmed and in lower case. Unique per account.
           example: clear and stretchy
         type:
-          type: string
-          enum: [undefined, observation, sensation]
-          description: '`sensation` is felt, `observation` is seen, `undefined` is not classified yet.'
+          $ref: '#/components/schemas/DescriptionType'
         useCount:
           type: integer
           description: How many days carry this label. `0` means unused.
@@ -3246,11 +3456,10 @@ components:
           example: 58
         name:
           type: string
-          description: The stored name.
+          description: The stored name (cleaned and lower-cased). Keep it, not the name you sent.
           example: clear and stretchy
         type:
-          type: string
-          enum: [undefined, observation, sensation]
+          $ref: '#/components/schemas/DescriptionType'
         lastWriteClientUtc:
           type: string
           format: date-time
@@ -3892,7 +4101,7 @@ components:
         nickname:
           type: string
           maxLength: 255
-          description: A nickname for the user, their initials for instance. Not empty, at most 255 characters.
+          description: A nickname for the user, their initials for instance. Not empty, at most 255 characters after cleaning ("Texts you send", introduction section 6); the answer holds the stored form.
           example: MB
         password:
           type: string
@@ -4027,7 +4236,18 @@ components:
     DescriptionType:
       type: string
       enum: [undefined, observation, sensation]
-      description: "`sensation` = what the user feels. `observation` = what the user sees. `undefined` = not classified yet."
+      description: |-
+        The type of a label as the server answers it. `sensation` = what the user feels. `observation` = what the user
+        sees. `undefined` = an older label nobody classified: no new label gets it, and a request cannot set it
+        (`DescriptionTypeWritable`).
+      example: sensation
+
+    DescriptionTypeWritable:
+      type: string
+      enum: [observation, sensation]
+      description: |-
+        The type a request may give a label (`POST /description`, `POST /description/{id}`). `undefined` is
+        `400 validation_failed`.
       example: sensation
 
   securitySchemes:
