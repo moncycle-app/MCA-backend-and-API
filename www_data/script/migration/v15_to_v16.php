@@ -63,7 +63,7 @@ try {
             ADD IF NOT EXISTS `fc_bleeding` varchar(2) COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_score`,
             ADD IF NOT EXISTS `fc_bleeding_brown` tinyint(1) unsigned DEFAULT NULL AFTER `fc_bleeding`,
             ADD IF NOT EXISTS `fc_mucus_sensation` varchar(4) COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_bleeding_brown`,
-            ADD IF NOT EXISTS `fc_mucus_observation` set('B','C','G','K','P','Y','L') COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_mucus_sensation`,
+            ADD IF NOT EXISTS `fc_mucus_observation` set('B','C','G','K','P','Y','R','L') COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_mucus_sensation`,
             ADD IF NOT EXISTS `fc_number_observations` varchar(2) COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_mucus_observation`,
             ADD IF NOT EXISTS `fc_pain` varchar(3) COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_number_observations`,
             ALGORITHM=INSTANT");

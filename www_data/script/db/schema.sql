@@ -53,7 +53,7 @@ CREATE TABLE `day_timeline` (
   `fc_bleeding` varchar(2) COLLATE utf8mb4_bin DEFAULT NULL,
   `fc_bleeding_brown` tinyint(1) unsigned DEFAULT NULL,
   `fc_mucus_sensation` varchar(4) COLLATE utf8mb4_bin DEFAULT NULL,
-  `fc_mucus_observation` set('B','C','G','K','P','Y','L') COLLATE utf8mb4_bin DEFAULT NULL,
+  `fc_mucus_observation` set('B','C','G','K','P','Y','R','L') COLLATE utf8mb4_bin DEFAULT NULL,
   `fc_number_observations` varchar(2) COLLATE utf8mb4_bin DEFAULT NULL,
   `fc_pain` varchar(3) COLLATE utf8mb4_bin DEFAULT NULL,
   `fc_arrow` varchar(1) COLLATE utf8mb4_bin DEFAULT NULL,

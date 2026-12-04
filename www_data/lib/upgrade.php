@@ -113,7 +113,7 @@ function upgrade_fc_score_parts(string $fc_score): array {
 	$light = str_starts_with($rest, 'L') && !str_starts_with($rest, 'LAP');
 	if ($light) $rest = substr($rest, 1);
 
-	// a longer code first ("10DL" is not "10" and "L"), each taken out once found; R is in no group: taken out and ignored
+	// a longer code first ("10DL" is not "10" and "L"), each taken out once found (R after RAP: a lone R is the red letter)
 	$found = [];
 	foreach (['10DL', '10SL', '10WL', 'RAP', 'LAP', 'X1', 'X2', 'X3', 'AD', 'AP', 'VL', 'VH', '2W', '10', 'H', 'M', 'L', 'B', '0', '2', '4', '6', '8', 'C', 'G', 'K', 'P', 'Y', 'R'] as $code) {
 		if (!str_contains($rest, $code)) continue;
@@ -126,7 +126,7 @@ function upgrade_fc_score_parts(string $fc_score): array {
 	$sensations = array_values(array_filter(['10WL', '10SL', '10DL', '10', '8', '6', '4', '2W', '2', '0'], fn($code) => isset($found[$code])));
 	$numbers = array_values(array_filter(['AD', 'X3', 'X2', 'X1'], fn($code) => isset($found[$code])));
 	$pains = array_values(array_filter(['LAP', 'RAP', 'AP'], fn($code) => isset($found[$code])));
-	$letters = array_filter(['C', 'G', 'K', 'P', 'Y', 'L'], fn($code) => isset($found[$code]));
+	$letters = array_filter(['C', 'G', 'K', 'P', 'Y', 'R', 'L'], fn($code) => isset($found[$code]));
 	if (isset($found['B']) && !$brown) array_unshift($letters, 'B');
 
 	return [

@@ -89,9 +89,9 @@ class WriteAndRead(ApiTest):
 
     def test_the_mucus_letters_are_answered_in_one_order_each_once_and_any_case_is_read(self):
         b = Account(method=3)
-        b.post("day/" + D, {"codifiedMucusObservation": ["l", "K", "B", "K"], "codifiedNumberObservations": "x1"})
+        b.post("day/" + D, {"codifiedMucusObservation": ["l", "K", "r", "B", "K"], "codifiedNumberObservations": "x1"})
         d = b.get("day/" + D).data
-        self.assertEqual((d["codifiedMucusObservation"], d["codifiedNumberObservations"]), (["B", "K", "L"], "X1"))
+        self.assertEqual((d["codifiedMucusObservation"], d["codifiedNumberObservations"]), (["B", "K", "R", "L"], "X1"))
 
     def test_a_fertilitycare_note_must_be_given_in_its_parts(self):
         b = Account(method=3)

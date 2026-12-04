@@ -2014,7 +2014,7 @@ paths:
         | `codifiedBleedingObservation` | string or null | FertilityCare, the flow: `VH`, `H`, `M`, `L`, `VL`. |
         | `codifiedBleedingBrown` | boolean | FertilityCare: brown or black bleeding (`B`), with a flow or without one. |
         | `codifiedMucusSensation` | string or null | FertilityCare: `0`, `2`, `2W`, `4`, `6`, `8`, `10`, `10DL`, `10SL`, `10WL`. |
-        | `codifiedMucusObservation` | array of string | FertilityCare: the letters of the day, among `B`, `C`, `G`, `K`, `P`, `Y`, `L` (`C/K` is `C` and `K`). |
+        | `codifiedMucusObservation` | array of string | FertilityCare: the letters of the day, among `B`, `C`, `G`, `K`, `P`, `Y`, `R`, `L` (`C/K` is `C` and `K`). |
         | `codifiedNumberObservations` | string or null | FertilityCare: `X1`, `X2`, `X3`, `AD`. |
         | `codifiedPainObservations` | string or null | FertilityCare: `AP`, `RAP`, `LAP`. |
         | `codifiedArrow` | `Up`, `Down`, `Right` or null | FertilityCare: the arrow drawn on the chart. |
@@ -3413,10 +3413,10 @@ components:
           type: array
           items:
             type: string
-            enum: [B, C, G, K, P, Y, L]
+            enum: [B, C, G, K, P, Y, R, L]
           description: |-
             **FertilityCare only.** The letters of the day, always answered in this order and each once: `B` brown or black, `C` opaque
-            (white), `G` gummy, `K` clear, `P` pasty, `Y` yellow, `L` lubricative. `C/K` is `C` and `K`. Empty when there is none.
+            (white), `G` gummy, `K` clear, `P` pasty, `Y` yellow, `R` red, `L` lubricative. `C/K` is `C` and `K`. Empty when there is none.
           example: [K, L]
         codifiedNumberObservations:
           type: string
@@ -3776,7 +3776,7 @@ components:
           type: string
           maxLength: 32
           description: |-
-            **FertilityCare:** `C`, `C/K` (stored as `C` and `K`), `K`, `G`, `L`, `P`, `Y`, `B`, several in a row (`KL`).
+            **FertilityCare:** `C`, `C/K` (stored as `C` and `K`), `K`, `G`, `L`, `P`, `Y`, `R`, `B`, several in a row (`KL`).
             *Not stored for other methods*, as above.
           example: K
         codifiedNumberObservations:

@@ -501,7 +501,7 @@ const DAY_FORMAT_FC_COLUMNS = [
 ];
 // The letters of codifiedMucusObservation (colour, consistency, lubrication: several on a day; C/K is C and K), in the order they are
 // written: the order of the SET of day_timeline.fc_mucus_observation, so changing it needs a migration.
-const DAY_FORMAT_FC_MUCUS_LETTERS = ['B', 'C', 'G', 'K', 'P', 'Y', 'L'];
+const DAY_FORMAT_FC_MUCUS_LETTERS = ['B', 'C', 'G', 'K', 'P', 'Y', 'R', 'L'];
 
 // How many days one GET /api/v3/day reads ("dates=a,b,c", or "from" to "to" both counted).
 const DAY_LIMIT_QUERY_DAYS = 100;
