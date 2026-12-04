@@ -17,7 +17,7 @@ def account_with_a_cycle(method=2):
 class OptionalSettings(ApiTest):
     def test_every_optional_setting_is_listed_with_its_default_even_when_not_set(self):
         s = Account().get("account").data["settings"]
-        self.assertEqual(sorted(s), ["autoMailExport", "dateOrder", "dayBackgroundColor", "notificationEmails", "temperatureUnit", "timelineAscending"])
+        self.assertEqual(sorted(s), ["autoMailExport", "dateOrder", "dayBackgroundColor", "notificationEmails", "temperatureUnit", "thermalAverage", "timelineAscending"])
         self.assertEqual(s["dateOrder"], {"value": "DAY_FIRST", "isSet": False, "default": "DAY_FIRST"})
         self.assertEqual(s["timelineAscending"], {"value": True, "isSet": False, "default": True})
         self.assertEqual(s["autoMailExport"], {"value": False, "isSet": False, "default": False})
@@ -52,6 +52,22 @@ class OptionalSettings(ApiTest):
         self.assertIssues(a.post("account", {"timelineAscending": "yes", "temperatureUnit": "K", "dateOrder": 3, "dayBackgroundColor": 1}),
                           "timelineAscending", "temperatureUnit", "dateOrder", "dayBackgroundColor")
         self.assertEqual(setting(a, "temperatureUnit")["isSet"], False)
+
+    def test_the_thermal_average_is_off_by_default_written_and_reset_by_null(self):
+        a = Account()
+        self.assertEqual(setting(a, "thermalAverage"), {"value": False, "isSet": False, "default": False})
+        r = a.post("account", {"thermalAverage": True})
+        self.assertEqual(r.json["meta"]["fieldsUpdated"], ["thermalAverage"])
+        self.assertEqual(r.data["settings"]["thermalAverage"], {"value": True, "isSet": True, "default": False})
+        a.post("account", {"thermalAverage": None})
+        self.assertEqual(setting(a, "thermalAverage"), {"value": False, "isSet": False, "default": False})
+
+    def test_the_thermal_average_takes_only_a_boolean(self):
+        a = Account()
+        for wrong in ("true", 1, [True], {"value": True}):
+            self.assertIssues(a.post("account", {"thermalAverage": wrong}), "thermalAverage")
+        self.assertEqual(setting(a, "thermalAverage")["isSet"], False)
+        self.assertNotIn("thermal_average", a.get("account").data["customSettings"])
 
     def test_a_refused_request_writes_nothing(self):
         a = Account()

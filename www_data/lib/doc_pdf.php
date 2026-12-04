@@ -161,6 +161,16 @@ class DocPdf extends tFPDF {
 		return $lines;
 	}
 
+	// The lines drawn next are dashed: $on mm drawn, $off mm left, the pattern starting $phase mm in (so that lines drawn piece by piece
+	// keep one rhythm). With no argument, solid again. tFPDF has no dash of its own.
+	public function SetDash(float $on = 0, float $off = 0, float $phase = 0): void {
+		if ($on <= 0) {
+			$this->_out('[] 0 d');
+			return;
+		}
+		$this->_out(sprintf('[%.3F %.3F] %.3F d', $on * $this->k, $off * $this->k, fmod($phase, $on + $off) * $this->k));
+	}
+
 	// A filled polygon, [[x, y], ...] in mm, in the current fill colour.
 	public function Polygon(array $points): void {
 		$path = '';

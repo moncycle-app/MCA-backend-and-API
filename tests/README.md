@@ -52,6 +52,7 @@ SMTP (`SMTP_URL=smtps://tests%40moncycle.test@127.0.0.1:1`), the default passwor
 | `api/test_register.py` | `/register`, `/recover_password`, `/verify_email` (links by mail) |
 | `api/test_totp.py` | two-factor set-up, sign-in with a code, turning it off |
 | `api/test_files.py` | exports (CSV, PDF, NFP), NFP import (dry run, override, refusals), raw data export |
+| `api/test_thermal_average.py` | the thermal average line: its rule (fixture `thermal_average`) and what the mucus PDF draws (fixture `mucus_chart`: the scale and each cycle's line) |
 | `api/test_contract.py` | the OpenAPI file against the server: every route and verb, every endpoint documented |
 | `api/moncycle.py` | what the tests share: HTTP client, `Account`, assertions |
 | `support/router.php` | the test server's router: Apache's MultiViews, and the fixtures under `/_test/` |

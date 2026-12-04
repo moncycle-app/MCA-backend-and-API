@@ -62,7 +62,7 @@ CREATE TABLE `day_timeline` (
   `time_temp_taken` time DEFAULT NULL,
   `is_peak` tinyint(1) unsigned DEFAULT NULL,
   `counter_start` tinyint(1) unsigned DEFAULT NULL,
-  `union_sex` tinyint(1) unsigned DEFAULT NULL,
+  `intercourse` tinyint(1) unsigned DEFAULT NULL,
   `cycle_1st_day` tinyint(1) unsigned DEFAULT NULL,
   `observation_paused` tinyint(1) unsigned DEFAULT NULL,
   `comment` varchar(512) COLLATE utf8mb4_bin DEFAULT NULL,

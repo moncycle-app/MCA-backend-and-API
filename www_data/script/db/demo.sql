@@ -14,7 +14,7 @@ VALUES
 	(2,'totp_state',0),
 	(3,'totp_state',0);
 
-INSERT INTO `day_timeline` (`no_day`, `no_user_account`, `date_obs`, `fc_bleeding`, `fc_bleeding_brown`, `fc_mucus_sensation`, `fc_mucus_observation`, `fc_number_observations`, `fc_pain`, `fc_arrow`, `stamp`, `is_peak`, `union_sex`, `cycle_1st_day`, `comment`, `last_write_client_UTC`)
+INSERT INTO `day_timeline` (`no_day`, `no_user_account`, `date_obs`, `fc_bleeding`, `fc_bleeding_brown`, `fc_mucus_sensation`, `fc_mucus_observation`, `fc_number_observations`, `fc_pain`, `fc_arrow`, `stamp`, `is_peak`, `intercourse`, `cycle_1st_day`, `comment`, `last_write_client_UTC`)
 VALUES
 	(1,3,CURDATE()+INTERVAL-49 DAY,'H',NULL,NULL,NULL,NULL,'AP',NULL,'R',NULL,NULL,1,NULL,NOW()+INTERVAL-49 DAY),
 	(2,3,CURDATE()+INTERVAL-48 DAY,'M',NULL,NULL,NULL,NULL,NULL,NULL,'R',NULL,NULL,NULL,NULL,NOW()+INTERVAL-48 DAY),
@@ -66,7 +66,7 @@ VALUES
 	(48,3,CURDATE()+INTERVAL-2 DAY,NULL,NULL,'0',NULL,'AD',NULL,NULL,'G',NULL,NULL,NULL,NULL,NOW()+INTERVAL-2 DAY),
 	(49,3,CURDATE()+INTERVAL-1 DAY,'VL',1,'0',NULL,'AD',NULL,NULL,'R',NULL,NULL,NULL,NULL,NOW()+INTERVAL-1 DAY);
 
-INSERT INTO `day_timeline` (`no_day`, `no_user_account`, `date_obs`, `day_not_observed`, `stamp`, `temperature`, `is_peak`, `counter_start`, `union_sex`, `cycle_1st_day`, `comment`, `last_write_client_UTC`)
+INSERT INTO `day_timeline` (`no_day`, `no_user_account`, `date_obs`, `day_not_observed`, `stamp`, `temperature`, `is_peak`, `counter_start`, `intercourse`, `cycle_1st_day`, `comment`, `last_write_client_UTC`)
 VALUES
 	(50,2,CURDATE()+INTERVAL-50 DAY,NULL,'R',NULL,NULL,NULL,NULL,1,NULL,NOW()+INTERVAL-50 DAY),
 	(51,2,CURDATE()+INTERVAL-49 DAY,NULL,'R',NULL,NULL,NULL,NULL,NULL,NULL,NOW()+INTERVAL-49 DAY),

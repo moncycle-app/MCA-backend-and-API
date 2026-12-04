@@ -33,8 +33,9 @@ require_once __DIR__ . "/doc.php";
 require_once __DIR__ . "/doc_pdf.php";
 require_once __DIR__ . "/res.php";
 
-function doc_mucus_pdf(array $days, int $nfp_method, string $name, string $language, bool $anonymous = false, string $date_order = USER_SETTING_DATE_ORDER_DEFAULT): DocPdf {
-	$days = doc_days_without_paused($days);
+// $days: in Celsius; they are shown in $temperature_unit. $thermal_average: the account's setting, the thermal average line of each cycle.
+function doc_mucus_pdf(array $days, int $nfp_method, string $name, string $language, bool $anonymous = false, string $date_order = USER_SETTING_DATE_ORDER_DEFAULT, string $temperature_unit = "C", bool $thermal_average = false): DocPdf {
+	[$days, $rows, $scale, $thermal_lines] = doc_mucus_curve_plan($days, $nfp_method, $temperature_unit, $thermal_average);
 	$first_date = new DateTime($days[0]["date"]);
 	$last_date = new DateTime(end($days)["date"]);
 	if ($anonymous) $name = doc_get_initials($name) . " " . res_t("pdf", $language, "anonymous");
@@ -43,7 +44,6 @@ function doc_mucus_pdf(array $days, int $nfp_method, string $name, string $langu
 	$pdf = new DocPdf('P', 'A4', res_t("pdf", $language, "title", ["date" => date_compact($first_date, $words, $date_order, false)]), $name);
 	$pdf->SetMargins(DOC_PDF_MARGIN, DOC_PDF_MARGIN);
 
-	$rows = doc_mucus_rows($days);
 	$cycles = doc_mucus_cycle_summaries($rows);
 	$cycle_count = count(array_filter($cycles, fn($cycle) => !is_null($cycle["n"])));
 
@@ -58,14 +58,14 @@ function doc_mucus_pdf(array $days, int $nfp_method, string $name, string $langu
 	}
 
 	// one layout per cycle (a cycle starts a page): its columns are the ones its days use. The temperature scale is the export's.
-	$readings = array_filter(array_column($rows, "temperature"), fn($t) => !is_null($t));
-	$temperature = user_account_tracks_temperature($nfp_method) && !empty($readings);
-	$scale = $temperature ? doc_mucus_temperature_scale($readings) : null;
 	$layouts = [];
-	foreach (doc_mucus_cycles($rows) as $group => $indexes) {
+	foreach (doc_mucus_cycles($days) as $group => $indexes) {
 		$layout = doc_mucus_layout($pdf, array_intersect_key($rows, array_flip($indexes)), $scale, $language);
 		$layout["date_order"] = $date_order;
 		$layout["words"] = $words;
+		$layout["thermal_average"] = $thermal_lines[$group] ?? null;
+		$layout["thermal_average_label"] = is_null($layout["thermal_average"]) ? "" : res_t("pdf", $language, "mucus.thermal_average",
+			["value" => number_format($layout["thermal_average"], DOC_THERMAL_AVERAGE_DECIMALS[$temperature_unit], '.', '') . "°"]);
 		$layouts[$group] = $layout;
 		foreach ($indexes as $index) $rows[$index]["group"] = $group;
 	}
@@ -96,6 +96,41 @@ function doc_mucus_pdf(array $days, int $nfp_method, string $name, string $langu
 	}
 
 	return $pdf;
+}
+
+// What the chart is drawn from: the days it shows (a pause ends its cycle: doc_days_without_paused()) in $temperature_unit, their rows,
+// the curve's scale (null when there is no curve: a method without temperature, or no reading) and the thermal average line of each
+// cycle, group of doc_mucus_cycles() => its height as written, when $thermal_average is on and the cycle has one. The lines join the
+// readings the scale is made from, so that the curve's column reaches them; a line within the readings changes nothing.
+function doc_mucus_curve_plan(array $days, int $nfp_method, string $temperature_unit, bool $thermal_average): array {
+	$days = doc_days_without_paused($days);
+	$thermal_lines = $thermal_average ? doc_mucus_thermal_lines($days, $temperature_unit) : [];
+	$days = doc_temperature_unit($days, $temperature_unit);
+	$rows = doc_mucus_rows($days);
+
+	$readings = array_filter(array_column($rows, "temperature"), fn($t) => !is_null($t));
+	if (!user_account_tracks_temperature($nfp_method) || empty($readings)) return [$days, $rows, null, []];
+	return [$days, $rows, doc_mucus_temperature_scale([...$readings, ...array_values($thermal_lines)]), $thermal_lines];
+}
+
+// The thermal average line of each cycle of $days (in Celsius, as the chart shows them), group of doc_mucus_cycles() => its height in
+// $unit, rounded as written. None for the days before the export's first cycle start: that cycle began before the export, which may
+// not hold its peak, and the rule would then take the sliding mean of a cycle that has a fixed one.
+function doc_mucus_thermal_lines(array $days, string $unit): array {
+	$lines = [];
+	foreach (doc_mucus_cycles($days) as $group => $indexes) {
+		if (empty($days[$indexes[0]]["cycleFirstDay"])) continue;
+		$temperatures = [];
+		$peak = null;   // the earliest: the days are in date order
+		foreach ($indexes as $index) {
+			$day = $days[$index];
+			if (!is_null($day["temperature"] ?? null)) $temperatures[$day["date"]] = (float) $day["temperature"];
+			if (is_null($peak) && !empty($day["isPeak"])) $peak = $day["date"];
+		}
+		$celsius = doc_thermal_average($temperatures, $peak);
+		if (!is_null($celsius)) $lines[$group] = doc_thermal_average_shown($celsius, $unit);
+	}
+	return $lines;
 }
 
 // What each day shows. The peak (+1..+3 after it) and the counter (+1..+n) run over calendar days, gaps included, and start over at
@@ -178,12 +213,13 @@ function doc_mucus_curve_grid(array $layout): array {
 	return array_map(fn(int $i): float => $layout["temperature_min"] + $i * $layout["temperature_step"], range(0, $count));
 }
 
-// The row indexes of each cycle: a cycle starts at its cycleFirstDay (days before the first one are a group of their own).
-function doc_mucus_cycles(array $rows): array {
+// The indexes of each cycle's days (or of their rows: one per day): a cycle starts at its cycleFirstDay (days before the first one are a
+// group of their own).
+function doc_mucus_cycles(array $days): array {
 	$groups = [];
 	$group = -1;
-	foreach ($rows as $index => $row) {
-		if ($group < 0 || $row["day"]["cycleFirstDay"]) $group++;
+	foreach ($days as $index => $day) {
+		if ($group < 0 || $day["cycleFirstDay"]) $group++;
 		$groups[$group][] = $index;
 	}
 	return $groups;
@@ -194,7 +230,7 @@ function doc_mucus_cycles(array $rows): array {
 function doc_mucus_cycle_summaries(array $rows): array {
 	$summaries = [];
 	$number = 0;
-	foreach (doc_mucus_cycles($rows) as $group => $indexes) {
+	foreach (doc_mucus_cycles(array_column($rows, "day")) as $group => $indexes) {
 		$first = $rows[$indexes[0]]["day"];
 		$summary = ["n" => $first["cycleFirstDay"] ? ++$number : null, "start" => $first["date"], "end" => $first["date"], "days" => 0, "peak" => null];
 		$ended = false;
@@ -481,6 +517,25 @@ function doc_mucus_draw_head(DocPdf $pdf, array $layout): void {
 		}
 	}
 
+	// the value of the thermal average line, above the curve's column and ending with it, after a piece of the dashed line it names
+	if ($layout["temperature"] && !is_null($layout["thermal_average"])) {
+		$curve = $layout["columns"]["curve"];
+		$label = $layout["thermal_average_label"];
+		$pdf->UseStyle('mucus.thermal_average');
+		$pdf->ShrinkToFit($label, $curve["w"] - DOC_MUCUS_THERMAL_AVERAGE_SAMPLE_W);
+		$w = $pdf->GetStringWidth($label);
+		$right = $curve["x"] + $curve["w"];
+		$baseline = $y - DOC_MUCUS_THERMAL_AVERAGE_BASELINE;
+		$pdf->Text($right - $w, $baseline, $label);
+
+		$sample_y = $baseline - DOC_PDF_STYLES['mucus.thermal_average'][2] * 25.4 / 72 * 0.35;   // about half the height of a digit (pt to mm)
+		$pdf->SetDrawColor(...DOC_MUCUS_THERMAL_AVERAGE_COLOR);
+		$pdf->SetLineWidth(DOC_MUCUS_THERMAL_AVERAGE_LINE_W);
+		$pdf->SetDash(...DOC_MUCUS_THERMAL_AVERAGE_DASH);
+		$pdf->Line($right - $w - DOC_MUCUS_THERMAL_AVERAGE_SAMPLE_W, $sample_y, $right - $w - 1, $sample_y);
+		$pdf->SetDash();
+	}
+
 	doc_mucus_draw_rule($pdf, $layout, $y + DOC_MUCUS_HEAD_H, DOC_MUCUS_HEAD_RULE_COLOR, 0.25);
 }
 
@@ -544,6 +599,16 @@ function doc_mucus_draw_row(DocPdf $pdf, array $row, array $layout, float $y, bo
 			$x = doc_mucus_curve_x($layout, $t);
 			$pdf->Line($x, $y, $x, $y + $h);
 		}
+	}
+
+	// the thermal average line, over the grid and under the curve, drawn day by day like the grid, its dashes in one rhythm down the page
+	if ($layout["temperature"] && !is_null($layout["thermal_average"])) {
+		$x = doc_mucus_curve_x($layout, $layout["thermal_average"]);
+		$pdf->SetDrawColor(...DOC_MUCUS_THERMAL_AVERAGE_COLOR);
+		$pdf->SetLineWidth(DOC_MUCUS_THERMAL_AVERAGE_LINE_W);
+		$pdf->SetDash(...DOC_MUCUS_THERMAL_AVERAGE_DASH, phase: $y - DOC_MUCUS_TABLE_TOP - DOC_MUCUS_HEAD_H);
+		$pdf->Line($x, $y, $x, $y + $h);
+		$pdf->SetDash();
 	}
 
 	// the reading and its time, then its dot on the curve, joined to the day before's; a day without one breaks the curve. The day

@@ -297,6 +297,9 @@ info:
     - Older labels can still have `type: "undefined"` (no new one is made with it). A day shows them in `freeOther`,
       and keeps one only if you send it back there; `freeOther` takes only labels that exist already, a new name
       there is `400 validation_failed`. To classify one, `POST /description/{id}` with a `type`.
+    - **`freeOther` is deprecated.** It only exists to carry the older untyped labels. A client should encourage the
+      user to migrate them, by moving each one to a `sensation` or an `observation` (`POST /description/{id}` with a
+      `type`), and should stop offering `freeOther` for anything else. The field stays until no day carries such a label.
 
     ## 8. Keeping a local copy in sync
 
@@ -1542,8 +1545,8 @@ paths:
 
         - **Mandatory** (asked at sign-up, kept in the account): `nickname`, `method`, `temperatureTracking`, `birthYear`,
           `language`, `research`, `loginEmail`, `newPassword`. `GET /account` shows them flat.
-        - **Optional** (`timelineAscending`, `autoMailExport`, `dayBackgroundColor`, `dateOrder`, `temperatureUnit`,
-          `notificationEmails`): sent flat in the same body, e.g. `{"temperatureUnit": "F"}`. `GET /account` lists them all in
+        - **Optional** (`timelineAscending`, `autoMailExport`, `dayBackgroundColor`, `thermalAverage`, `dateOrder`,
+          `temperatureUnit`, `notificationEmails`): sent flat in the same body, e.g. `{"temperatureUnit": "F"}`. `GET /account` lists them all in
           `settings`, each as `{value, isSet, default}`: `isSet: false` means the account never chose, `value` is then the
           `default`. **`null` puts an optional setting back to its default** (the only place where `null` means something).
         - **Custom keys** for apps of third parties, in `customSettings`: an object `key -> whole number or text`; `null`
@@ -1558,9 +1561,34 @@ paths:
         | `timelineAscending` | boolean: `false` puts today at the top of the table | `true` |
         | `autoMailExport` | boolean: mail the export of each finished cycle | `false` |
         | `dayBackgroundColor` | boolean: show the colour behind each day | `true` |
+        | `thermalAverage` | boolean: draw the thermal average line on the temperature curve of each cycle, in the apps and in the PDF of an export (see below) | `false` |
         | `dateOrder` | `DAY_FIRST` or `MONTH_FIRST`: the order of the day and the month in the compact and the long date, whatever the language of the account | `DAY_FIRST` |
         | `temperatureUnit` | `C` or `F`. **Temperatures stay in Celsius in the API and in the NFP files**: the client converts. The PDF and the CSV of an export follow it. | `C` |
         | `notificationEmails` | see below (needs the password) | `""` |
+
+        ### The thermal average line
+
+        When `thermalAverage` is `true`, each cycle's temperature curve carries one reference line, at the height `H`. Every client
+        and the PDF compute it the same way, from the days of the cycle, at every drawing: it is never stored, sent nor synced.
+
+        1. **Runs.** The cycle's temperatures (Celsius, one per date at most, in date order) are cut into runs: a run is a longest
+           series of dates that all have a temperature and follow each other by exactly one calendar day. A missing date, or a date
+           without a temperature, ends a run. Count in calendar dates (ISO dates or day numbers), never in steps of 24 hours.
+        2. **Reference mean `m`** (Celsius):
+           - no peak day in the cycle: the **last** run only. Fewer than 3 temperatures in it: no line; else `m` is the mean of its
+             last 3 temperatures;
+           - with a peak day `P` (the earliest one, when the cycle has several): `P-3`, `P-2` and `P-1` must all have a temperature,
+             else no line; `m` is their mean. The peak day itself and the days after it never count.
+
+           Never fewer than 3 dates, never over a gap, never from an earlier run.
+        3. **Line.** `H = m + 0.3` °C (`0.3` is a difference of temperature). In Fahrenheit, convert `H` itself (`H × 9/5 + 32`),
+           which puts the line `0.54` °F above the mean. `H` is rounded as the temperatures of the unit are shown (°C: 2
+           decimals, °F: 1). Only `H` is drawn or written, never `m`.
+
+        In the PDF of an export, the line is on the cervical mucus chart (the one with a temperature curve), with its value above the
+        curve. Its cycle is the one the chart shows: a pause ends it, and the days after the pause do not count. A cycle that began
+        before the exported period gets no line (its peak may lie outside the period). The curve's scale, one for the whole export, is
+        widened when a line is above every reading. The FertilityCare chart has no curve and no line.
 
         ### Dates a person reads
 
@@ -1623,7 +1651,7 @@ paths:
         | `temperatureTracking` | boolean | Also record basal temperature. |
         | `birthYear` | integer | This year or up to 100 years earlier. |
         | `language` | `EN`, `FR`, `ES`, `DE`, `IT`, `PL`, `PT` | Language of the account. |
-        | `timelineAscending`, `autoMailExport`, `dayBackgroundColor` | boolean | Optional settings, see above. |
+        | `timelineAscending`, `autoMailExport`, `dayBackgroundColor`, `thermalAverage` | boolean | Optional settings, see above. |
         | `dateOrder`, `temperatureUnit` | string | Optional settings, see above. |
         | `customSettings` | object | Keys of third parties, see above. |
         | `research` | boolean | Consent to contribute anonymous data to research. |
@@ -1930,6 +1958,9 @@ paths:
         `freeOther` takes **only labels that exist already** (the older labels of type `undefined`, sent back as the day
         showed them): a new name there is `400 validation_failed` with an issue on `freeOther`, and nothing is written.
 
+        **`freeOther` is deprecated**: clients should encourage the user to migrate these labels to a `sensation` or an
+        `observation` (`POST /description/{id}` with a `type`).
+
         A label you do not send back is unlinked, `freeOther` included. A client that does not know `freeOther` and omits it
         unlinks the day's untyped labels.
 
@@ -1974,10 +2005,10 @@ paths:
         | `isPeak` | boolean | Peak day. |
         | `counterStart` | integer or null (0 to 255) | Start a counter shown for this many days. `0` is stored as null. |
         | `sexUnion` | boolean | Sexual intercourse on this date. |
-        | `observationPaused` | boolean | The observations are paused from this date: it ends the cycle, and a new cycle resumes them. |
+        | `observationPaused` | boolean | The observations are paused from this date: it ends the cycle on the charts (PDF), and a new cycle resumes them. `cycleStartDate` and `cycleDay` are not reset: they keep counting until the next `cycleFirstDay`. |
         | `freeMucusSensation` | array of string (max 256 each) | Cervical mucus: what the user feels. |
         | `freeMucusObservation` | array of string (max 256 each) | Cervical mucus: what the user sees. |
-        | `freeOther` | array of string (max 256 each) | Cervical mucus: older labels with no type, existing names only. |
+        | `freeOther` | array of string (max 256 each) | **Deprecated.** Cervical mucus: older labels with no type, existing names only. Encourage the user to migrate them to `sensation` or `observation`. |
         | `temperature` | number or null (0 to 99.99) | Basal body temperature. `0` means none. |
         | `temperatureTime` | string or null (`hh:mm:ss`) | When it was taken. Ignored without a `temperature`. |
         | `codifiedBleedingObservation` | string or null | FertilityCare, the flow: `VH`, `H`, `M`, `L`, `VL`. |
@@ -3139,13 +3170,15 @@ components:
           description: |-
             The optional settings, all of them, whether the account set them or not. Read-only here: write them flat in `POST /account`
             (`null` puts one back to its default).
-          required: [timelineAscending, autoMailExport, dayBackgroundColor, dateOrder, temperatureUnit, notificationEmails]
+          required: [timelineAscending, autoMailExport, dayBackgroundColor, thermalAverage, dateOrder, temperatureUnit, notificationEmails]
           properties:
             timelineAscending:
               $ref: '#/components/schemas/SettingBoolean'
             autoMailExport:
               $ref: '#/components/schemas/SettingBoolean'
             dayBackgroundColor:
+              $ref: '#/components/schemas/SettingBoolean'
+            thermalAverage:
               $ref: '#/components/schemas/SettingBoolean'
             dateOrder:
               $ref: '#/components/schemas/SettingDateOrder'
@@ -3300,7 +3333,13 @@ components:
         observationPaused:
           type: boolean
           default: false
-          description: The observations are paused from this date (whatever the reason); it ends the cycle, and a new cycle resumes them. Listed in `GET /timeline_sync` as `allObservationPausedDates`.
+          description: |-
+            The observations are paused from this date (whatever the reason); a new cycle resumes them. Listed in `GET /timeline_sync` as `allObservationPausedDates`.
+
+            The pause ends the cycle **on the charts** (the PDF export): the paused day stays as the last day of its cycle, and the
+            days after it are not shown until the next `cycleFirstDay`. The CSV export and the NFP file keep every day. **`cycleStartDate` and `cycleDay` are not reset**: on
+            the days after a pause they keep the cycle of the paused day and keep counting, until the next `cycleFirstDay`. A client
+            that shows a pause the way the charts do hides or greys these days itself, from `allObservationPausedDates`.
 
         freeMucusSensation:
           type: array
@@ -3323,7 +3362,11 @@ components:
           example: [clear and stretchy]
         freeOther:
           type: array
+          deprecated: true
           description: |-
+            **Deprecated.** Clients should encourage the user to migrate these labels to a `sensation` or an
+            `observation` (`POST /description/{id}` with a `type`).
+
             **Cervical mucus only.** The older labels of type `undefined` the day carries (classify them with
             `POST /description/{id}`). Always present on read. On write it takes **only names that exist already**: a
             new name here is `400 validation_failed` (issue on `freeOther`) and nothing is written; a new label goes in
@@ -4161,6 +4204,10 @@ components:
           type: boolean
           nullable: true
           description: Optional setting. Show the colour behind each day. `null` puts it back to the default (`true`).
+        thermalAverage:
+          type: boolean
+          nullable: true
+          description: Optional setting. Draw the thermal average line on the temperature curve of each cycle, in the apps and in the PDF of an export (see "The thermal average line" above). `null` puts it back to the default (`false`).
         dateOrder:
           type: string
           nullable: true

@@ -138,6 +138,11 @@ ALTER TABLE `day_timeline`
 DROP IF EXISTS `fc_score`,
 ALGORITHM=INSTANT;
 
+-- union_sex is English now (a rename, same type and place; INSTANT; IF EXISTS makes a second run harmless).
+ALTER TABLE `day_timeline`
+CHANGE IF EXISTS `union_sex` `intercourse` tinyint(1) unsigned DEFAULT NULL,
+ALGORITHM=INSTANT;
+
 -- The version of a day, moved by one at each write of it (or of a label it carries): a client sends the one it saw as If-Match, and a
 -- write made on an older version is refused (412 revision_mismatch). A day already stored was written once at least: 1.
 ALTER TABLE `day_timeline`

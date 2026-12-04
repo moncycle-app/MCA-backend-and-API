@@ -44,6 +44,8 @@ return [
 	"mucus.col.observations" => "Observaciones",
 	"mucus.col.comment" => "Comentario",
 	"mucus.col.temperature" => "Temp.",
+	// the value of the thermal average line, above the temperature curve: short, the curve's column is narrow
+	"mucus.thermal_average" => "media térmica {value}",
 	"legend.not_observed" => "día no observado",
 	"legend.not_filled" => "día no rellenado",
 	"legend.paused" => "pausa de las observaciones",

@@ -103,12 +103,20 @@ Also:
   **A pause ends its cycle, on the Billings (cervical mucus) chart and the FertilityCare chart alike: a chart shows nothing of the days after a paused day until the next cycle start**, whatever the database holds for
   them (stamps, codes, comments): no cell, no "!" for them, no count. The paused day itself stays, as the last day of its cycle. Every chart, and
   any new one, begins with `doc_days_without_paused()` (`doc.php`) on its days, before it counts, groups or paginates anything.
+
+  **The thermal average line** (the account setting `thermalAverage`; the rule is the contract's, "The thermal average line") is drawn on the
+  cervical mucus chart only, the one with a curve: `doc_thermal_average()` (`doc.php`) is the rule alone, in Celsius, with no PDF
+  (`doc_thermal_average_shown()` converts and rounds the height), and `doc_mucus_curve_plan()` gives the chart its days, its rows, the curve's
+  scale and the line of each cycle (`doc_mucus_thermal_lines()`). The chart therefore gets its days in Celsius and converts them itself:
+  `doc_export_pdf()` passes it the unit and the setting from `user_setting_display()`, which both the download and the mail of a finished
+  cycle (`script/cron.php`) read. A cycle that began before the export gets no line, the days a pause hides never count, and a line above
+  every reading widens the export's one scale. Nothing of it is stored. Setting off: the PDF is the one it was before the line existed.
 - **`res.php`** `res_words($domain, $language)` and `res_t($domain, $language, $key, $vars)`: the words of `res/lang/<language>/<domain>.php`
   (`{name}` marks, `{@other.key}` to say a phrase once). `mail_t()` is `res_t("mail", mail_language(), ...)`. A new language is a folder with every
   domain in it; one that is missing a key throws.
 - **`user_setting.php`** the table `user_setting` (one row per account and name; a number in `value_int`, a text in `value_str`; no row = the
   default of `constants.php`). Three kinds of rows: the **optional settings** (`USER_SETTINGS`: JSON name => name in the table, type, default;
-  `timelineAscending`, `autoMailExport`, `dayBackgroundColor`, `dateOrder`, `temperatureUnit`, `notificationEmails`), the **two-factor state**
+  `timelineAscending`, `autoMailExport`, `dayBackgroundColor`, `thermalAverage`, `dateOrder`, `temperatureUnit`, `notificationEmails`), the **two-factor state**
   (`totp_state`, `totp_secret`: written by `user_setting_set_totp()` only, never shown as a setting) and the **custom keys** of third parties
   (`customSettings`, stored as `custom.<key>`, so that a key can never be a setting of the app). `user_setting_check_body()` /
   `user_setting_check_custom()` check what a client sends (a wrong value is an issue; `null` resets to the default; a value equal to the stored

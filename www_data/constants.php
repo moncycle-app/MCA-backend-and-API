@@ -283,6 +283,7 @@ const USER_SETTINGS = [
 	"timelineAscending" => ["timeline_asc", USER_SETTING_TYPE_BOOL, true, null],               // false puts today at the top of the table
 	"autoMailExport" => ["auto_mail_export", USER_SETTING_TYPE_BOOL, false, null],              // the export of each finished cycle by mail
 	"dayBackgroundColor" => ["day_background_color", USER_SETTING_TYPE_BOOL, true, null],      // the colour behind each day
+	"thermalAverage" => ["thermal_average", USER_SETTING_TYPE_BOOL, false, null],              // the thermal average line on each cycle's curve (apps and PDF)
 	"dateOrder" => ["date_order", USER_SETTING_TYPE_CHOICE, USER_SETTING_DATE_ORDER_DEFAULT, USER_SETTING_DATE_ORDERS],
 	"temperatureUnit" => ["temperature_unit", USER_SETTING_TYPE_CHOICE, "C", USER_SETTING_TEMPERATURE_UNITS],
 	"notificationEmails" => ["notification_emails", USER_SETTING_TYPE_EMAILS, "", null],       // wants the current password to change (user_account_update())
@@ -610,6 +611,13 @@ const NFP_CYCLE_FIELDS_STORED = ["endOfCycleFollowUp"];                    // re
 const DOC_CSV_LIST_JOINER = " | ";                           // joins the descriptions of a day in one CSV cell, in both CSV exports
 const DOC_COMMENT_OTHER_JOINER = " | ";                      // between a day's comment and its descriptions with no type yet, which follow it in the CSV and in both PDFs
 
+// The thermal average line (the contract, "The thermal average line"; doc_thermal_average()): the mean of this many days in a row...
+const DOC_THERMAL_AVERAGE_DAYS = 3;
+// ... and the line this far above it: a difference of temperature in degrees Celsius, so 0.54 in Fahrenheit.
+const DOC_THERMAL_AVERAGE_DELTA_C = 0.3;
+// The decimals of the line's value, by temperature unit: as the apps show a temperature in that unit.
+const DOC_THERMAL_AVERAGE_DECIMALS = ["C" => 2, "F" => 1];
+
 // The fields a mucusNotObserved day leaves empty in the CSV and both PDFs, whatever is stored (lib/doc.php): the NFP incompatibility
 // list, the FertilityCare recurrence count, the stamp and the descriptions of no type. The NFP export writes them all.
 const DOC_MUCUS_FIELDS = [
@@ -631,6 +639,7 @@ const DOC_PDF_MARGIN = 10;                                  // mm kept free on e
 const DOC_APP_URL = "https://moncycle.app";                 // where the app's name and logo on a chart link to
 const DOC_PAUSE_COLOR = [130, 21, 33];                      // r, g, b of the pause "II" and "PAUSE" text, in both charts
 const DOC_MUCUS_TEMPERATURE_COLOR = [135, 67, 176];          // r, g, b of the temperature reading, its curve and its points
+const DOC_MUCUS_THERMAL_AVERAGE_TEXT_COLOR = [130, 95, 160];  // r, g, b of the value of the thermal average line: darker than the line, to be read at its size
 
 // The TrueType fonts of both charts (embedded as a subset): [family, style, file]. A file is looked for in res/fonts, then in tFPDF's own
 // font/unifont (DejaVu Sans Mono).
@@ -684,6 +693,7 @@ const DOC_PDF_STYLES = [
 	'mucus.temperature' => ['NotoSans', '', 8, DOC_MUCUS_TEMPERATURE_COLOR],
 	'mucus.temperature_time' => ['NotoSans', '', 6, [140, 140, 140]],
 	'mucus.legend' => ['NotoSans', '', 6.5, [110, 110, 110]],
+	'mucus.thermal_average' => ['NotoSans', '', 5.5, DOC_MUCUS_THERMAL_AVERAGE_TEXT_COLOR],
 	'fc.day_numbers' => ['NotoSans', 'B', 7.5, [120, 120, 120]],
 	'fc.legend' => ['NotoSans', 'B', 5.3, [120, 120, 120]],
 	'fc.stamp' => ['NotoSans', 'B', 6.5, [30, 30, 30]],
@@ -720,6 +730,13 @@ const DOC_MUCUS_CURVE_LINE_W = 0.3;      // thickness of the curve
 const DOC_MUCUS_DOT_R = 0.8;             // radius of a reading's dot...
 const DOC_MUCUS_DOT_RING = 0.3;          // ... and of the white ring around it, that keeps it apart from the line
 const DOC_MUCUS_GRID_COLOR = [232, 226, 238];   // r, g, b of the curve's grid lines
+// The thermal average line, over the grid and under the curve: lighter and thinner than the curve, and dashed, so that it stays apart from it in
+// black and white too. Its value is written above the curve's header, after a piece of the line.
+const DOC_MUCUS_THERMAL_AVERAGE_COLOR = [184, 148, 208];
+const DOC_MUCUS_THERMAL_AVERAGE_LINE_W = 0.2;
+const DOC_MUCUS_THERMAL_AVERAGE_DASH = [0.8, 0.6];       // mm drawn, mm left
+const DOC_MUCUS_THERMAL_AVERAGE_SAMPLE_W = 3.5;          // the piece of the line before the value, with the gap after it
+const DOC_MUCUS_THERMAL_AVERAGE_BASELINE = 1.1;          // the value's baseline, above the top of the table
 const DOC_MUCUS_TEXT_MIN_W = 16;         // a description column is never narrower than this...
 const DOC_MUCUS_COMMENT_MIN_W = 30;      // ... nor the comment column
 const DOC_MUCUS_WIDTH_STEP = 1.0;        // the search of the text columns' widths goes by this step

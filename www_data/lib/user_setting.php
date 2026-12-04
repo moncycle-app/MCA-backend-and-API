@@ -74,12 +74,13 @@ function user_setting_custom_to_json(array $rows): array {
 	return $custom;
 }
 
-// How a server-made document shows what is stored: the order of day and month of the compact date (the PDF) and the temperature unit
-// of the account.
+// How a server-made document shows what is stored: the order of day and month of the compact date (the PDF), the temperature unit
+// of the account, and whether the PDF draws the thermal average line.
 function user_setting_display(array $rows): array {
 	return [
 		"date_order" => user_setting_value($rows, "dateOrder"),
 		"temperature_unit" => user_setting_value($rows, "temperatureUnit"),
+		"thermal_average" => user_setting_value($rows, "thermalAverage"),
 	];
 }
 

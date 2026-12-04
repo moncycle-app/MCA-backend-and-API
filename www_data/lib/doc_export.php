@@ -74,10 +74,12 @@ function doc_export_day(array $day): array {
 	return $day;
 }
 
-// $language: the account's, the words of the chart. $display: user_setting_display() of the account, the order of day and month and the temperature unit it chose.
+// $language: the account's, the words of the chart. $display: user_setting_display() of the account, the order of day and month, the
+// temperature unit and the thermal average line it chose. The mucus chart gets the days in Celsius, as the line is computed in Celsius.
 function doc_export_pdf(array $days, int $nfp_method, string $name, string $language, array $display, bool $anonymous = false): DocPdf {
-	$days = doc_temperature_unit($days, $display["temperature_unit"]);
-	if (user_account_method_name($nfp_method) === NFP_METHOD_FERTILITY_CARE) return doc_fc_pdf($days, $nfp_method, $name, $language, $anonymous, $display["date_order"]);
-	return doc_mucus_pdf($days, $nfp_method, $name, $language, $anonymous, $display["date_order"]);
+	if (user_account_method_name($nfp_method) === NFP_METHOD_FERTILITY_CARE) {
+		return doc_fc_pdf(doc_temperature_unit($days, $display["temperature_unit"]), $nfp_method, $name, $language, $anonymous, $display["date_order"]);
+	}
+	return doc_mucus_pdf($days, $nfp_method, $name, $language, $anonymous, $display["date_order"], $display["temperature_unit"], $display["thermal_average"]);
 }
 

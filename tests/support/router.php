@@ -4,7 +4,8 @@
 //
 //  1. Apache's MultiViews: /api/v3/day/2026-03-10 runs api/v3/day.php with PATH_INFO=/2026-03-10, and an unknown endpoint is a 404.
 //  2. /_test/*: the fixtures the tests need and the API cannot give (an account with a token, a one-time code, a captcha
-//     answer, a mail link, a SQL read). They only exist on a database named test_*; anything else is refused.
+//     answer, a mail link, a SQL read, the thermal average rule and what the mucus PDF is drawn from). They only exist on a
+//     database named test_*; anything else is refused.
 //
 // Never start this server on a real database.
 
@@ -47,6 +48,8 @@ require_once "$docroot/lib/sec_captcha.php";
 require_once "$docroot/lib/sec_token.php";
 require_once "$docroot/lib/email_token.php";
 require_once "$docroot/lib/mail.php";
+require_once "$docroot/lib/doc_export.php";
+require_once "$docroot/lib/user_setting.php";
 require_once "$docroot/vendor/autoload.php";
 
 $in = json_decode(file_get_contents("php://input") ?: "{}", true) ?: [];
@@ -97,6 +100,22 @@ case "smtp_settings":
 	} catch (\Throwable $e) {
 		$out = ["refused" => $e->getMessage()];
 	}
+	break;
+
+case "thermal_average":
+	// The rule of the thermal average line alone: {temperatures: {date: Celsius}, peak: date or null, unit: "C" or "F"}.
+	$celsius = doc_thermal_average(array_map(fn($t) => is_null($t) ? null : (float) $t, $in["temperatures"] ?? []), $in["peak"] ?? null);
+	$out = ["celsius" => $celsius, "shown" => is_null($celsius) ? null : doc_thermal_average_shown($celsius, (string) ($in["unit"] ?? "C"))];
+	break;
+
+case "mucus_chart":
+	// What the mucus PDF of GET /export/pdf (and of the cycle mailed by script/cron.php) is drawn from, for the account and the period:
+	// its settings as both read them, the curve's scale (shared by every cycle) and the thermal average line of each cycle.
+	$display = user_setting_display(user_setting_load($db, (int) $in["userId"]));
+	$days = doc_export_days($db, (string) $in["from"], (string) $in["to"], ["no_user_account" => (int) $in["userId"]]);
+	$method = (int) db_querie_select_user_account($db, (int) $in["userId"])["nfp_method"];
+	[, , $scale, $lines] = doc_mucus_curve_plan($days, $method, $display["temperature_unit"], $display["thermal_average"]);
+	$out = ["display" => $display, "scale" => $scale, "lines" => (object) $lines];
 	break;
 
 default:

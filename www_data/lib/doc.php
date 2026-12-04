@@ -20,6 +20,8 @@ declare(strict_types=1);
 // included, nothing hidden. What a file shows of a day is the renderers' business, and the rule they share is here. The NFP export
 // (lib/nfp_export.php) is apart on purpose: a data file widened to whole cycles that writes every stored value.
 
+require_once __DIR__ . "/date.php";
+
 // The day as every export shows it. On a mucusNotObserved day the mucus fields are empty (DOC_MUCUS_FIELDS), even when old values are
 // stored; the rest (union, counter, peak, temperature, pain, arrow, pause, comment) shows as usual. The descriptions with no type
 // yet (freeOther) have no column of their own: they follow the comment.
@@ -90,6 +92,43 @@ function doc_get_initials(string $name): string {
 	$initials = '';
 	foreach (preg_split('/\s+/u', trim($name), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) $initials .= mb_strtoupper(mb_substr($word, 0, 1));
 	return $initials;
+}
+
+// The thermal average line of one cycle, the contract's rule ("The thermal average line"): its height in Celsius, not rounded, or null
+// when the cycle has none. $temperatures: date (Y-m-d) => Celsius, the cycle's days that have one; $peak_date: the cycle's earliest peak,
+// or null. With a peak, the mean is of the DOC_THERMAL_AVERAGE_DAYS days just before it, all needed: the peak and what follows it
+// never count, so the line does not move after the peak. Without one, it is of the last days of the last run of days in a row, which
+// slides as days are added; a missing day ends a run, and an older or shorter run never stands in. Days are counted as calendar dates,
+// never as 24 hours, which a change of clock would break.
+function doc_thermal_average(array $temperatures, ?string $peak_date): ?float {
+	$window = [];
+	if (!is_null($peak_date)) {
+		$peak = new DateTimeImmutable($peak_date);
+		for ($before = DOC_THERMAL_AVERAGE_DAYS; $before >= 1; $before--) {
+			$temperature = $temperatures[$peak->modify("-$before day")->format('Y-m-d')] ?? null;
+			if (is_null($temperature)) return null;
+			$window[] = (float) $temperature;
+		}
+	}
+	else {
+		ksort($temperatures, SORT_STRING);
+		$previous = null;
+		foreach ($temperatures as $date => $temperature) {
+			$date = (string) $date;
+			if (is_null($temperature) || is_null($previous) || date_next_day($previous) !== $date) $window = [];
+			if (!is_null($temperature)) $window[] = (float) $temperature;
+			$previous = is_null($temperature) ? null : $date;
+		}
+		if (count($window) < DOC_THERMAL_AVERAGE_DAYS) return null;
+		$window = array_slice($window, -DOC_THERMAL_AVERAGE_DAYS);
+	}
+	return array_sum($window) / DOC_THERMAL_AVERAGE_DAYS + DOC_THERMAL_AVERAGE_DELTA_C;
+}
+
+// The height of the line ($celsius, doc_thermal_average()'s) in $unit, rounded as it is written. The line itself is converted, never the
+// difference of 0.3 alone: in Fahrenheit it lands 0.54 above the mean.
+function doc_thermal_average_shown(float $celsius, string $unit): float {
+	return round($unit === "F" ? $celsius * 9 / 5 + 32 : $celsius, DOC_THERMAL_AVERAGE_DECIMALS[$unit]);
 }
 
 // The temperatures of the days (stored in Celsius) in the unit the account chose.
