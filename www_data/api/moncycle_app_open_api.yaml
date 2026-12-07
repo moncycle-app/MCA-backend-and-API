@@ -266,19 +266,29 @@ info:
     **The answer holds the stored form: keep that, not what you sent.** A client that compares its own raw text with
     the stored one would see a change that does not exist.
 
-    ## 7. Two tracking methods
+    ## 7. Method and notation
 
-    An account uses one method, chosen at registration and changeable with `POST /account`. It decides which fields of
-    a day make sense; the others are accepted but the app does not show them.
+    An account makes two independent choices, at registration and later with `POST /account`.
 
-    | Method | How a day is recorded | Fields used |
+    **The field names do not follow the words shown to users:** what a user reads as their *method* is the boolean
+    `temperatureTracking`, and what they read as their *notation* is the field `method`.
+
+    | Shown to the user as "your method" | `temperatureTracking` | What the user does |
     |---|---|---|
-    | `cervicalMucus` | free text | `freeMucusSensation`, `freeMucusObservation`, `freeOther` |
-    | `fertilityCare` | short standard codes | the seven `codified*` fields |
+    | Symptomatic methods (fr: *Méthodes symptomatiques*) | `false` | observes cervical mucus |
+    | Symptothermal methods (fr: *Méthodes symptothermiques*), such as Cyclamen, SensiPlan, Méthode M | `true` | observes cervical mucus and takes the temperature on waking |
 
-    Both use `stampColor`, `stampBaby`, `isPeak`, `cycleFirstDay`, `sexUnion`, `temperature`, `comment`...
-    `temperatureTracking` is a separate boolean (does the user also record basal body temperature), so there are four
-    combinations.
+    | Shown to the user as "your notation" | `method` | How a day is recorded | Fields used |
+    |---|---|---|---|
+    | Symptomatic (fr: *Symptomatique*) | `cervicalMucus` | coloured stamps, sensations and observations in words | `freeMucusSensation`, `freeMucusObservation`, `freeOther` |
+    | FertilityCare™ | `fertilityCare` | the codes of the Creighton Model | the seven `codified*` fields |
+
+    The two combine freely, so there are four combinations. `method` decides which fields of a day make sense; the others
+    are accepted but the app does not show them. Both notations use `stampColor`, `stampBaby`, `isPeak`, `cycleFirstDay`,
+    `sexUnion`, `temperature`, `comment`... With temperature, the app draws the curve and does not interpret it.
+
+    A client that shows these choices should also say that moncycle.app is independent: it is not linked to any
+    organisation that teaches a method, and none has approved it.
 
     ### Cervical mucus labels are shared objects
 
@@ -407,7 +417,9 @@ info:
     | Term | Meaning |
     |---|---|
     | **NFP** | Natural Family Planning: methods based on daily body observations. |
-    | **Cervical mucus self-observation** | Method `cervicalMucus`: the user describes cervical mucus in their own words. |
+    | **Symptomatic methods** | Methods based on observing cervical mucus (`temperatureTracking: false`). |
+    | **Symptothermal methods** | Cervical mucus observation plus the temperature on waking (`temperatureTracking: true`). |
+    | **Symptomatic notation** | `method: cervicalMucus`: coloured stamps, and cervical mucus described in the user's own words. |
     | **FertilityCare** | The Creighton Model FertilityCare System: short standard codes such as `10KL` or `6C`. |
     | **Cycle** | From the first day of menstruation to the day before the next one. |
     | **Day 1** | The first day of a cycle: the day flagged `cycleFirstDay: true`. |
@@ -629,9 +641,9 @@ paths:
         | `termsAccepted` | boolean | Yes | Must be `true`. |
         | `captcha` | string | Yes | The text read in the picture (purpose `register`). |
         | `captchaToken` | string | Yes | The `token` that came with the picture. |
-        | `method` | `cervicalMucus` or `fertilityCare` | No | Default `cervicalMucus`. |
+        | `method` | `cervicalMucus` or `fertilityCare` | No | The notation (section 7). Default `cervicalMucus`. |
         | `language` | `EN`, `FR`, `ES`, `DE`, `IT`, `PL`, `PT` | No | Default `EN`. The mails the server sends to the account are written in it. |
-        | `temperatureTracking` | boolean | No | Also record basal body temperature. Default `false`. |
+        | `temperatureTracking` | boolean | No | `true` for symptothermal methods: also record basal body temperature. Default `false`. |
         | `discoveredComment` | string (max 255) | No | How the user found the app. |
         | `okForResearch` | boolean | No | Consent to share anonymous data with research. Default `false`. |
       security: []
@@ -674,7 +686,7 @@ paths:
                   type: string
                   enum: [cervicalMucus, fertilityCare]
                   default: cervicalMucus
-                  description: Tracking method (introduction, section 7).
+                  description: The notation, `cervicalMucus` being the symptomatic one (introduction, section 7).
                 language:
                   type: string
                   enum: [EN, FR, ES, DE, IT, PL, PT]
@@ -683,7 +695,7 @@ paths:
                 temperatureTracking:
                   type: boolean
                   default: false
-                  description: Does the user also record basal body temperature?
+                  description: Does the user also record basal body temperature (symptothermal methods)?
                 discoveredComment:
                   type: string
                   maxLength: 255
@@ -1647,8 +1659,8 @@ paths:
         | `loginEmail` | string (email) | Asks to change the login address. |
         | `code` | string (digits) | TOTP code, needed with `loginEmail` when two-factor is on. |
         | `notificationEmails` | string | See above (255 characters at most). `null` or `""` empties the list. |
-        | `method` | `cervicalMucus` or `fertilityCare` | Tracking method. |
-        | `temperatureTracking` | boolean | Also record basal temperature. |
+        | `method` | `cervicalMucus` or `fertilityCare` | The notation (introduction, section 7). |
+        | `temperatureTracking` | boolean | `true` for symptothermal methods: also record basal temperature. |
         | `birthYear` | integer | This year or up to 100 years earlier. |
         | `language` | `EN`, `FR`, `ES`, `DE`, `IT`, `PL`, `PT` | Language of the account. |
         | `timelineAscending`, `autoMailExport`, `dayBackgroundColor`, `thermalAverage` | boolean | Optional settings, see above. |
@@ -3117,10 +3129,10 @@ components:
         method:
           type: string
           enum: [cervicalMucus, fertilityCare]
-          description: The tracking method. It decides which fields of a day to display.
+          description: The notation (introduction, section 7). It decides which fields of a day to display.
         temperatureTracking:
           type: boolean
-          description: Does the user also record basal body temperature?
+          description: Does the user also record basal body temperature (symptothermal methods)?
         birthYear:
           type: integer
           description: Year of birth, approximate, used for anonymous statistics.
@@ -4177,10 +4189,10 @@ components:
         method:
           type: string
           enum: [cervicalMucus, fertilityCare]
-          description: Tracking method. `temperatureTracking` keeps its value when you do not send it.
+          description: The notation (introduction, section 7). `temperatureTracking` keeps its value when you do not send it.
         temperatureTracking:
           type: boolean
-          description: Does the user also record basal temperature? `method` keeps its value when you do not send it.
+          description: Does the user also record basal temperature (symptothermal methods)? `method` keeps its value when you do not send it.
         birthYear:
           type: integer
           description: Year of birth, for anonymous statistics. The current year or up to 100 years earlier.

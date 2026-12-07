@@ -224,6 +224,7 @@ sends label operations before days, because a rename sent after the days that ca
 | Cycles | takes `allCyclesFirstDay`, then recomputes places for its own unsent days (`recompute_cycles`, twin of the server) | **ignores the lists**: computes cycles from the days' own flags (`Cycles`), never stores them | rebuilt from Room (SYNC-6) |
 | Account | `GET /account` with `If-None-Match`; settings are written online with a local undo on refusal | `GET /account` with `If-None-Match`; per-field pending marks, sent as a partial `POST` | |
 | iOS preferences | — | `customSettings` keys `ios.*`, compared against a baseline (no queue) | |
+| An answer missing what the contract says it sends (a faulty server) | | logged as an error (`ContractCheck`): a missing account setting keeps the phone's value; a day without `revision` keeps the revision the phone holds (its next write still goes with `If-Match`). Nothing is hidden or turned off | |
 
 ### Conflicts
 
