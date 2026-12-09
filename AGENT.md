@@ -80,7 +80,21 @@ Also:
   transaction, under the account lock: the stored day, and the refusal of a write, `revision_mismatch` for an `If-Match` that names another
   revision, with the current day built from that same row, or `stale_write` by the clocks when no `If-Match` was sent), `data_resolve_description`, `data_reactivate_account`, and the two SQL files of `script/db/`:
   `data_init_database` (schema, plus demo when `DEMO_ENABLED`, into a database with no table) and `data_reload_demo_accounts` (the
-  hourly reset of `script/demo_reset.php`).
+  hourly reset of `script/demo_reset.php`). The cycle a day starts is `lib/cycle.php`'s: `data_save_day` / `data_clear_day` ask it, in
+  their transaction, whether the write may drop a cycle (`cycle_day_refusal()`, `cycle_has_content`) and then make or delete it
+  (`cycle_follow_day()`); `data_sync` adds the cycles whole.
+- **`cycle.php`** the cycles: a row of `cycle` on the `day_timeline` row of its first day (`no_day`, of the same account), a type (an
+  `nfp_method` id, `NFP_METHOD_BY_ID`, as the account's), a title and a comment (null when empty), a `revision`. **The first days of the
+  cycles are known from this table only**: a day row read for the API or an export carries `no_cycle` (and, for the exports, the cycle's type,
+  title and comment) by a `LEFT JOIN cycle` of its query, never one query per day. `cycle_to_json`, `cycle_finished_ids` (finished: a later
+  cycle exists, or one of its days is paused; else it is the current one), `cycle_list` / `cycle_get`, `cycle_save` (`POST /api/v3/cycle`:
+  create, partial update, move; a new cycle takes the account's type of that moment; a finished cycle's type is frozen: `cycle_finished`),
+  `cycle_delete`, `cycle_for_write` (the account lock, then the revision or the clocks, as `data_day_for_write`: both use
+  `input_if_match_holds()` and `date_write_is_stale()`), the day side (`cycle_day_refusal`, `cycle_follow_day`, which the NFP import calls
+  too) and `cycle_follow_account` (`user_account_update()`: the current cycle takes the account's new type, in its transaction). A cycle
+  made, moved or deleted stamps its first day(s) (`db_querie_update_day_timeline_touch()`): their `cycleFirstDay` changed, and the sync then
+  sends the days after them (`data_cycle_tails()`). A title, a comment or a type changes no day. `cycle.php` requires neither `data.php` nor
+  `user_account.php`, which both require it.
 - **`day_format.php`** a day in its shapes: DB columns to and from the JSON day (`day_format_to_json` / `_from_json`), and the
   rules to store one (`day_format_validate`, `_fc_code`, `_fc_mucus_letters`, `_clean_text`, `_time`). `day_format_clean_text()` is the
   one cleaning of every client text (comment, label names, nickname, `discoveredComment`, token name, NFP and CSV): `\r\n` and `\r` to
@@ -89,14 +103,20 @@ Also:
   `stamp` and the `fc_*` columns: the FertilityCare note is never one string in the database or the API (`fc_bleeding`, `fc_bleeding_brown`,
   `fc_mucus_sensation`, `fc_mucus_observation`, `fc_number_observations`, `fc_pain`). The NFP file is where the parts of bleeding and the
   mucus letters are written together, and nowhere else (`nfp_format_bleeding_note`, `nfp_format_note_to_day`); the CSV and the PDF read that.
+  It knows nothing of cycles but the read `cycleFirstDay` (the row's `no_cycle`); writing one is `lib/cycle.php`'s.
 - **`nfp_format.php`, `nfp_export.php`, `nfp_import.php`** the NFP interchange format (vocabulary helpers, the JSON Schema
   `NFP_FILE_SCHEMA`, normalising of older variants), the file out, and the four-stage import (parse, schema, plan, write; the plan is
-  built from small steps that add to one report array).
+  built from small steps that add to one report array). Each cycle of the file has its own `method` (its type), `title` and `comment`; the
+  import gives a stored cycle its type from them (`nfp_import_cycle_type()`), and the cycles follow the days it writes (`cycle_follow_day()`).
 - **`doc.php`, `doc_export.php`, `doc_csv.php`, `doc_pdf.php`, `doc_mucus.php`, `doc_fc.php`** the CSV and PDF exports: the shared display
   rule, and what a day's stamp says when it has no colour (`doc_day_stamp_state()`: paused, `not_observed` = "?", `not_filled` = "!": no row for
-  the date, or a row with nothing on it); the front door (`doc_export_days`, `doc_export_pdf`, which takes the account's language); the CSV and
+  the date, or a row with nothing on it); the front door (`doc_export_days`, `doc_export_pdf`, which takes the account's language); **each
+  cycle is drawn on the chart of its own type**: every export day carries `cycleNfpMethod` (and its cycle's `cycleTitle` / `cycleComment` on
+  its first day), `doc_export_pdf()` cuts the days into runs of one type (`doc_export_runs()`) and draws each run on its chart, into one
+  `DocPdf` whose page format changes with the run (`DocPdf::UseFormat()`, `DOC_MUCUS_PAGE`, `DOC_FC_PAGE`), and the CSV has the columns of the
+  types present (`doc_csv_columns()`); the CSV and
   the raw data dump; `DocPdf` (a tFPDF: UTF-8 text, Noto Sans and DejaVu Sans Mono embedded as subsets; the page title of both charts, the logo, a heart, line packing); the
-  cervical mucus chart (the Billings method's; the text columns' widths are searched over the whole export to spend the least height, keywords never split, a column no
+  cervical mucus chart (the Billings method's; the text columns' widths are searched over the whole chart to spend the least height, keywords never split, a column no
   day uses is not drawn); the FertilityCare chart (its grid of rows and cells was set with the FertilityCare organisation: restyle it, never
   reshape it). Both charts say their words through `res_t("pdf", $language, $key)`.
 
@@ -110,7 +130,7 @@ Also:
   scale and the line of each cycle (`doc_mucus_thermal_lines()`). The chart therefore gets its days in Celsius and converts them itself:
   `doc_export_pdf()` passes it the unit and the setting from `user_setting_display()`, which both the download and the mail of a finished
   cycle (`script/cron.php`) read. A cycle that began before the export gets no line, the days a pause hides never count, and a line above
-  every reading widens the export's one scale. Nothing of it is stored. Setting off: the PDF is the one it was before the line existed.
+  every reading widens the chart's one scale. Nothing of it is stored. Setting off: the PDF is the one it was before the line existed.
 - **`res.php`** `res_words($domain, $language)` and `res_t($domain, $language, $key, $vars)`: the words of `res/lang/<language>/<domain>.php`
   (`{name}` marks, `{@other.key}` to say a phrase once). `mail_t()` is `res_t("mail", mail_language(), ...)`. A new language is a folder with every
   domain in it; one that is missing a key throws.
@@ -257,17 +277,21 @@ the code follows the file, never the other way round, and a refactor, a fix or a
 - **Sync.** `GET /api/v3/timeline_sync` selects on `last_write_db` (the DB clock), never on `last_write_client_UTC`. Any write of a day goes
   through `db_querie_update_day_timeline()`, which stamps it and moves its `revision`; a change that alters what a day *shows* without touching
   its row (a description renamed, retyped or deleted) must stamp the days and move their revision itself
-  (`db_querie_update_day_timeline_touch_day_description`). The descriptions come whole in every sync: that is how a deletion reaches a client.
+  (`db_querie_update_day_timeline_touch_day_description`); so must a cycle made, moved or deleted for its first day(s)
+  (`db_querie_update_day_timeline_touch`). The descriptions and the cycles come whole in every sync: that is how a deletion reaches a client.
 - **Late writes.** Two guards, in `data_day_for_write()`, inside the account lock. With `If-Match` (`POST` / `DELETE /api/v3/day/{date}`,
   read by `input_if_match()`), the write happens only on the revision the client names (`"0"`: no row, `*`: a row), else 412
   `revision_mismatch` with `details.current`, the day as `GET` shows it; a match skips the clocks. Without it, the client's own moment
   (`lastWriteClientUtc`) decides and the write made last wins: one older than the stored day is 409 `stale_write`; the same moment goes
   through, so a write sent twice is harmless. The stored moment counts as at most `last_write_db`, so a client whose clock runs ahead cannot
   shut the others out. `GET`, `POST` and `DELETE /api/v3/day/{date}` answer the day's revision as `ETag`. The NFP import does not compare: it
-  is an explicit overwrite, and moves the revisions. The NFP file never carries `revision`.
+  is an explicit overwrite, and moves the revisions. The NFP file never carries `revision`. A cycle has the same two guards
+  (`cycle_for_write()`, `POST` / `DELETE /api/v3/cycle/{id}`, its `revision` as `ETag`); both share `input_if_match_holds()` and
+  `date_write_is_stale()`.
 - **One writer per account.** A transaction that reads then inserts (a day, a label, a link) starts with
   `db_querie_select_user_account_for_update()`, or two concurrent requests both find the row missing and the unique key throws.
-  `data_save_day`, `data_clear_day`, `data_save_description` and `nfp_import_write_plan` do; a new write path must too. A unique key
+  `data_save_day`, `data_clear_day`, `data_save_description`, `cycle_save`, `cycle_delete` and `nfp_import_write_plan` do; a new write path
+  must too. A unique key
   shared by accounts (`login_email`) cannot be locked that way: `db_querie_insert_user_account()` answers null when the key refuses, and
   `register` answers 409.
 - **Maintenance and schema.** In maintenance every endpoint answers 503 `maintenance` before it opens the database, except
@@ -424,8 +448,8 @@ neighbours (one behaviour per test, named as a sentence). Beyond that, a change 
 
 Delete a line when it is fixed.
 
-- `db_querie.php` breaks the SQL rules above in 7 `SELECT *`, kept on purpose where a whole row is wanted: the raw data export, the account
-  and day rows, the two retention queries.
+- `db_querie.php` breaks the SQL rules above in 8 `SELECT *`, kept on purpose where a whole row is wanted: the raw data export (its tokens,
+  days and cycles), the account and day rows, the two retention queries.
 - The web client repeats server logic in JS: the day codec and the FertilityCare groups in `js/tableau.js`, the method table in
   `js/tableau.js` (`NFP_METHOD_BY_ID` is its server twin: change both), and in `js/store.js` the day a body will become
   (`day_from_body`, twin of `day_format_from_json` + `_to_json`) and the cycle start / day (`recompute_cycles`, twin of

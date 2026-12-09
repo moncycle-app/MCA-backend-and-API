@@ -63,7 +63,6 @@ CREATE TABLE `day_timeline` (
   `is_peak` tinyint(1) unsigned DEFAULT NULL,
   `counter_start` tinyint(1) unsigned DEFAULT NULL,
   `intercourse` tinyint(1) unsigned DEFAULT NULL,
-  `cycle_1st_day` tinyint(1) unsigned DEFAULT NULL,
   `observation_paused` tinyint(1) unsigned DEFAULT NULL,
   `comment` varchar(512) COLLATE utf8mb4_bin DEFAULT NULL,
   `last_write_client_UTC` timestamp NULL DEFAULT NULL,
@@ -72,11 +71,29 @@ CREATE TABLE `day_timeline` (
   PRIMARY KEY (`no_day`),
   UNIQUE KEY `unique_user_account_and_date` (`no_user_account`,`date_obs`),
   KEY `user_account_last_write_date` (`no_user_account`,`last_write_db`,`date_obs`),
-  KEY `user_account_cycle_1st_day_date` (`no_user_account`,`cycle_1st_day`,`date_obs`),
   KEY `user_account_paused_date` (`no_user_account`,`observation_paused`,`date_obs`),
   KEY `date_obs_user_account` (`date_obs`,`no_user_account`),
   CONSTRAINT `fk_day_timeline_user_account` FOREIGN KEY (`no_user_account`) REFERENCES `user_account` (`no_user_account`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=100 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- A cycle starts on the day_timeline row of its first day (no_day, of the same account). Its type is an nfp_method id, as user_account's.
+-- `no_day`: one cycle a day, and the join from a day to the cycle it starts. `user_account`: the cycles of an account (a sync, a list).
+CREATE TABLE `cycle` (
+  `no_cycle` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `no_user_account` bigint(20) unsigned NOT NULL,
+  `no_day` bigint(20) unsigned NOT NULL,
+  `nfp_method` smallint(5) unsigned NOT NULL,
+  `title` varchar(128) COLLATE utf8mb4_bin DEFAULT NULL,
+  `comment` varchar(1024) COLLATE utf8mb4_bin DEFAULT NULL,
+  `last_write_client_UTC` timestamp NULL DEFAULT NULL,
+  `last_write_db` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE current_timestamp(),
+  `revision` int(10) unsigned NOT NULL DEFAULT 1,
+  PRIMARY KEY (`no_cycle`),
+  UNIQUE KEY `no_day` (`no_day`),
+  KEY `user_account` (`no_user_account`),
+  CONSTRAINT `fk_cycle_user_account` FOREIGN KEY (`no_user_account`) REFERENCES `user_account` (`no_user_account`) ON DELETE CASCADE,
+  CONSTRAINT `fk_cycle_day_timeline` FOREIGN KEY (`no_day`) REFERENCES `day_timeline` (`no_day`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE `auth_token` (
   `no_auth_token` bigint(20) unsigned NOT NULL AUTO_INCREMENT,

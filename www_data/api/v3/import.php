@@ -91,7 +91,8 @@ if ($dry_run) {
 	$previewed = nfp_import_preview_plan($db, intval($user_account["no_user_account"]), $checked["plan"], $override);
 
 	$report["mappedFields"] = array_merge($report["mappedFields"], $previewed["narrowed"]);
-	unset($previewed["narrowed"]);
+	$report["warnings"] = array_merge($report["warnings"], $previewed["cyclesDeleted"]);
+	unset($previewed["narrowed"], $previewed["cyclesDeleted"]);
 
 	$report = array_merge($report, $previewed);
 	log_event("data.import", nfp_import_log_fields($report));
@@ -100,14 +101,15 @@ if ($dry_run) {
 
 data_reactivate_account($db, $user_account);
 
-$written = nfp_import_write_plan($db, intval($user_account["no_user_account"]), $checked["plan"], $override, $last_write_client_UTC, $written_days, $created_descriptions);
+$written = nfp_import_write_plan($db, intval($user_account["no_user_account"]), $checked["plan"], $override, $last_write_client_UTC, $written_days, $created_descriptions, $written_cycles);
 
-// a label already recorded under the other type: the writer's narrowing joins the ones found while checking
+// a label already recorded under the other type: the writer's narrowing joins the ones found while checking; a cycle the overwrite deleted, the warnings
 $report["mappedFields"] = array_merge($report["mappedFields"], $written["narrowed"]);
-unset($written["narrowed"]);
+$report["warnings"] = array_merge($report["warnings"], $written["cyclesDeleted"]);
+unset($written["narrowed"], $written["cyclesDeleted"]);
 
 $report = array_merge($report, $written);
 $report["daysWritten"] = count($written["daysCreated"]) + count($written["daysOverwritten"]);
 
-log_event("data.import", nfp_import_log_fields($report, $written_days, $created_descriptions));
+log_event("data.import", nfp_import_log_fields($report, $written_days, $created_descriptions, $written_cycles));
 http_data(200, $report);

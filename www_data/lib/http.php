@@ -107,7 +107,7 @@ function http_location(string $path): void {
 	header("Location: " . rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? "/api/v3/x"), "/") . "/" . ltrim($path, "/"));
 }
 
-// A strong ETag: what a client sends back in If-Match (a day's revision).
+// A strong ETag: what a client sends back in If-Match (the revision of a day or a cycle).
 function http_etag(int|string $version): void {
 	header('ETag: "' . $version . '"');
 }

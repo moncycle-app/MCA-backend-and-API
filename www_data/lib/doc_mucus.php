@@ -16,16 +16,17 @@
 declare(strict_types=1);
 
 // The cervical mucus chart (nfp_method 1 and 2): a table, one line per day, A4 portrait, in mm, in the language of the account. A page starts
-// with the name and its cycle on the left, the app (its name and logo, a link) on the right; it ends with the legend and what the whole export
+// with the name and its cycle on the left, the app (its name and logo, a link) on the right; it ends with the legend and what the whole chart
 // covers. A line: date | day of the cycle | stamp | [peak and counter] | [union] | sensations |
 // observations | comment, and method 1 ends with the temperature and its curve; the columns in brackets only exist when a day uses them, and
 // so do the three text columns.
 //
 // The room is spent on content. A line is as tall as its tallest text; a text is cut between its keywords (a keyword stays whole on a
-// line), and the widths of the text columns are searched over the whole export so that the lines of all the days add up to the least height
+// line), and the widths of the text columns are searched over the whole chart so that the lines of all the days add up to the least height
 // (doc_mucus_text_widths()): a column with long keywords is wide where the others are narrow, and a comment column nobody writes in does
 // not exist. Every line is measured before anything is drawn, so the pages are known up front: a cycle starts a page, and one that does
 // not fit carries on to the next under the same headers. PDF_CERVICAL_MUCUS_BORDERS (config) swaps the lines between days for stripes.
+// A cycle's title heads its pages in place of its number; its comment is under the page title of its first page, above the table.
 
 require_once __DIR__ . "/user_account.php";
 require_once __DIR__ . "/date.php";
@@ -33,21 +34,21 @@ require_once __DIR__ . "/doc.php";
 require_once __DIR__ . "/doc_pdf.php";
 require_once __DIR__ . "/res.php";
 
-// $days: in Celsius; they are shown in $temperature_unit. $thermal_average: the account's setting, the thermal average line of each cycle.
-function doc_mucus_pdf(array $days, int $nfp_method, string $name, string $language, bool $anonymous = false, string $date_order = USER_SETTING_DATE_ORDER_DEFAULT, string $temperature_unit = "C", bool $thermal_average = false): DocPdf {
+// The pages of the cycles $days hold, all of one type ($nfp_method: 1 or 2), added to $pdf (lib/doc_export.php sets its format, DOC_MUCUS_PAGE).
+// $days: in Celsius; they are shown in $temperature_unit. $name: as the page shows it (anonymised by the caller). $thermal_average: the
+// account's setting, the thermal average line of each cycle.
+function doc_mucus_pages(DocPdf $pdf, array $days, int $nfp_method, string $name, string $language, bool $anonymous = false, string $date_order = USER_SETTING_DATE_ORDER_DEFAULT, string $temperature_unit = "C", bool $thermal_average = false): void {
 	[$days, $rows, $scale, $thermal_lines] = doc_mucus_curve_plan($days, $nfp_method, $temperature_unit, $thermal_average);
 	$first_date = new DateTime($days[0]["date"]);
 	$last_date = new DateTime(end($days)["date"]);
-	if ($anonymous) $name = doc_get_initials($name) . " " . res_t("pdf", $language, "anonymous");
 
 	$words = res_words("pdf", $language);
-	$pdf = new DocPdf('P', 'A4', res_t("pdf", $language, "title", ["date" => date_compact($first_date, $words, $date_order, false)]), $name);
 	$pdf->SetMargins(DOC_PDF_MARGIN, DOC_PDF_MARGIN);
 
 	$cycles = doc_mucus_cycle_summaries($rows);
 	$cycle_count = count(array_filter($cycles, fn($cycle) => !is_null($cycle["n"])));
 
-	// what the whole export covers, at the foot of every page: nothing when it is one cycle, which the head of the page already tells
+	// what the whole chart covers, at the foot of every page: nothing when it is one cycle, which the head of the page already tells
 	$summary = "";
 	if (count($cycles) > 1 || $cycle_count === 0) {
 		$days_text = res_t("pdf", $language, count($days) > 1 ? "days.other" : "days.one", ["n" => count($days)]);
@@ -70,17 +71,20 @@ function doc_mucus_pdf(array $days, int $nfp_method, string $name, string $langu
 		foreach ($indexes as $index) $rows[$index]["group"] = $group;
 	}
 	doc_mucus_fit_rows($pdf, $rows, $layouts);
-	$pages = doc_mucus_paginate($pdf, $rows);
+	$notes = doc_mucus_notes($pdf, $cycles, $layouts);
+	$pages = doc_mucus_paginate($pdf, $rows, array_map(fn($lines) => doc_mucus_note_height(count($lines)), $notes));
 
-	foreach ($pages as $page_index => [$first, $count]) {
+	foreach ($pages as $page_index => [$first, $count, $top]) {
 		$pdf->AddPage();
-		$layout = $layouts[$rows[$first]["group"]];
+		$group = $rows[$first]["group"];
+		$layout = $layouts[$group];
 		$page = count($pages) > 1 ? res_t("pdf", $language, "page", ["page" => $page_index + 1, "count" => count($pages)]) : "";
-		$pdf->PageTitle($name, doc_mucus_cycle_pieces($cycles[$rows[$first]["group"]], $cycle_count, $language, $anonymous, $date_order), $page);
-		doc_mucus_draw_head($pdf, $layout);
+		$pdf->PageTitle($name, doc_mucus_cycle_pieces($cycles[$group], $cycle_count, $language, $anonymous, $date_order), $page);
+		if ($top > DOC_MUCUS_TABLE_TOP) doc_mucus_draw_note($pdf, $notes[$group], $layout["width"]);
+		doc_mucus_draw_head($pdf, $layout, $top);
 
 		$previous_point = null;   // the last point drawn on the temperature curve
-		$y = DOC_MUCUS_TABLE_TOP + DOC_MUCUS_HEAD_H;
+		$y = $top + DOC_MUCUS_HEAD_H;
 		for ($index = $first; $index < $first + $count; $index++) {
 			doc_mucus_draw_row($pdf, $rows[$index], $layout, $y, $anonymous, ($index - $first) % 2 === 1, $previous_point);
 			$y += $rows[$index]["height"];
@@ -94,8 +98,6 @@ function doc_mucus_pdf(array $days, int $nfp_method, string $name, string $langu
 		if (in_array("paused", $stamps, true)) $legend["paused"] = res_t("pdf", $language, "legend.paused");
 		doc_mucus_draw_footer($pdf, $legend, $summary);
 	}
-
-	return $pdf;
 }
 
 // What the chart is drawn from: the days it shows (a pause ends its cycle: doc_days_without_paused()) in $temperature_unit, their rows,
@@ -226,13 +228,15 @@ function doc_mucus_cycles(array $days): array {
 }
 
 // What each cycle of the chart is, by group of doc_mucus_cycles(): "n" (its number, null for the days before the first cycle start), the first and
-// last date, "days" (a pause ends the cycle: its last day is the paused one) and "peak" (the cycle day of its last peak, or null).
+// last date, "days" (a pause ends the cycle: its last day is the paused one), "peak" (the cycle day of its last peak, or null), and its
+// "title" and "comment" (null for none, and for the days before the first cycle start).
 function doc_mucus_cycle_summaries(array $rows): array {
 	$summaries = [];
 	$number = 0;
 	foreach (doc_mucus_cycles(array_column($rows, "day")) as $group => $indexes) {
 		$first = $rows[$indexes[0]]["day"];
-		$summary = ["n" => $first["cycleFirstDay"] ? ++$number : null, "start" => $first["date"], "end" => $first["date"], "days" => 0, "peak" => null];
+		$summary = ["n" => $first["cycleFirstDay"] ? ++$number : null, "start" => $first["date"], "end" => $first["date"], "days" => 0, "peak" => null,
+			"title" => $first["cycleFirstDay"] ? $first["cycleTitle"] ?? null : null, "comment" => $first["cycleFirstDay"] ? $first["cycleComment"] ?? null : null];
 		$ended = false;
 		foreach ($indexes as $index) {
 			$day = $rows[$index]["day"];
@@ -247,13 +251,14 @@ function doc_mucus_cycle_summaries(array $rows): array {
 	return $summaries;
 }
 
-// The line under the name, in pieces: the cycle of the page, its number among the export's when there are several, its length, its dates, its
-// peak. The first piece is drawn in a chip. No piece for the days before the first cycle start.
+// The line under the name, in pieces: the cycle of the page, its title, or its number among the export's when there are several, its length,
+// its dates, its peak. The first piece is drawn in a chip. No piece for the days before the first cycle start.
 function doc_mucus_cycle_pieces(array $cycle, int $count, string $language, bool $anonymous, string $date_order): array {
 	if (is_null($cycle["n"])) return [];
 	$words = res_words("pdf", $language);
 	$pieces = [];
-	if ($count > 1) $pieces[] = res_t("pdf", $language, "mucus.cycle", ["n" => $cycle["n"], "count" => $count]);
+	if (!is_null($cycle["title"])) $pieces[] = doc_one_line($cycle["title"]);
+	elseif ($count > 1) $pieces[] = res_t("pdf", $language, "mucus.cycle", ["n" => $cycle["n"], "count" => $count]);
 	$pieces[] = res_t("pdf", $language, $cycle["days"] > 1 ? "days.other" : "days.one", ["n" => $cycle["days"]]);
 	if (!$anonymous) {
 		$pieces[] = res_t("pdf", $language, "mucus.cycle_dates", ["start" => date_compact(new DateTime($cycle["start"]), $words, $date_order, false), "end" => date_compact(new DateTime($cycle["end"]), $words, $date_order, false)]);
@@ -459,24 +464,58 @@ function doc_mucus_fit_rows(DocPdf $pdf, array &$rows, array $layouts): void {
 	}
 }
 
-// The pages as [first day, number of days]: a cycle starts one, and so does a day that would run past the bottom (one day always fits).
-function doc_mucus_paginate(DocPdf $pdf, array $rows): array {
+// The pages as [first day, number of days, top of the table]: a cycle starts one, and so does a day that would run past the bottom (one day
+// always fits). The first page of a cycle that has a comment starts its table lower, by $note_heights[group].
+function doc_mucus_paginate(DocPdf $pdf, array $rows, array $note_heights): array {
 	$limit = $pdf->GetPageHeight() - DOC_MUCUS_BOTTOM;
 	$pages = [];
 	$first = 0;
-	$y = DOC_MUCUS_TABLE_TOP + DOC_MUCUS_HEAD_H;
+	$top = DOC_MUCUS_TABLE_TOP + ($note_heights[$rows[0]["group"]] ?? 0);
+	$y = $top + DOC_MUCUS_HEAD_H;
 
 	foreach ($rows as $index => $row) {
 		if ($index > $first && ($row["day"]["cycleFirstDay"] || $y + $row["height"] > $limit)) {
-			$pages[] = [$first, $index - $first];
+			$pages[] = [$first, $index - $first, $top];
 			$first = $index;
-			$y = DOC_MUCUS_TABLE_TOP + DOC_MUCUS_HEAD_H;
+			$top = DOC_MUCUS_TABLE_TOP + ($row["day"]["cycleFirstDay"] ? $note_heights[$row["group"]] ?? 0 : 0);
+			$y = $top + DOC_MUCUS_HEAD_H;
 		}
 		$y += $row["height"];
 	}
 
-	$pages[] = [$first, count($rows) - $first];
+	$pages[] = [$first, count($rows) - $first, $top];
 	return $pages;
+}
+
+// The lines of each cycle's comment, by group, for those that have one: as wide as the table less the bar before them, at most
+// DOC_MUCUS_NOTE_MAX_LINES (the last one ending with an ellipsis).
+function doc_mucus_notes(DocPdf $pdf, array $cycles, array $layouts): array {
+	$notes = [];
+	$pdf->UseStyle('mucus.cycle_comment');
+	foreach ($cycles as $group => $cycle) {
+		$comment = doc_one_line($cycle["comment"]);
+		if ($comment === '') continue;
+		$notes[$group] = $pdf->PackLines(explode(" ", $comment), $layouts[$group]["width"] - DOC_MUCUS_NOTE_INDENT - 2 * $pdf->GetCellMargin(), DOC_MUCUS_NOTE_MAX_LINES);
+	}
+	return $notes;
+}
+
+// How much lower a table starts under a comment of $lines lines.
+function doc_mucus_note_height(int $lines): float {
+	return $lines * DOC_MUCUS_LINE_H + DOC_MUCUS_NOTE_GAP;
+}
+
+// A cycle's comment, under the page title: its lines, after a thin bar in the colour of the headers' rule.
+function doc_mucus_draw_note(DocPdf $pdf, array $lines, float $width): void {
+	$y = DOC_MUCUS_TABLE_TOP;
+	$pdf->SetFillColor(...DOC_MUCUS_HEAD_RULE_COLOR);
+	$pdf->Rect(DOC_PDF_MARGIN, $y + DOC_MUCUS_NOTE_BAR_INSET, DOC_MUCUS_NOTE_BAR_W, count($lines) * DOC_MUCUS_LINE_H - 2 * DOC_MUCUS_NOTE_BAR_INSET, 'F');
+	$pdf->UseStyle('mucus.cycle_comment');
+	foreach ($lines as $line) {
+		$pdf->SetXY(DOC_PDF_MARGIN + DOC_MUCUS_NOTE_INDENT, $y);
+		$pdf->Cell($width - DOC_MUCUS_NOTE_INDENT, DOC_MUCUS_LINE_H, $line, 0, 0, 'L');
+		$y += DOC_MUCUS_LINE_H;
+	}
 }
 
 // A rule across the table at $y.
@@ -486,9 +525,8 @@ function doc_mucus_draw_rule(DocPdf $pdf, array $layout, float $y, ?array $color
 	$pdf->Line(DOC_PDF_MARGIN, $y, DOC_PDF_MARGIN + $layout["width"], $y);
 }
 
-// The column headers, on a light band over a darker rule. The curve's header gives its scale.
-function doc_mucus_draw_head(DocPdf $pdf, array $layout): void {
-	$y = DOC_MUCUS_TABLE_TOP;
+// The column headers at $y, the top of the table, on a light band over a darker rule. The curve's header gives its scale.
+function doc_mucus_draw_head(DocPdf $pdf, array $layout, float $y): void {
 
 	$pdf->SetFillColor(...DOC_MUCUS_HEAD_FILL);
 	$pdf->Rect(DOC_PDF_MARGIN, $y, $layout["width"], DOC_MUCUS_HEAD_H, 'F');
@@ -693,7 +731,7 @@ function doc_mucus_draw_stamp(DocPdf $pdf, ?string $kind, bool $baby, float $x, 
 	if ($baby) $pdf->Baby($x + $size * 0.1, $y + $size * 0.1, $size * 0.8, $fill, DOC_MUCUS_BABY_INK[$kind] ?? null);
 }
 
-// The bottom of the page: on the left what the stamps that are not self-explanatory mean, on the right what the whole export covers ($summary,
+// The bottom of the page: on the left what the stamps that are not self-explanatory mean, on the right what the whole chart covers ($summary,
 // may be "").
 function doc_mucus_draw_footer(DocPdf $pdf, array $legend, string $summary): void {
 	$size = 3.4;

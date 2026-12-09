@@ -45,13 +45,14 @@ SMTP (`SMTP_URL=smtps://tests%40moncycle.test@127.0.0.1:1`), the default passwor
 | `api/test_infra.py` | the ids (`BIGINT UNSIGNED`, whole through the API), the keys the reads count on, how `SMTP_URL` is read |
 | `api/test_days.py` | `GET/POST/DELETE /day`: replace-whole-day, validation, ranges, late writes (409), revisions and `If-Match` (412), the cleaning of texts |
 | `api/test_descriptions.py` | `/description`: create, rename, retype, delete, uniqueness, isolation between accounts |
+| `api/test_cycles.py` | `/cycle` and the cycles of the days: `cycleFirstDay`, `409 cycle_has_content`, create, move, `cycle_exists`, `If-Match` (412) and clocks (409), the frozen type of a finished cycle, the current one following the account, isolation between accounts |
 | `api/test_sync.py` | `GET /timeline_sync`: `since`, overlap, deletions, cycles |
 | `api/test_settings.py` | optional settings (default, set, reset with `null`, wrong values), `customSettings`, exports following the date format and the unit |
 | `api/test_account.py` | `GET/POST /account`: settings, password, addresses, ETag, deletion |
 | `api/test_token.py` | `/token`: sign-in, cookie, captcha after failures, read-only tokens, revoke, logout, demo accounts |
 | `api/test_register.py` | `/register`, `/recover_password`, `/verify_email` (links by mail) |
 | `api/test_totp.py` | two-factor set-up, sign-in with a code, turning it off |
-| `api/test_files.py` | exports (CSV, PDF, NFP), NFP import (dry run, override, refusals), raw data export |
+| `api/test_files.py` | exports (CSV, PDF, NFP; each cycle in its own type), NFP import (dry run, override, refusals, the cycles it makes, changes and deletes), raw data export |
 | `api/test_thermal_average.py` | the thermal average line: its rule (fixture `thermal_average`) and what the mucus PDF draws (fixture `mucus_chart`: the scale and each cycle's line) |
 | `api/test_contract.py` | the OpenAPI file against the server: every route and verb, every endpoint documented |
 | `api/moncycle.py` | what the tests share: HTTP client, `Account`, assertions |

@@ -226,10 +226,10 @@ function input_last_write(array $values, array &$issues, string $prefix = ""): s
 // The headers
 // ---------------------------------------------------------------------------
 
-// The condition of a write of a day, `If-Match`: null when absent, "*" (only if the day has a row), or the revision the client saw ("0":
-// only if it has none). One strong ETag only, as GET /api/v3/day/{date} gives it: a weak one (W/"7"), a list or a bare number is an
-// issue, so that a client that means a condition never writes without one.
-function input_if_match(array &$issues): int|string|null {
+// The condition of a write, `If-Match`: null when absent, "*" (only if the row exists), or the revision the client saw ("0": only if there
+// is no row). One strong ETag only, as $read (the GET of the row: "GET /day/{date}", "GET /cycle/{id}") gives it: a weak one (W/"7"), a
+// list or a bare number is an issue, so that a client that means a condition never writes without one.
+function input_if_match(array &$issues, string $read = "GET /day/{date}"): int|string|null {
 	$value = $_SERVER['HTTP_IF_MATCH'] ?? null;
 	if (is_null($value)) return null;
 	$value = is_string($value) ? trim($value) : "";
@@ -239,8 +239,13 @@ function input_if_match(array &$issues): int|string|null {
 		$issues[] = input_issue("If-Match", "out_of_range", "'If-Match' names a revision over " . DAY_REVISION_MAX . ".");
 		return null;
 	}
-	$issues[] = input_issue("If-Match", "invalid_value", "'If-Match' must be * or one revision in double quotes, as the ETag of GET /day/{date} gives it: \"7\" (\"0\" for a day never written).");
+	$issues[] = input_issue("If-Match", "invalid_value", "'If-Match' must be * or one revision in double quotes, as the ETag of $read gives it: \"7\"" . ($read === "GET /day/{date}" ? " (\"0\" for a day never written)." : "."));
 	return null;
+}
+
+// Does the row hold the version $if_match (input_if_match()) names? $revision: the row's, null when there is no row.
+function input_if_match_holds(int|string $if_match, ?int $revision): bool {
+	return $if_match === "*" ? !is_null($revision) : $if_match === ($revision ?? 0);
 }
 
 // ---------------------------------------------------------------------------

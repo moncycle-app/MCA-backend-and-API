@@ -62,3 +62,13 @@ class Public(ApiTest):
         self.assertStatus(request("GET", "/vendor/scalar/api-reference/dist/browser/standalone.js"), 200)
         self.assertStatus(request("GET", "/js/scalar-init.js"), 200)
         self.assertStatus(request("GET", "/api/moncycle_app_open_api.yaml"), 200)
+
+
+class PublicCounts(ApiTest):
+    def test_pub_stat_counts_the_cycles_of_the_cycle_table(self):
+        sql("DELETE FROM key_value WHERE `key` LIKE 'pub\\_stat\\_%'")   # counted at once instead of the cron's copy
+        tens = lambda: int(sql("SELECT COUNT(cy.no_cycle) AS n FROM cycle AS cy WHERE cy.no_user_account NOT IN (2, 3)")[0]["n"] / 10 + 0.5) * 10
+        before = tens()
+        counted = request("GET", "pub_stat").data["cycles"]
+        after = tens()
+        self.assertTrue(min(before, after) <= counted <= max(before, after), (before, counted, after))   # other tests write meanwhile

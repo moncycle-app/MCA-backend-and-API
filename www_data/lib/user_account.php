@@ -17,6 +17,7 @@ declare(strict_types=1);
 
 // The account: its method, the sign-up and the password recovery, GET and POST /api/v3/account.
 
+require_once __DIR__ . "/cycle.php";
 require_once __DIR__ . "/day_format.php";
 require_once __DIR__ . "/db_ops.php";
 require_once __DIR__ . "/db_querie.php";
@@ -207,9 +208,10 @@ function user_account_check_settings(array $account, array $body, array &$issues
 // "loginEmail" (which also wants the TOTP "code" when the account has one). The first two are made at once; the third sends a link to the
 // NEW address and happens when it is used. Everything is checked before anything is written, so a refused request changes nothing.
 // The optional settings and the keys of third parties (USER_SETTINGS, "customSettings") are checked by lib/user_setting.php and written to user_setting
-// with the account's row, in one transaction; null puts a setting back to its default.
-// Answers ["status" => 200, "data" => user_account_to_json(), "meta" => ["fieldsUpdated", "loggedOutDevices"?, "loginEmailLinkSent"?]]
-// or ["status" => 4xx, "code", "message"].
+// with the account's row, in one transaction; null puts a setting back to its default. A change of method or temperatureTracking is the type
+// of the current cycle too, in the same transaction (cycle_follow_account()).
+// Answers ["status" => 200, "data" => user_account_to_json(), "meta" => ["fieldsUpdated", "loggedOutDevices"?, "loginEmailLinkSent"?,
+// "currentCycleUpdated"?]] or ["status" => 4xx, "code", "message"].
 function user_account_update($db, array $user_account, array $body, array $issues = []): array {
 	$refuse = fn(int $status, string $code, string $message) => ["status" => $status, "code" => $code, "message" => $message];
 	$no_user_account = intval($user_account["no_user_account"]);
@@ -299,28 +301,34 @@ function user_account_update($db, array $user_account, array $body, array $issue
 		$settings["changed"][] = "notificationEmails";
 	}
 	$changed = array_merge($changed, $settings["changed"], $custom["changed"]);
-	$closed_sessions = db_ops_transaction($db, function () use ($db, $no_user_account, $user_account, $new, $changed, $settings, $custom, $last_write_client_UTC, $new_password, $logout_other_devices) {
+	$written = db_ops_transaction($db, function () use ($db, $no_user_account, $user_account, $new, $changed, $settings, $custom, $last_write_client_UTC, $new_password, $logout_other_devices) {
 		db_querie_select_user_account_for_update($db, $no_user_account);   // one writer per account
 		if (!empty($changed)) db_querie_update_user_account_settings($db, $no_user_account, $new, $last_write_client_UTC);
 		user_setting_save($db, $no_user_account, $settings);
 		user_setting_save($db, $no_user_account, $custom);
-		if (is_null($new_password)) return null;
+		$cycle = intval($new["nfp_method"]) === intval($user_account["nfp_method"]) ? ["event" => null]
+			: cycle_follow_account($db, $no_user_account, intval($new["nfp_method"]), $last_write_client_UTC);
+		if (is_null($new_password)) return ["sessions" => null, "cycle" => $cycle];
 
 		db_querie_update_password($db, sec_password_hash($new_password), $no_user_account);
 		// a reset link still in the mailbox is no use any more; a pending change of address is left alone
 		db_querie_update_user_account_email_token_clear($db, $no_user_account, EMAIL_TOKEN_PURPOSE_RESET_PASSWORD);
-		return $logout_other_devices === true ? db_querie_delete_auth_tokens_other($db, $no_user_account, $user_account["no_auth_token"]) : [];
+		$sessions = $logout_other_devices === true ? db_querie_delete_auth_tokens_other($db, $no_user_account, $user_account["no_auth_token"]) : [];
+		return ["sessions" => $sessions, "cycle" => $cycle];
 	});
+	$closed_sessions = $written["sessions"];
 	$logged_out_devices = is_null($closed_sessions) ? null : count($closed_sessions);
 
 	if (!empty($closed_sessions)) log_context(["rev" => $closed_sessions]);
 	// a key of third parties is their text, not ours: only that some changed is logged
 	if (!empty($changed)) log_event("account.settings_changed", ["fld" => array_values(array_unique(array_map(fn($field) => str_starts_with($field, "customSettings.") ? "customSettings" : $field, $changed)))]);
 	if (!is_null($new_password)) log_event("account.password_changed", ["out" => $logged_out_devices]);
+	cycle_log($written["cycle"]);
 	if (!is_null($new_notification_emails)) mail_send_notification_emails_changed($user_account["login_email"], $new_notification_emails, $user_account["language"]);
 
 	$meta = ["fieldsUpdated" => is_null($new_password) ? $changed : array_merge($changed, ["password"])];
 	if (!is_null($new_password)) $meta["loggedOutDevices"] = $logged_out_devices;
+	if (!is_null($written["cycle"]["event"])) $meta["currentCycleUpdated"] = $written["cycle"]["id"];
 	if (!is_null($new_login_email)) $meta["loginEmailLinkSent"] = email_token_request_email_change($db, $user_account, $new_login_email);
 
 	// the account as it is now: the row the request started from, with what was written

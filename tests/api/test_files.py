@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The files: GET /export/{format} (nfp, csv, pdf), POST /import (an NFP file), GET /all_of_my_data_plz."""
+import csv
+import io
 import json
 
 from moncycle import *
@@ -192,3 +194,105 @@ class Import(ApiTest):
     def test_a_body_over_the_limit(self):
         r = Account().post("import", raw=b'{"x":"' + b"a" * (11 * 1024 * 1024) + b'"}', headers={"Content-Type": "application/json"})
         self.assertEqual(r.status, 413, repr(r)[:200])
+
+
+def account_with_two_types():
+    """A cervical mucus cycle with temperature (1 September, titled), then a FertilityCare one without (20 September, commented): the
+    account turns to FertilityCare once the second has started, and the current cycle follows it."""
+    a = Account(method=1)
+    a.post("day/2026-09-01", {"cycleFirstDay": True, "stampColor": "Red", "freeMucusSensation": ["dry"], "temperature": 36.4})
+    a.post("day/2026-09-02", {"stampColor": "Green", "temperature": 36.5})
+    a.post("day/2026-09-20", {"cycleFirstDay": True, "stampColor": "Red", "codifiedBleedingObservation": "M"})
+    a.post("day/2026-09-21", {"stampColor": "Green", "codifiedMucusSensation": "10", "codifiedMucusObservation": ["K", "L"]})
+    a.post("account", {"method": "fertilityCare", "temperatureTracking": False})
+    first, second = sorted(a.get("cycle").data, key=lambda c: c["startDate"])
+    a.post("cycle/%d" % first["id"], {"title": "=summer"})
+    a.post("cycle/%d" % second["id"], {"comment": "new notation"})
+    return a
+
+
+def nfp_file(*cycles):
+    """An NFP file of these cycles: (method, start date, days, extra keys of the cycle)."""
+    return {"schemaVersion": "1.0", "fileInformation": {"sourceApp": "test", "sourceAppVersion": "1", "fileCreationTimestamp": "2026-10-01T00:00:00Z"},
+            "cycles": [dict({"method": method, "cycleStartDate": start, "days": days}, **extra) for method, start, days, extra in cycles]}
+
+
+class CyclesInFiles(ApiTest):
+    def test_a_pdf_over_two_cycles_of_different_types_draws_each_on_its_own_chart(self):
+        r = account_with_two_types().get("export/pdf" + FROM_TO)
+        self.assertStatus(r, 200)
+        self.assertIn(b"0 0 595.28 841.89", r.body)    # A4 portrait: the cervical mucus chart, the first page...
+        self.assertIn(b"1190.55 841.89", r.body)       # ... then A3 landscape: the FertilityCare grid
+
+    def test_a_pdf_of_one_type_is_the_chart_of_that_type_alone(self):
+        r = account_with_a_cycle(method=3).get("export/pdf" + FROM_TO)
+        self.assertStatus(r, 200)
+        self.assertNotIn(b"595.28 841.89", r.body)
+
+    def test_a_csv_over_two_types_has_the_columns_of_both_and_the_cycle_texts_on_first_days(self):
+        rows = list(csv.reader(io.StringIO(account_with_two_types().get("export/csv" + FROM_TO).body.decode("utf-8-sig")), delimiter=";"))
+        head = rows[0]
+        self.assertEqual(head[:5], ["date", "cycleDay", "cycleFirstDay", "cycleTitle", "cycleComment"])
+        for column in ("freeMucusSensation", "codifiedMucusSensation", "temperature", "counterStart"):
+            self.assertIn(column, head)
+        by_date = {row[0]: dict(zip(head, row)) for row in rows[1:]}
+        self.assertEqual((by_date["2026-09-01"]["cycleTitle"], by_date["2026-09-20"]["cycleComment"], by_date["2026-09-02"]["cycleTitle"]),
+                         ("'=summer", "new notation", ""))   # a text that a spreadsheet would run is quoted, as every free text
+
+    def test_a_csv_of_one_type_keeps_its_columns(self):
+        head = account_with_a_cycle(method=3).get("export/csv" + FROM_TO).body.decode("utf-8-sig").split("\r\n")[0].split(";")
+        self.assertIn("codifiedMucusSensation", head)
+        for column in ("freeMucusSensation", "temperature", "counterStart"):
+            self.assertNotIn(column, head)
+
+    def test_the_nfp_file_gives_each_cycle_its_type_and_texts_and_an_import_reads_them_back(self):
+        f = account_with_two_types().get("export/nfp" + FROM_TO).json
+        self.assertEqual([(c["method"], c.get("title"), c.get("comment")) for c in f["cycles"]],
+                         [("cervicalMucus", "=summer", None), ("fertilityCare", None, "new notation")])
+        dst = Account(method=2)
+        r = dst.post("import", f)
+        self.assertStatus(r, 200)
+        self.assertEqual([w for w in r.data["warnings"] if "account is set to" in w], [])
+        self.assertEqual([(c["startDate"], c["method"], c["temperatureTracking"], c["title"], c["comment"]) for c in dst.get("cycle").data],
+                         [("2026-09-20", "fertilityCare", False, None, "new notation"), ("2026-09-01", "cervicalMucus", True, "=summer", None)])
+
+    def test_an_import_reads_the_temperature_of_a_cycle_and_symptothermic_fr_as_cervical_mucus_with_temperature(self):
+        dst = Account(method=4)
+        dst.post("import", nfp_file(("fertilityCare", "2026-08-01", [{}, {}], {}), ("symptothermic_fr", "2026-08-03", [{}], {}),
+                                    ("cervicalMucus", "2026-08-04", [{}, {"temperature": 36.5}], {}), ("otherApp", "2026-08-06", [{}], {})))
+        self.assertEqual([(c["startDate"], c["method"], c["temperatureTracking"]) for c in dst.get("cycle").data], [
+            ("2026-08-06", "fertilityCare", True),   # another app's method: the type of the account
+            ("2026-08-04", "cervicalMucus", True), ("2026-08-03", "cervicalMucus", True), ("2026-08-01", "fertilityCare", False)])
+
+    def test_an_overwrite_gives_a_cycle_the_file_starts_the_files_texts_and_type(self):
+        dst = Account(method=2)
+        cycle = dst.post("cycle", {"startDate": "2026-08-01", "title": "mine", "comment": "mine"}).data
+        dst.post("import?override=true", nfp_file(("fertilityCare", "2026-08-01", [{"stampColor": "Red"}], {"title": "theirs"})))
+        after = dst.get("cycle/%d" % cycle["id"]).data
+        self.assertEqual((after["title"], after["comment"], after["method"], after["revision"]), ("theirs", None, "fertilityCare", 2))
+
+    def test_an_overwrite_deletes_a_cycle_the_file_does_not_start_and_says_so_before_and_after(self):
+        dst = Account()
+        dst.post("day/2026-08-01", {"cycleFirstDay": True, "stampColor": "Red"})
+        dst.post("cycle", {"startDate": "2026-08-02", "title": "kept until the import"})
+        f = nfp_file(("cervicalMucus", "2026-08-01", [{"stampColor": "Red"}, {"stampColor": "Green"}], {}))
+        dry = dst.post("import?override=true&dryRun=true", f).data
+        self.assertEqual(len([w for w in dry["warnings"] if w.startswith("[2026-08-02]")]), 1)
+        self.assertEqual(len(dst.get("cycle").data), 2)
+        done = dst.post("import?override=true", f).data
+        self.assertEqual([w for w in done["warnings"] if w.startswith("[2026-08-02]")], [w for w in dry["warnings"] if w.startswith("[2026-08-02]")])
+        self.assertEqual([c["startDate"] for c in dst.get("cycle").data], ["2026-08-01"])
+
+    def test_a_first_day_left_alone_without_override_leaves_its_cycle_alone(self):
+        dst = Account()
+        dst.post("day/2026-08-01", {"stampColor": "White", "comment": "mine"})
+        r = dst.post("import", nfp_file(("cervicalMucus", "2026-08-01", [{"stampColor": "Red"}, {"stampColor": "Green"}], {"title": "theirs"})))
+        self.assertEqual(r.data["daysSkipped"], ["2026-08-01"])
+        self.assertEqual(dst.get("cycle").data, [])
+
+    def test_the_raw_data_holds_the_cycles_as_stored(self):
+        a = account_with_two_types()
+        text = a.get("all_of_my_data_plz").body.decode("utf-8-sig")
+        self.assertIn("no_cycle;no_user_account;no_day;nfp_method;title;comment;", text)
+        self.assertIn("new notation", text)
+        self.assertNotIn("cycle_1st_day", text)

@@ -40,6 +40,16 @@ function date_cycle_day(string $cycle_start, string $date): int {
 	return (new DateTimeImmutable($cycle_start))->diff(new DateTimeImmutable($date))->days + 1;
 }
 
+// Is a write that carries the client's moment $incoming (UTC "Y-m-d H:i:s") older than the row it would replace, whose moments are
+// $client_utc (the client's of its last write) and $db (the database's)? Then it is a device that was offline replaying an old change:
+// stale. The same moment is not older: a write sent twice goes through. The stored moment counts as at most the database's own, so that a
+// client whose clock runs ahead cannot shut the others out. A row with no client moment is never newer.
+function date_write_is_stale(?string $client_utc, ?string $db, string $incoming): bool {
+	if (empty($client_utc)) return false;
+	$last_write = empty($db) ? $client_utc : min($client_utc, $db);
+	return $last_write > $incoming;
+}
+
 // "YYYY-MM-DD", spaces around allowed, and a real calendar date; null otherwise.
 function date_parse_ymd(mixed $value): ?string {
 	if (!is_string($value) || !preg_match('/^\s*(\d{4})-(\d{2})-(\d{2})\s*$/', $value, $m)) return null;

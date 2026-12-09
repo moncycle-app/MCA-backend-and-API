@@ -32,13 +32,14 @@ $user_account = sec_token_authenticate($db);
 sec_redirect_if_logged_out($user_account);
 $no_user_account = $user_account["no_user_account"];
 
-// the account, its sessions and its days as stored, secrets masked; read first, for the log
+// the account, its sessions, its days and its cycles as stored, secrets masked; read first, for the log
 $account_row = sec_obfuscate_columns(db_querie_select_user_account($db, $no_user_account), ["password", "totp_secret", "email_token_hash"]);
 $session_rows = array_map(fn($row) => sec_obfuscate_columns($row, ["auth_token_str"]), db_querie_select_auth_tokens($db, $no_user_account));
 $setting_rows = array_map(fn($row) => $row["name"] === USER_SETTING_TOTP_SECRET ? sec_obfuscate_columns($row, ["value_str"]) : $row, db_querie_select_user_settings($db, intval($no_user_account)));
 $day_rows = doc_csv_raw_days($db, $no_user_account);
+$cycle_rows = db_querie_select_all_cycle($db, $no_user_account);
 
-log_event("export.raw_dump", ["n" => count($day_rows), "ntk" => count($session_rows)]);
+log_event("export.raw_dump", ["n" => count($day_rows), "ntk" => count($session_rows), "ncy" => count($cycle_rows)]);
 header("content-type:application/csv;charset=UTF-8");
 header('Content-Disposition: attachment; filename="export_moncycle_app.csv"');
 
@@ -50,5 +51,6 @@ doc_csv_dump($out, [$account_row]);
 doc_csv_dump($out, $setting_rows);
 doc_csv_dump($out, $session_rows);
 doc_csv_dump($out, $day_rows);
+doc_csv_dump($out, $cycle_rows);
 
 fclose($out);

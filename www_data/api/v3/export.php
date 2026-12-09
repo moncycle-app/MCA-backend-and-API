@@ -53,8 +53,6 @@ $anonymous = input_query_bool($query, "anonymous", $issues);
 $inline = input_query_bool($query, "inline", $issues) && $type === EXPORT_TYPE_NFP;
 input_exit_if_issues($issues);
 
-$nfp_method = intval($user_account["nfp_method"]);
-
 // csv and pdf read exactly the period; the nfp export reads its own, widened back to the cycle start
 if ($type === EXPORT_TYPE_NFP) {
 	$days = [];
@@ -86,12 +84,12 @@ if ($type === EXPORT_TYPE_CSV) {
 	header("Content-Type: text/csv; charset=utf-8");
 	header('Content-Disposition: attachment; filename="' . $filename . '.csv"');
 	$out = fopen('php://output', 'w');
-	doc_csv_cycle($out, $days, $nfp_method, $display);
+	doc_csv_cycle($out, $days, $display);
 	fclose($out);
 }
 
 elseif ($type === EXPORT_TYPE_PDF) {
-	$pdf = doc_export_pdf($days, $nfp_method, $user_account["name_user_account"], $user_account["language"], $display, $anonymous);
+	$pdf = doc_export_pdf($days, $user_account["name_user_account"], $user_account["language"], $display, $anonymous);
 	// 'D' sends the Content-Type and an attachment Content-Disposition itself
 	$pdf->Output('D', $filename . '.pdf', true);
 }

@@ -468,8 +468,9 @@ function db_querie_update_day_timeline_touch_day_description($db, $no_user_accou
 
 // ---------------------------------------------------------------------------
 // Days. date_obs is unique per account: equality on the account then a range on the date is a range scan of that index, in order. A sync
-// asks three more things of an account, each from an index of its own without reading a row: the dates written since (last_write_db), the
-// cycles and the pauses (cycle_1st_day, observation_paused).
+// asks two more things of an account, each from an index of its own without reading a row: the dates written since (last_write_db) and
+// the pauses (observation_paused). A day read for the API or an export carries the cycle it starts, if any (no_cycle, null otherwise),
+// by a join on the unique key of cycle.no_day.
 // ---------------------------------------------------------------------------
 
 function db_querie_select_all_day_timeline($db, $no_user_account): array {
@@ -477,7 +478,11 @@ function db_querie_select_all_day_timeline($db, $no_user_account): array {
 }
 
 function db_querie_select_day_timeline($db, string $date, $no_user_account): ?array {
-	return db_ops_row($db, "SELECT * FROM day_timeline WHERE date_obs = :date AND no_user_account = :no_user_account LIMIT 1", ["date" => $date, "no_user_account" => $no_user_account]);
+	return db_ops_row($db,
+		"SELECT dt.*, cy.no_cycle FROM day_timeline AS dt LEFT JOIN cycle AS cy ON cy.no_day = dt.no_day
+		WHERE dt.date_obs = :date AND dt.no_user_account = :no_user_account LIMIT 1",
+		["date" => $date, "no_user_account" => $no_user_account]
+	);
 }
 
 // The database's clock, the one that stamps last_write_db: a client's clock never decides what a sync receives.
@@ -495,15 +500,17 @@ function db_querie_select_day_timeline_dates_written_since($db, string $since, i
 	);
 }
 
-// The days from $start_date up to $end_date excluded (null: no end), with the columns a day shows.
+// The days from $start_date up to $end_date excluded (null: no end), with the columns a day shows, and of the cycle a day starts its id,
+// type, title and comment (the exports write them; all null on the other days).
 function db_querie_select_day_timelines_range($db, string $start_date, ?string $end_date, $no_user_account): array {
 	return db_ops_rows($db,
-		"SELECT no_day, date_obs, day_not_observed, fc_bleeding, fc_bleeding_brown, fc_mucus_sensation, fc_mucus_observation, fc_number_observations,
-		fc_pain, fc_arrow, stamp, temperature, time_temp_taken, is_peak, counter_start,
-		intercourse, cycle_1st_day, observation_paused, comment, last_write_client_UTC, last_write_db, revision
-		FROM day_timeline
-		WHERE no_user_account = :no_user_account AND date_obs >= :start_date AND (:end_date IS NULL OR date_obs < :end_date)
-		ORDER BY date_obs ASC",
+		"SELECT dt.no_day, dt.date_obs, dt.day_not_observed, dt.fc_bleeding, dt.fc_bleeding_brown, dt.fc_mucus_sensation, dt.fc_mucus_observation,
+		dt.fc_number_observations, dt.fc_pain, dt.fc_arrow, dt.stamp, dt.temperature, dt.time_temp_taken, dt.is_peak, dt.counter_start,
+		dt.intercourse, dt.observation_paused, dt.comment, dt.last_write_client_UTC, dt.last_write_db, dt.revision,
+		cy.no_cycle, cy.nfp_method AS cycle_nfp_method, cy.title AS cycle_title, cy.comment AS cycle_comment
+		FROM day_timeline AS dt LEFT JOIN cycle AS cy ON cy.no_day = dt.no_day
+		WHERE dt.no_user_account = :no_user_account AND dt.date_obs >= :start_date AND (:end_date IS NULL OR dt.date_obs < :end_date)
+		ORDER BY dt.date_obs ASC",
 		["no_user_account" => $no_user_account, "start_date" => $start_date, "end_date" => $end_date]
 	);
 }
@@ -533,16 +540,25 @@ function db_querie_update_day_timeline($db, string $date, $no_user_account, stri
 	$fields += [
 		"stamp" => '', "fc_bleeding" => null, "fc_bleeding_brown" => null, "fc_mucus_sensation" => null, "fc_mucus_observation" => null,
 		"fc_number_observations" => null, "fc_pain" => null, "fc_arrow" => null, "temperature" => null, "time_temp_taken" => null, "is_peak" => null, "intercourse" => null,
-		"cycle_1st_day" => null, "day_not_observed" => null, "observation_paused" => null, "comment" => null, "counter_start" => null,
+		"day_not_observed" => null, "observation_paused" => null, "comment" => null, "counter_start" => null,
 	];
 	return db_ops_exec($db,
 		"UPDATE day_timeline SET stamp = :stamp, fc_bleeding = :fc_bleeding, fc_bleeding_brown = :fc_bleeding_brown, fc_mucus_sensation = :fc_mucus_sensation,
 		fc_mucus_observation = :fc_mucus_observation, fc_number_observations = :fc_number_observations, fc_pain = :fc_pain, fc_arrow = :fc_arrow, temperature = :temperature, time_temp_taken = :time_temp_taken,
-		is_peak = :is_peak, intercourse = :intercourse, cycle_1st_day = :cycle_1st_day, day_not_observed = :day_not_observed,
+		is_peak = :is_peak, intercourse = :intercourse, day_not_observed = :day_not_observed,
 		observation_paused = :observation_paused, comment = :comment, counter_start = :counter_start, last_write_client_UTC = :last_write_client_UTC,
 		last_write_db = CURRENT_TIMESTAMP, revision = revision + 1
 		WHERE date_obs = :date AND no_user_account = :no_user_account",
 		$fields + ["last_write_client_UTC" => $last_write_client_UTC, "date" => $date, "no_user_account" => $no_user_account]
+	);
+}
+
+// A day that starts a cycle, or stops starting one, without a write of its own (a cycle made, moved or deleted by /api/v3/cycle): its
+// cycleFirstDay changed, and so did the place in their cycle of the days after it, so it is stamped for the sync and its revision moves.
+function db_querie_update_day_timeline_touch($db, int $no_user_account, int $no_day): int {
+	return db_ops_exec($db,
+		"UPDATE day_timeline SET last_write_db = CURRENT_TIMESTAMP, revision = revision + 1 WHERE no_day = :no_day AND no_user_account = :no_user_account",
+		["no_day" => $no_day, "no_user_account" => $no_user_account]
 	);
 }
 
@@ -565,22 +581,78 @@ function db_querie_update_day_timeline_fc_parts($db, int $no_day, array $parts):
 }
 
 // ---------------------------------------------------------------------------
-// Cycles: from a day marked cycle_1st_day to the day before the next one
+// Cycles: a row of cycle on the day_timeline row of its first day; a cycle runs to the day before the next one. An account has about 13 a
+// year: its cycles are read by the key user_account, each joined to its first day by the primary key of day_timeline.
 // ---------------------------------------------------------------------------
 
-// the first days of the account's cycles, latest first
+// The columns of a cycle as lib/cycle.php reads it, from cycle AS cy joined to its first day, day_timeline AS dt: start_date is its date.
+function db_querie_sql_cycle_columns(): string {
+	return "cy.no_cycle, cy.no_day, dt.date_obs AS start_date, cy.nfp_method, cy.title, cy.comment, cy.last_write_client_UTC, cy.last_write_db, cy.revision";
+}
+
+// The account's cycles, latest first.
 function db_querie_select_cycles($db, $no_user_account): array {
-	return db_ops_column($db, "SELECT date_obs FROM day_timeline WHERE no_user_account = :no_user_account AND cycle_1st_day = 1 ORDER BY date_obs DESC", ["no_user_account" => $no_user_account]);
+	return db_ops_rows($db,
+		"SELECT " . db_querie_sql_cycle_columns() . " FROM cycle AS cy JOIN day_timeline AS dt ON dt.no_day = cy.no_day
+		WHERE cy.no_user_account = :no_user_account ORDER BY dt.date_obs DESC, cy.no_cycle DESC",
+		["no_user_account" => $no_user_account]
+	);
+}
+
+// The account's cycles as stored, for the raw data export.
+function db_querie_select_all_cycle($db, $no_user_account): array {
+	return db_ops_rows($db, "SELECT * FROM cycle WHERE no_user_account = :no_user_account ORDER BY no_cycle ASC", ["no_user_account" => $no_user_account]);
+}
+
+function db_querie_select_cycle_by_id($db, int $no_cycle, $no_user_account): ?array {
+	return db_ops_row($db,
+		"SELECT " . db_querie_sql_cycle_columns() . " FROM cycle AS cy JOIN day_timeline AS dt ON dt.no_day = cy.no_day
+		WHERE cy.no_cycle = :no_cycle AND cy.no_user_account = :no_user_account",
+		["no_cycle" => $no_cycle, "no_user_account" => $no_user_account]
+	);
+}
+
+// The cycle a date is in (the latest that starts on it or before), null before the first one.
+function db_querie_select_cycle_of_date($db, string $date, $no_user_account): ?array {
+	return db_ops_row($db,
+		"SELECT " . db_querie_sql_cycle_columns() . " FROM cycle AS cy JOIN day_timeline AS dt ON dt.no_day = cy.no_day
+		WHERE cy.no_user_account = :no_user_account AND dt.date_obs <= :date ORDER BY dt.date_obs DESC, cy.no_cycle DESC LIMIT 1",
+		["date" => $date, "no_user_account" => $no_user_account]
+	);
 }
 
 function db_querie_select_observation_paused_dates($db, $no_user_account): array {
 	return db_ops_column($db, "SELECT date_obs FROM day_timeline WHERE no_user_account = :no_user_account AND observation_paused = 1 ORDER BY date_obs DESC", ["no_user_account" => $no_user_account]);
 }
 
-// the first day of the cycle a date is in, null before the first cycle
-function db_querie_select_cycle($db, string $date, $no_user_account): ?string {
-	return db_ops_value($db, "SELECT date_obs FROM day_timeline WHERE cycle_1st_day = 1 AND date_obs <= :date AND no_user_account = :no_user_account ORDER BY date_obs DESC LIMIT 1",
-		["date" => $date, "no_user_account" => $no_user_account]) ?: null;
+// The new id. $no_day is a day of $no_user_account: the caller read or made it in this transaction, under the account's lock.
+function db_querie_insert_cycle($db, int $no_user_account, int $no_day, int $nfp_method, ?string $title, ?string $comment, string $last_write_client_UTC): int {
+	return intval(db_ops_insert($db,
+		"INSERT INTO cycle (no_user_account, no_day, nfp_method, title, comment, last_write_client_UTC)
+		VALUES (:no_user_account, :no_day, :nfp_method, :title, :comment, :last_write_client_UTC)",
+		["no_user_account" => $no_user_account, "no_day" => $no_day, "nfp_method" => $nfp_method, "title" => $title, "comment" => $comment, "last_write_client_UTC" => $last_write_client_UTC]
+	));
+}
+
+// The whole cycle ($no_day: of the same account, as for the insert). Every write moves the revision by one, even one that changes nothing.
+function db_querie_update_cycle($db, int $no_user_account, int $no_cycle, int $no_day, int $nfp_method, ?string $title, ?string $comment, string $last_write_client_UTC): int {
+	return db_ops_exec($db,
+		"UPDATE cycle SET no_day = :no_day, nfp_method = :nfp_method, title = :title, comment = :comment, last_write_client_UTC = :last_write_client_UTC,
+		last_write_db = CURRENT_TIMESTAMP, revision = revision + 1
+		WHERE no_cycle = :no_cycle AND no_user_account = :no_user_account",
+		["no_day" => $no_day, "nfp_method" => $nfp_method, "title" => $title, "comment" => $comment, "last_write_client_UTC" => $last_write_client_UTC,
+			"no_cycle" => $no_cycle, "no_user_account" => $no_user_account]
+	);
+}
+
+function db_querie_delete_cycle($db, int $no_user_account, int $no_cycle): int {
+	return db_ops_exec($db, "DELETE FROM cycle WHERE no_cycle = :no_cycle AND no_user_account = :no_user_account", ["no_cycle" => $no_cycle, "no_user_account" => $no_user_account]);
+}
+
+// The type a new cycle takes: the account's, read under its lock (null: no such account).
+function db_querie_select_user_account_nfp_method($db, int $no_user_account): ?int {
+	$nfp_method = db_ops_value($db, "SELECT u.nfp_method FROM user_account AS u WHERE u.no_user_account = :no_user_account", ["no_user_account" => $no_user_account]);
+	return $nfp_method === false ? null : intval($nfp_method);
 }
 
 // ---------------------------------------------------------------------------
@@ -592,9 +664,10 @@ function db_querie_select_cycle($db, string $date, $no_user_account): ?string {
 function db_querie_select_cycles_finished($db): array {
 	return db_ops_rows($db,
 		"SELECT SUBDATE(obs.date_obs, 1) AS cycle_complet, obs.no_user_account, c.name, c.nfp_method, c.login_email, ne.value_str AS notification_emails, c.language
-		FROM day_timeline AS obs JOIN user_account AS c ON obs.no_user_account = c.no_user_account"
+		FROM day_timeline AS obs JOIN user_account AS c ON obs.no_user_account = c.no_user_account
+		LEFT JOIN cycle AS cy ON cy.no_day = obs.no_day"
 		. db_querie_sql_setting_join("c", "ne", "notification_emails") . db_querie_sql_setting_join("c", "ame", "auto_mail_export") . "
-		WHERE obs.date_obs = CURDATE() - INTERVAL 2 DAY AND (obs.cycle_1st_day = 1 OR obs.observation_paused = 1)
+		WHERE obs.date_obs = CURDATE() - INTERVAL 2 DAY AND (cy.no_cycle IS NOT NULL OR obs.observation_paused = 1)
 		AND COALESCE(ame.value_int, " . intval(USER_SETTINGS["autoMailExport"][2]) . ") = 1"
 	);
 }
@@ -696,11 +769,15 @@ function db_querie_count_auth_tokens($db): int {
 }
 
 function db_querie_count_cycles($db): int {
-	return intval(db_ops_value($db, "SELECT COUNT(no_day) FROM day_timeline WHERE cycle_1st_day = 1 AND no_user_account NOT IN (" . ACCOUNT_DEMO_IDS_SQL . ")"));
+	return intval(db_ops_value($db, "SELECT COUNT(cy.no_cycle) FROM cycle AS cy WHERE cy.no_user_account NOT IN (" . ACCOUNT_DEMO_IDS_SQL . ")"));
 }
 
+// the cycles that started in the last 30 days
 function db_querie_count_cycles_recent($db): int {
-	return intval(db_ops_value($db, "SELECT COUNT(no_day) FROM day_timeline WHERE cycle_1st_day = 1 AND date_obs >= DATE(NOW()) - INTERVAL 30 DAY AND no_user_account NOT IN (" . ACCOUNT_DEMO_IDS_SQL . ")"));
+	return intval(db_ops_value($db,
+		"SELECT COUNT(cy.no_cycle) FROM day_timeline AS dt JOIN cycle AS cy ON cy.no_day = dt.no_day
+		WHERE dt.date_obs >= DATE(NOW()) - INTERVAL 30 DAY AND dt.no_user_account NOT IN (" . ACCOUNT_DEMO_IDS_SQL . ")"
+	));
 }
 
 // The average age: the DB holds a birth year, and 2.5 is half the 5 years of a band of the sign-up form. Null without any account.

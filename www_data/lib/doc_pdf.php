@@ -24,15 +24,33 @@ require_once __DIR__ . "/../vendor/autoload.php";   // DocPdf extends tFPDF as t
 class DocPdf extends tFPDF {
 
 	private array $width_cache = [];
+	private array $format;
 
-	// $title and $author are UTF-8.
+	// $title and $author are UTF-8. $orientation and $size are those of the first page (UseFormat() changes them for the next ones).
 	public function __construct(string $orientation, string $size, string $title, string $author) {
 		parent::__construct($orientation, 'mm', $size);
+		$this->format = [$orientation, $size];
 		$this->SetAutoPageBreak(false);   // the rows are measured first and the breaks decided from that, never in a MultiCell
 		$this->SetTitle($title, true);
 		$this->SetAuthor($author, true);
 		$this->SetCreator("moncycle.app", true);
 		foreach (DOC_PDF_FONTS as [$family, $style, $file]) $this->AddFont($family, $style, $file, true);
+	}
+
+	// The pages added from now on are $size ('A4', 'A3') in $orientation ('P', 'L'): one export draws each cycle on the chart of its type, and
+	// the two charts have their own page. The page's measures (GetPageWidth(), GetPageHeight()) are the new ones at once, as a chart lays
+	// itself out before its first page.
+	public function UseFormat(string $orientation, string $size): void {
+		$this->format = [$orientation, $size];
+		[$short, $long] = $this->_getpagesize($size);
+		[$this->w, $this->h] = $orientation === 'P' ? [$short, $long] : [$long, $short];
+		$this->wPt = $this->w * $this->k;
+		$this->hPt = $this->h * $this->k;
+	}
+
+	// A page of the format of UseFormat() when none is given.
+	public function AddPage($orientation = '', $size = '', $rotation = 0): void {
+		parent::AddPage($orientation === '' ? $this->format[0] : $orientation, $size === '' ? $this->format[1] : $size, $rotation);
 	}
 
 	public function UseStyle(string $style, ?array $color = null): void {

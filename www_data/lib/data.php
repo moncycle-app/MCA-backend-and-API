@@ -16,13 +16,15 @@
 declare(strict_types=1);
 
 // What the app does with its data, on top of lib/db_querie.php: a day built and saved, the descriptions (the free-text labels of a day), the
-// sync, the public numbers, and the SQL files of script/db/. The shape of a day is lib/day_format.php.
+// sync, the public numbers, and the SQL files of script/db/. The shape of a day is lib/day_format.php; the cycle a day starts, lib/cycle.php.
 
+require_once __DIR__ . "/cycle.php";
 require_once __DIR__ . "/date.php";
 require_once __DIR__ . "/day_format.php";
 require_once __DIR__ . "/db_ops.php";
 require_once __DIR__ . "/db_querie.php";
 require_once __DIR__ . "/http.php";
+require_once __DIR__ . "/input.php";
 require_once __DIR__ . "/log.php";
 
 // ---------------------------------------------------------------------------
@@ -44,7 +46,7 @@ function data_construct_day($db, string $date, $no_user_account): array {
 
 // The day of a row already read (null: a date never written), with its cycle and its descriptions.
 function data_day_of_row($db, string $date, ?array $row, $no_user_account): array {
-	$cycle = db_querie_select_cycle($db, $date, $no_user_account);
+	$cycle = db_querie_select_cycle_of_date($db, $date, $no_user_account)["start_date"] ?? null;
 	if (is_null($row)) return data_day(["date_obs" => $date], $cycle);
 	return data_day($row, $cycle, db_querie_select_all_day_description_for_day_timeline($db, $no_user_account, $row["no_day"]));
 }
@@ -64,10 +66,10 @@ function data_descriptions_by_day($db, array $rows, $no_user_account): array {
 function data_days_range($db, string $first, string $last, $no_user_account): array {
 	$rows = db_querie_select_day_timelines_range($db, $first, date_next_day($last), $no_user_account);
 	$descriptions = data_descriptions_by_day($db, $rows, $no_user_account);
-	$cycle = db_querie_select_cycle($db, $first, $no_user_account);
+	$cycle = db_querie_select_cycle_of_date($db, $first, $no_user_account)["start_date"] ?? null;
 	$days = [];
 	foreach ($rows as $row) {
-		if ($row["cycle_1st_day"]) $cycle = $row["date_obs"];
+		if (!is_null($row["no_cycle"])) $cycle = $row["date_obs"];
 		$days[] = data_day($row, $cycle, $descriptions[$row["no_day"]] ?? []);
 	}
 	return $days;
@@ -115,41 +117,43 @@ function data_write_day($db, int $no_user_account, string $date, ?array $existin
 	return $no_day;
 }
 
-// Inside the write's transaction: the account held, then the stored day ("existing", null when none) and whether the write is refused
-// ("refused": null, "stale_write" or "revision_mismatch").
+// Inside the write's transaction: the account held, then the stored day ("existing", null when none, with no_cycle: the cycle it starts) and
+// whether the write is refused ("refused": null, "stale_write" or "revision_mismatch").
 // - With $if_match (input_if_match(): a revision, "0" for no row, or "*" for any row), the client says which version it saw: any other
 //   is a revision_mismatch, answered with the day as it is ("current", the JSON of GET /api/v3/day/{date}, built from the row read here,
 //   under the lock). A match skips the clocks: the client has proved it saw the latest version, a clock running late must not stop it.
-// - Without it, the clocks: stale_write when the day was written after the moment the write carries (a device that was offline replaying an
-//   old change). The same moment is not later: a write sent twice goes through. The stored moment counts as at most the DB's own, so that a
-//   client whose clock runs ahead cannot shut the others out.
+// - Without it, the clocks (date_write_is_stale()): stale_write when the day was written after the moment the write carries.
 function data_day_for_write($db, int $no_user_account, string $date, string $last_write_client_UTC, int|string|null $if_match = null): array {
 	db_querie_select_user_account_for_update($db, $no_user_account);
 	$existing = db_querie_select_day_timeline($db, $date, $no_user_account);
 	if (!is_null($existing)) log_context(["day" => intval($existing["no_day"])]);
 
 	if (!is_null($if_match)) {
-		$revision = is_null($existing) ? 0 : intval($existing["revision"]);
-		if ($if_match === "*" ? !is_null($existing) : $if_match === $revision) return ["existing" => $existing, "refused" => null];
-		log_event("data.day_revision_mismatch", ["dt" => $date, "ifm" => $if_match, "drv" => $revision]);
+		$revision = is_null($existing) ? null : intval($existing["revision"]);
+		if (input_if_match_holds($if_match, $revision)) return ["existing" => $existing, "refused" => null];
+		log_event("data.day_revision_mismatch", ["dt" => $date, "ifm" => $if_match, "drv" => $revision ?? 0]);
 		return ["existing" => $existing, "refused" => "revision_mismatch", "current" => day_format_to_json(data_day_of_row($db, $date, $existing, $no_user_account))];
 	}
 
-	if (is_null($existing) || empty($existing["last_write_client_UTC"])) return ["existing" => $existing, "refused" => null];
-	$last_write = empty($existing["last_write_db"]) ? $existing["last_write_client_UTC"] : min($existing["last_write_client_UTC"], $existing["last_write_db"]);
-	return ["existing" => $existing, "refused" => $last_write > $last_write_client_UTC ? "stale_write" : null];
+	$stale = !is_null($existing) && date_write_is_stale($existing["last_write_client_UTC"], $existing["last_write_db"], $last_write_client_UTC);
+	return ["existing" => $existing, "refused" => $stale ? "stale_write" : null];
 }
 
 // A day checked by day_format_validate(), with its descriptions (created when a name is new), in one transaction, on the condition of
-// $if_match (data_day_for_write()). Answers ["outcome" => "created" | "updated" | "stale_write" | "revision_mismatch" | "unknown_label",
-// "current" => the day as it is, for a revision_mismatch, "field" => the field, for an unknown_label]. A new name in `freeOther` is an
-// unknown_label: nothing is written. The log names the day and the descriptions made, never the ones the day carries (one join would give
-// back what the day holds).
+// $if_match (data_day_for_write()). cycleFirstDay starts a cycle there (with the account's type) or keeps the one that is there; false, or
+// left out, deletes it, unless it holds a title or a comment (cycle_day_refusal()). Answers ["outcome" => "created" | "updated" |
+// "stale_write" | "revision_mismatch" | "unknown_label" | "cycle_has_content", "current" => the day as it is, for a revision_mismatch, the
+// cycle as it is, for a cycle_has_content, "field" => the field, for an unknown_label]. A new name in `freeOther` is an unknown_label:
+// nothing is written. The log names the day and the descriptions made, never the ones the day carries (one join would give back what the
+// day holds).
 function data_save_day($db, int $no_user_account, string $date, array $day, string $last_write_client_UTC, int|string|null $if_match = null): array {
-	$saved = db_ops_transaction($db, function () use ($db, $no_user_account, $date, $day, $last_write_client_UTC, $if_match) {
+	$first_day = !empty($day["cycleFirstDay"]);
+	$saved = db_ops_transaction($db, function () use ($db, $no_user_account, $date, $day, $first_day, $last_write_client_UTC, $if_match) {
 		$for_write = data_day_for_write($db, $no_user_account, $date, $last_write_client_UTC, $if_match);
 		if (!is_null($for_write["refused"])) return ["outcome" => $for_write["refused"], "current" => $for_write["current"] ?? null];
 		$existing = $for_write["existing"];
+		$refused = cycle_day_refusal($db, $no_user_account, $existing, $first_day);
+		if (!is_null($refused)) return $refused;
 
 		$known = [];
 		$no_descriptions = [];
@@ -163,29 +167,41 @@ function data_save_day($db, int $no_user_account, string $date, array $day, stri
 			}
 		}
 
-		log_context(["day" => data_write_day($db, $no_user_account, $date, $existing, day_format_from_json($day), $no_descriptions, $last_write_client_UTC)]);
-		return ["outcome" => is_null($existing) ? "created" : "updated", "created" => $created];
+		$no_day = data_write_day($db, $no_user_account, $date, $existing, day_format_from_json($day), $no_descriptions, $last_write_client_UTC);
+		log_context(["day" => $no_day]);
+		$cycle = cycle_follow_day($db, $no_user_account, $no_day, $existing["no_cycle"] ?? null, $first_day ? [] : null, false, $last_write_client_UTC);
+		return ["outcome" => is_null($existing) ? "created" : "updated", "created" => $created, "cycle" => $cycle];
 	});
 	if (!in_array($saved["outcome"], ["created", "updated"], true)) return $saved;
 
 	log_event("data.day_saved", ["dt" => $date, "new" => $saved["outcome"] === "created", "dsc" => $saved["created"] ?: null]);
+	cycle_log($saved["cycle"]);
 	return ["outcome" => $saved["outcome"]];
 }
 
 // The row stays, empty and stamped: that is how the sync tells the other clients the day is gone. A date never written has nothing to
-// clear and logs nothing. On the condition of $if_match, as data_save_day(). Answers ["outcome" => "cleared" | "stale_write" |
-// "revision_mismatch", "revision" => the revision the day is left with (0: no row), "current" => the day as it is, for a revision_mismatch].
+// clear and logs nothing. The cycle the day starts goes with it, unless it holds a title or a comment (cycle_day_refusal()). On the
+// condition of $if_match, as data_save_day(). Answers ["outcome" => "cleared" | "stale_write" | "revision_mismatch" | "cycle_has_content",
+// "revision" => the revision the day is left with (0: no row), "current" => the day as it is, for a revision_mismatch, the cycle as it is,
+// for a cycle_has_content].
 function data_clear_day($db, int $no_user_account, string $date, string $last_write_client_UTC, int|string|null $if_match = null): array {
 	$cleared = db_ops_transaction($db, function () use ($db, $no_user_account, $date, $last_write_client_UTC, $if_match) {
 		$for_write = data_day_for_write($db, $no_user_account, $date, $last_write_client_UTC, $if_match);
 		if (!is_null($for_write["refused"])) return ["outcome" => $for_write["refused"], "current" => $for_write["current"] ?? null];
 		$existing = $for_write["existing"];
 		if (is_null($existing)) return ["outcome" => "cleared", "revision" => 0, "row" => false];
-		data_write_day($db, $no_user_account, $date, $existing, [], [], $last_write_client_UTC);
-		return ["outcome" => "cleared", "revision" => intval($existing["revision"]) + 1, "row" => true];
+		$refused = cycle_day_refusal($db, $no_user_account, $existing, false);
+		if (!is_null($refused)) return $refused;
+
+		$no_day = data_write_day($db, $no_user_account, $date, $existing, [], [], $last_write_client_UTC);
+		$cycle = cycle_follow_day($db, $no_user_account, $no_day, $existing["no_cycle"], null, false, $last_write_client_UTC);
+		return ["outcome" => "cleared", "revision" => intval($existing["revision"]) + 1, "row" => true, "cycle" => $cycle];
 	});
 
-	if (!empty($cleared["row"])) log_event("data.day_cleared", ["dt" => $date]);
+	if (!empty($cleared["row"])) {
+		log_event("data.day_cleared", ["dt" => $date]);
+		cycle_log($cleared["cycle"]);
+	}
 	return $cleared;
 }
 
@@ -277,12 +293,12 @@ function data_cycle_tails(array $dates, array $starts): array {
 }
 
 // The days written since $from_timestamp (the DB clock, less SYNC_OVERLAP_SECONDS) and the days that follow them in their cycles, in
-// date order; a cleared day is among them, as an empty row. Two queries a range, whatever the number of days.
-function data_sync_days($db, int $no_user_account, string $from_timestamp): array {
+// date order; a cleared day is among them, as an empty row. $starts: the first days of the cycles, oldest first. A cycle made, moved or
+// deleted stamps its first day(s) (lib/cycle.php), which brings the days after them here. Two queries a range, whatever the number of days.
+function data_sync_days($db, int $no_user_account, string $from_timestamp, array $starts): array {
 	$written = db_querie_select_day_timeline_dates_written_since($db, $from_timestamp, SYNC_OVERLAP_SECONDS, $no_user_account);
 	if (empty($written)) return [];
 
-	$starts = array_reverse(db_querie_select_cycles($db, $no_user_account));
 	$days = [];
 	foreach (data_cycle_tails($written, $starts) as [$range_start, $range_end]) {
 		$rows = db_querie_select_day_timelines_range($db, $range_start, $range_end, $no_user_account);
@@ -298,16 +314,20 @@ function data_sync_days($db, int $no_user_account, string $from_timestamp): arra
 }
 
 // The cursor for next time (the DB clock, read first, so that what is written meanwhile comes next time), the days, and every
-// description, first day of a cycle and pause of the observations: they are few, and coming whole is how a deletion reaches a client.
+// description, cycle, first day of a cycle and pause of the observations: they are few, and coming whole is how a deletion reaches a client.
 function data_sync($db, array $user_account, string $from_timestamp): array {
 	$no_user_account = intval($user_account["no_user_account"]);
 	$now = db_querie_select_now($db);
+	$cycles = db_querie_select_cycles($db, $no_user_account);
+	$paused_dates = db_querie_select_observation_paused_dates($db, $no_user_account);
+	$starts = array_column($cycles, "start_date");
 	return [
 		"syncTimestamp" => http_iso8601($now),
-		"days" => array_map('day_format_to_json', data_sync_days($db, $no_user_account, $from_timestamp)),
+		"days" => array_map('day_format_to_json', data_sync_days($db, $no_user_account, $from_timestamp, array_reverse($starts))),
 		"descriptions" => array_map('data_description_to_json', db_querie_select_day_description_with_count($db, $no_user_account)),
-		"allCyclesFirstDay" => db_querie_select_cycles($db, $no_user_account),
-		"allObservationPausedDates" => db_querie_select_observation_paused_dates($db, $no_user_account),
+		"cycles" => cycle_list_json($cycles, $paused_dates),
+		"allCyclesFirstDay" => $starts,
+		"allObservationPausedDates" => $paused_dates,
 	];
 }
 

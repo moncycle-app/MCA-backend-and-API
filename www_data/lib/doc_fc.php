@@ -18,7 +18,8 @@ declare(strict_types=1);
 // The FertilityCare chart (nfp_method 3 and 4): a grid, A3 landscape, in mm. A row per cycle, DOC_FC_DAYS_PER_ROW days wide (a longer
 // cycle carries on in the next row); a day is a column of cells: stamp, baby, peak, date, bleeding, mucus, other (arrow, pain, union),
 // [temperature,] comment. That grid was set with FertilityCare: its rows and cells stay as they are. The page title is the mucus chart's, and so
-// are the stamps' colours and the baby. The words are in the language of the account.
+// are the stamps' colours and the baby. The words are in the language of the account. A cycle's title and comment are written in a box over the
+// empty cells after its last day, when there are DOC_FC_NOTE_MIN_CELLS of them at least: the grid has no other room.
 
 require_once __DIR__ . "/user_account.php";
 require_once __DIR__ . "/date.php";
@@ -26,12 +27,11 @@ require_once __DIR__ . "/doc.php";
 require_once __DIR__ . "/doc_pdf.php";
 require_once __DIR__ . "/res.php";
 
-function doc_fc_pdf(array $days, int $nfp_method, string $name, string $language, bool $anonymous = false, string $date_order = USER_SETTING_DATE_ORDER_DEFAULT): DocPdf {
+// The pages of the cycles $days hold, all of one type ($nfp_method: 3 or 4), added to $pdf (lib/doc_export.php sets its format, DOC_FC_PAGE).
+// $name: as the page shows it (anonymised by the caller).
+function doc_fc_pages(DocPdf $pdf, array $days, int $nfp_method, string $name, string $language, bool $anonymous = false, string $date_order = USER_SETTING_DATE_ORDER_DEFAULT): void {
 	$days = doc_days_without_paused($days);
 	$with_temperature = user_account_tracks_temperature($nfp_method);
-	if ($anonymous) $name = doc_get_initials($name) . " " . res_t("pdf", $language, "anonymous");
-
-	$pdf = new DocPdf('L', 'A3', res_t("pdf", $language, "title", ["date" => date_compact(new DateTime($days[0]["date"]), res_words("pdf", $language), $date_order, false)]), $name);
 	$pdf->SetMargins(DOC_PDF_MARGIN, DOC_PDF_MARGIN);
 	$grid = doc_fc_layout($pdf, $with_temperature, $anonymous, $language);
 	$grid["date_order"] = $date_order;
@@ -49,12 +49,10 @@ function doc_fc_pdf(array $days, int $nfp_method, string $name, string $language
 
 		$y = doc_fc_draw_day_numbers($pdf, $grid);
 		for ($line = 0; $line < $lines_per_page; $line++) {
-			$y = doc_fc_draw_row($pdf, $page_rows[$line] ?? [], $grid, $y);
+			$y = doc_fc_draw_row($pdf, $page_rows[$line]["cells"] ?? [], $grid, $y, $page_rows[$line]["note"] ?? null);
 		}
 		doc_fc_draw_bar($pdf, $grid, $y);
 	}
-
-	return $pdf;
 }
 
 // The line under the name, in pieces: what the export covers (in the chip; its length only when anonymous), its days and cycles, and the day
@@ -78,7 +76,7 @@ function doc_fc_title_pieces(array $days, string $language, bool $anonymous, str
 function doc_fc_page_states(array $page_rows): array {
 	$states = [];
 	foreach ($page_rows as $row) {
-		foreach ($row as $cell) $states[doc_day_stamp_state($cell["day"]) ?? ""] = true;
+		foreach ($row["cells"] as $cell) $states[doc_day_stamp_state($cell["day"]) ?? ""] = true;
 	}
 	return array_keys(array_intersect_key(DOC_FC_LEGEND, $states));
 }
@@ -170,9 +168,9 @@ function doc_fc_draw_columns(DocPdf $pdf, array $grid, float $y, float $h, bool 
 	}
 }
 
-// One row of the grid: the bar above it, the legend, the cells of its days ($cells: none for an empty row), the lines between them.
-// Returns the y under it.
-function doc_fc_draw_row(DocPdf $pdf, array $cells, array $grid, float $y): float {
+// One row of the grid: the bar above it, the legend, the cells of its days ($cells: none for an empty row), the lines between them, and the
+// $note of its cycle (doc_fc_note()) after its last day. Returns the y under it.
+function doc_fc_draw_row(DocPdf $pdf, array $cells, array $grid, float $y, ?array $note = null): float {
 	doc_fc_draw_bar($pdf, $grid, $y);
 	$y += $grid["separator_h"];
 
@@ -196,24 +194,64 @@ function doc_fc_draw_row(DocPdf $pdf, array $cells, array $grid, float $y): floa
 	}
 
 	doc_fc_draw_columns($pdf, $grid, $y, $grid["row_h"], true);
+	$free = DOC_FC_DAYS_PER_ROW - count($cells);
+	if (!is_null($note) && $free >= DOC_FC_NOTE_MIN_CELLS) doc_fc_draw_note($pdf, $note, $grid, $x + $grid["cell_w"] * count($cells), $y, $grid["cell_w"] * $free);
 	return $y + $grid["row_h"];
 }
 
-// The rows of the grid: a new one at every cycle start and when one is full. A cell is ["day", "peak" => text]; the peak count runs to
-// the end of its cycle (on into the next row), gaps counted as the calendar days they are.
+// A cycle's title and comment in a box over the $w mm of empty cells from $x: the title (or, without one, the word for a cycle's comment),
+// then the comment, as many lines as the row holds, the last one ending with an ellipsis.
+function doc_fc_draw_note(DocPdf $pdf, array $note, array $grid, float $x, float $y, float $w): void {
+	$inset = DOC_FC_NOTE_INSET;
+	[$x, $y, $w, $h] = [$x + $inset, $y + $inset, $w - 2 * $inset, $grid["row_h"] - 2 * $inset];
+	$pdf->SetFillColor(255, 255, 255);
+	$pdf->SetDrawColor(...DOC_FC_SEPARATOR_COLOR);
+	$pdf->SetLineWidth(DOC_FC_LINE_W);
+	$pdf->RoundedRect($x, $y, $w, $h, DOC_FC_NOTE_RADIUS, 'FD');
+
+	$room = $w - 2 * $pdf->GetCellMargin();
+	$pdf->UseStyle('fc.note.title');
+	$heading = $note["title"] ?? res_t("pdf", $grid["language"], "cycle.comment");
+	$pdf->SetXY($x, $y + DOC_FC_NOTE_PAD);
+	$pdf->Cell($w, DOC_FC_NOTE_LINE_H, $pdf->FitText(doc_one_line($heading), $w), 0, 0, 'L');
+	if (is_null($note["comment"])) return;
+
+	$pdf->UseStyle('fc.note.text');
+	$max = intval(floor(($h - 2 * DOC_FC_NOTE_PAD - DOC_FC_NOTE_LINE_H) / DOC_FC_NOTE_LINE_H));
+	$line_y = $y + DOC_FC_NOTE_PAD + DOC_FC_NOTE_LINE_H;
+	foreach ($pdf->PackLines(explode(" ", doc_one_line($note["comment"])), $room, max(1, $max)) as $line) {
+		$pdf->SetXY($x, $line_y);
+		$pdf->Cell($w, DOC_FC_NOTE_LINE_H, $line, 0, 0, 'L');
+		$line_y += DOC_FC_NOTE_LINE_H;
+	}
+}
+
+// The title and the comment of the cycle a day starts, ["title", "comment"], or null when it has neither (or the day starts none).
+function doc_fc_note(array $day): ?array {
+	if (empty($day["cycleFirstDay"]) || (is_null($day["cycleTitle"] ?? null) && is_null($day["cycleComment"] ?? null))) return null;
+	return ["title" => $day["cycleTitle"] ?? null, "comment" => $day["cycleComment"] ?? null];
+}
+
+// The rows of the grid: a new one at every cycle start and when one is full. A row is ["cells", "note"]: a cell is ["day", "peak" => text];
+// the peak count runs to the end of its cycle (on into the next row), gaps counted as the calendar days they are; the note (doc_fc_note()) is
+// on the last row of its cycle.
 function doc_fc_grid_rows(array $days, string $language): array {
 	$rows = [];
 	$row = [];
+	$note = null;
 	$since_peak = null;
 
 	foreach ($days as $day) {
 		$day = doc_display_day($day);
 
 		if (!empty($row) && ($day["cycleFirstDay"] || count($row) >= DOC_FC_DAYS_PER_ROW)) {
-			$rows[] = $row;
+			$rows[] = ["cells" => $row, "note" => $day["cycleFirstDay"] ? $note : null];
 			$row = [];
 		}
-		if ($day["cycleFirstDay"]) $since_peak = null;
+		if ($day["cycleFirstDay"]) {
+			$since_peak = null;
+			$note = doc_fc_note($day);
+		}
 
 		$peak = '';
 		if ($day["isPeak"]) {
@@ -225,7 +263,7 @@ function doc_fc_grid_rows(array $days, string $language): array {
 		$row[] = ["day" => $day, "peak" => $peak];
 	}
 
-	if (!empty($row)) $rows[] = $row;
+	if (!empty($row)) $rows[] = ["cells" => $row, "note" => $note];
 	return $rows;
 }
 

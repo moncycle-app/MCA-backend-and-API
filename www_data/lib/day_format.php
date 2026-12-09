@@ -198,7 +198,7 @@ function day_format_to_json(array $day): array {
 		'date' => $day['date_obs'],
 		'cycleStartDate' => $day['cycle'] ?? null,
 		'cycleDay' => isset($day['pos']) ? intval($day['pos']) : null,
-		'cycleFirstDay' => boolval($day['cycle_1st_day'] ?? false),
+		'cycleFirstDay' => !is_null($day['no_cycle'] ?? null),   // the row's join to the cycle it starts (lib/db_querie.php)
 		'dayNotObserved' => boolval($day['day_not_observed'] ?? false),
 		'stampColor' => $color ?? ($baby ? 'White' : null),
 		'stampBaby' => $baby,
@@ -227,7 +227,7 @@ function day_format_stamp_encode(?string $color, bool $baby): string {
 }
 
 // The fields db_querie_update_day_timeline() takes. A day is its full state, not a patch: a field left out is written empty. The descriptions
-// are names, resolved to ids by lib/data.php.
+// are names, resolved to ids by lib/data.php; cycleFirstDay is a row of cycle, written by lib/data.php through lib/cycle.php.
 function day_format_from_json(array $json): array {
 	$fc_codes = [];
 	foreach (DAY_FORMAT_FC_COLUMNS as $field => $column) $fc_codes[$column] = day_format_filled($json, $field) ? $json[$field] : null;
@@ -243,7 +243,6 @@ function day_format_from_json(array $json): array {
 		'time_temp_taken' =>$has_temperature && !empty($json['temperatureTime']) ? trim($json['temperatureTime']) : null,
 		'is_peak' => boolval($json['isPeak'] ?? false),
 		'intercourse' => boolval($json['sexUnion'] ?? false),
-		'cycle_1st_day' => boolval($json['cycleFirstDay'] ?? false),
 		'day_not_observed' => boolval($json['dayNotObserved'] ?? false),
 		'observation_paused' => boolval($json['observationPaused'] ?? false),
 		'comment' => $json['comment'] ?? null,

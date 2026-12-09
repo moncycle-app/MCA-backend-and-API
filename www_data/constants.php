@@ -461,6 +461,10 @@ const LOG_EVENTS = [
 	"data.day_revision_mismatch" => "info",
 	"data.description_saved" => "info",
 	"data.description_deleted" => "info",
+	"data.cycle_saved" => "info",
+	"data.cycle_deleted" => "info",
+	"data.cycle_revision_mismatch" => "info",
+	"data.cycle_has_content" => "info",
 	"data.import" => "info",
 	"export.file" => "info",
 	"export.raw_dump" => "info",
@@ -512,6 +516,9 @@ const DAY_LIMIT_DESCRIPTION_CHARS = 256;    // description.name        varchar(2
 const DAY_LIMIT_COUNTER_START = 255;        // day_timeline.counter_start tinyint unsigned
 const DAY_TEMPERATURE_STORABLE_MIN = 0.0;   // day_timeline.temperature decimal(4,2) unsigned
 const DAY_TEMPERATURE_STORABLE_MAX = 99.99;
+// What cycle can hold. 1024 is also the NFP file's own limit for a cycle's comment.
+const CYCLE_LIMIT_TITLE_CHARS = 128;        // cycle.title    varchar(128)
+const CYCLE_LIMIT_COMMENT_CHARS = 1024;     // cycle.comment  varchar(1024)
 // the range of a TIMESTAMP column (last_write_client_UTC, in UTC): a client clock outside it cannot be stored
 const TIMESTAMP_STORABLE_MIN = "1970-01-01 00:00:01";
 const TIMESTAMP_STORABLE_MAX = "2038-01-19 03:14:07";
@@ -593,7 +600,6 @@ const NFP_DAY_FIELDS_STORED = [
 
 const NFP_CYCLE_FIELDS_NOT_STORED = [
 	"cycleParticularCases" => "no per-cycle case list is recorded here",
-	"comment" => "only per-day comments are recorded here",
 	"currentCyclePlannedPregnancy" => "no intention is recorded here",
 	"nextMonthsPlannedPregnancy" => "no intention is recorded here",
 	"temperatureUsualTime" => "no usual capture time is recorded here",
@@ -602,7 +608,7 @@ const NFP_CYCLE_FIELDS_NOT_STORED = [
 ];
 
 const NFP_CYCLE_FIELDS_STRUCTURAL = ["method", "cycleStartDate", "days"];   // the keys a cycle cannot do without
-const NFP_CYCLE_FIELDS_STORED = ["endOfCycleFollowUp"];                    // read as a pause of the observations
+const NFP_CYCLE_FIELDS_STORED = ["endOfCycleFollowUp", "comment", "title"];   // a pause of the observations; the cycle's texts
 
 // ===========================================================================
 // CSV AND PDF EXPORTS -- what both charts and the CSV share (lib/doc.php)
@@ -690,6 +696,7 @@ const DOC_PDF_STYLES = [
 	'mucus.mark' => ['NotoSans', 'B', 5.5, [255, 255, 255]],
 	'mucus.text' => ['NotoSans', '', 8, [30, 30, 30]],
 	'mucus.comment' => ['NotoSans', 'I', 7.5, [80, 80, 80]],
+	'mucus.cycle_comment' => ['NotoSans', 'I', 7.5, [80, 80, 80]],
 	'mucus.temperature' => ['NotoSans', '', 8, DOC_MUCUS_TEMPERATURE_COLOR],
 	'mucus.temperature_time' => ['NotoSans', '', 6, [140, 140, 140]],
 	'mucus.legend' => ['NotoSans', '', 6.5, [110, 110, 110]],
@@ -706,13 +713,21 @@ const DOC_PDF_STYLES = [
 	'fc.arrow' => ['DejaVuSansMono', '', 6, [0, 0, 0]],
 	'fc.temperature' => ['DejaVuSansMono', '', 3.8, [0, 0, 0]],
 	'fc.comment.small' => ['DejaVuSansMono', '', 3, [0, 0, 0]],
+	'fc.note.title' => ['NotoSans', 'B', 7, [30, 30, 30]],
+	'fc.note.text' => ['NotoSans', 'I', 6.5, [80, 80, 80]],
 ];
 
 // ===========================================================================
 // CERVICAL MUCUS PDF (nfp_method 1 and 2) -- a table, one line per day, A4 portrait. Sizes are in mm.
 // ===========================================================================
 
+const DOC_MUCUS_PAGE = ['P', 'A4'];      // orientation and size of its pages (DocPdf::UseFormat())
 const DOC_MUCUS_TABLE_TOP = 25;          // where the table starts, under the page title: with DOC_MUCUS_BOTTOM, 40 days fit a page
+const DOC_MUCUS_NOTE_MAX_LINES = 4;      // a cycle's comment, above the table of its first page: lines at most, the last cut with an ellipsis...
+const DOC_MUCUS_NOTE_GAP = 1.5;          // ... the room between it and the table...
+const DOC_MUCUS_NOTE_INDENT = 2;         // ... where its lines start, after...
+const DOC_MUCUS_NOTE_BAR_W = 0.6;        // ... a bar this wide...
+const DOC_MUCUS_NOTE_BAR_INSET = 0.6;    // ... a little shorter than the lines at both ends
 const DOC_MUCUS_BOTTOM = 14;             // what the page keeps free under the table, for the legend and what the export covers
 const DOC_MUCUS_HEAD_H = 6;              // height of the column headers band
 const DOC_MUCUS_LINE_H = 3.5;            // a line of text in a cell
@@ -801,7 +816,13 @@ const DOC_MUCUS_UNION_COLOR = [172, 36, 51];   // r, g, b of the union's heart
 // FERTILITYCARE PDF (nfp_method 3 and 4) -- a grid, A3 landscape. Sizes are in mm.
 // ===========================================================================
 
+const DOC_FC_PAGE = ['L', 'A3'];                // orientation and size of its pages (DocPdf::UseFormat())
 const DOC_FC_DAYS_PER_ROW = 35;                 // days across the grid: a longer cycle carries on in the next row
+const DOC_FC_NOTE_MIN_CELLS = 4;                // a cycle's title and comment go over the empty cells after its last day, when there are this many...
+const DOC_FC_NOTE_INSET = 0.8;                  // ... in a box this far inside them...
+const DOC_FC_NOTE_RADIUS = 1;                   // ... with these corners...
+const DOC_FC_NOTE_PAD = 0.8;                    // ... above its first line and under its last...
+const DOC_FC_NOTE_LINE_H = 3;                   // ... in lines this high
 const DOC_FC_FIRST_COL_W = 16;                  // width of the legend column
 const DOC_FC_LINE_H = 3.5;                      // height of a line of text in a cell
 const DOC_FC_STAMP_H = 7.3;                     // height of the stamp / baby cell

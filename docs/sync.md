@@ -39,6 +39,7 @@ an audit of the four code bases found (December 2026).
 |---|---|---|
 | **Days** | Only the ones that changed since the cursor (plus the rest of their cycle, see below) | One day = one date = one observation. Sent whole, read whole. |
 | **Labels** (`descriptions`: the words a person uses for sensations and observations) | **The whole list**, at every sync, with `useCount` | They are few, and sending them all is how a deletion reaches a client. |
+| **Cycles** (`cycles`: each with its id, first day, type, title, comment, `finished` and `revision`) | **The whole list**, at every sync, newest first | Same reason. Written with `/api/v3/cycle` (and by `cycleFirstDay` on a day); a cycle made, moved or deleted re-stamps its first day(s), which brings the days after them. |
 | **Cycle starts** (`allCyclesFirstDay`) and **pauses** (`allObservationPausedDates`) | **The whole list**, at every sync, newest first | Same reason. Every day also carries its own `cycleFirstDay` / `observationPaused` flags. |
 | **Account and settings** | **Not in the sync.** `GET /api/v3/account`, with an `ETag` (a `304` when nothing changed) | Written with `POST /api/v3/account` (partial: only the fields sent change). |
 
@@ -172,7 +173,7 @@ describes the **target design** of its study documents (`docs/ARCHITECTURE_CIBLE
 |---|---|---|---|
 | Local store | `localStorage`, in the API's own JSON (`data_day_YYYY-MM-DD`, `data_account`, `data_descriptions`...). In memory only on a public device | SwiftData store, file protection `Complete` (no sync while the phone is locked) | Room: business tables plus `day_sync_meta`, `sync_state`, `sync_outbox`, `day_conflict` |
 | Works with no account | No: the web app needs a session | **Yes**: local-first, sync is opt-in and never a precondition for using the app | Yes: local today, sync planned |
-| Where unsent changes wait | `data_pending` (days), `data_pending_descriptions` (new labels) | `Day.hasUnsentChanges` + `baseRevision` on the day itself; `PendingLabelOperation` | `sync_outbox` (intentions, no content), context persisted before the network call |
+| Where unsent changes wait | `data_pending` (days), `data_pending_descriptions` (new labels), `data_pending_cycles` (cycles: create, update, delete; one per cycle, in the order made) | `Day.hasUnsentChanges` + `baseRevision` on the day itself; `PendingLabelOperation` | `sync_outbox` (intentions, no content), context persisted before the network call |
 | Cursor | `data_last_sync`, written after the merge | `SyncState.cursor`, **saved in the same transaction as the merge** | `sync_state`, server cursor treated as opaque |
 | End of session | `localStorage` is erased, **unsent changes and conflicts included** (a warning is shown when the page is closed with changes waiting) | Token, cursor and ETag go. **Data and queue stay** unless the person asks to erase them | Not decided |
 
@@ -191,7 +192,7 @@ describes the **target design** of its study documents (`docs/ARCHITECTURE_CIBLE
 | Step | Web app | iOS |
 |---|---|---|
 | Generation check | `GET /server_info`, once per page load: out of the web app's range, nothing is sent | `GET /server_info`, once: out of range, nothing is sent (`unsupportedServer`) |
-| 1 | send new labels, then days | **`GET /account` first**: a different `userId` stops the run before anything is sent |
+| 1 | send new labels, then cycles (one at a time, in the order made), then days | **`GET /account` first**: a different `userId` stops the run before anything is sent |
 | 2 | re-read days the server refused (`reload_stale`) | label operations (create, rename, retype, delete), then days |
 | 3 | `GET /account` (ETag) | `POST /account` with only the fields changed on the phone |
 | 4 | `GET /timeline_sync` and merge | `GET /timeline_sync`, merge and cursor in one transaction |
@@ -205,6 +206,9 @@ sends label operations before days, because a rename sent after the days that ca
 | | Web app | iOS | Android (target) |
 |---|---|---|---|
 | Write a day | `POST /day/{date}` with `If-Match` = base revision | the same | the same; "conditional creation" of a date written offline |
+| Write a cycle | queued: `POST /cycle` (no `If-Match`; the answer's id replaces the local one), `POST` / `DELETE /cycle/{id}` with `If-Match` = base revision; a make, move or delete marks its first day(s) in the queued days (`cycles_to_days`) | not yet | not yet |
+| `409 cycle_has_content` (a day write that would delete a cycle with a title or a comment) | the change is dropped, the cycle comes back from `details.cycle`, the person is told to delete the cycle first; the day form does not send it when the copy knows the texts | | |
+| `409 cycle_exists` / `cycle_finished` / `stale_write` / `404` on a cycle | the change is dropped, the cycles are read again (`GET /cycle`), the person is told why (`cycle_exists`: that cycle can be opened) | | |
 | Clear a day | `DELETE /day/{date}?lastWriteClientUtc=` with `If-Match` | `POST` of an **empty day** with `If-Match` (the server stores it as cleared; the row stays either way) | `DELETE` planned |
 | Base revision of a change | the pending change's base, else the revision when the day form opened, else the copy's | `Day.baseRevision` (`"0"` for a day made on the phone) | "local revision compared with the acknowledgement" |
 | Change queued by an app version that predates revisions | sent without `If-Match` (the clock rule applies) | the same, and a later server write wins ("superseded", the person is told) | n/a |
@@ -221,7 +225,7 @@ sends label operations before days, because a rename sent after the days that ca
 |---|---|---|---|
 | A returned day | replaces the copy's, unless the day waits in the queue, is in conflict, or was written during this sync | `SyncMerge.decide`: replace, unless there is an unsent change with a base (kept), or the two are the same day (settled) | three-way merge validated on the whole day |
 | An empty returned day | the day is removed from the copy; its revision is kept apart (`data_revisions`) | the row stays, blank, with its revision | "a cleared day leaves the cycle" (AM-08) |
-| Cycles | takes `allCyclesFirstDay`, then recomputes places for its own unsent days (`recompute_cycles`, twin of the server) | **ignores the lists**: computes cycles from the days' own flags (`Cycles`), never stores them | rebuilt from Room (SYNC-6) |
+| Cycles | takes `cycles` whole (`merge_cycles`), but keeps its own unsent, just-sent or to-check changes and the cycles its unsent days make; `allCyclesFirstDay` is their `startDate`; recomputes places from the stored cycles (`recompute_cycles`, twin of the server) | **ignores the lists**: computes cycles from the days' own flags (`Cycles`), never stores them | rebuilt from Room (SYNC-6) |
 | Account | `GET /account` with `If-None-Match`; settings are written online with a local undo on refusal | `GET /account` with `If-None-Match`; per-field pending marks, sent as a partial `POST` | |
 | iOS preferences | — | `customSettings` keys `ios.*`, compared against a baseline (no queue) | |
 | An answer missing what the contract says it sends (a faulty server) | | logged as an error (`ContractCheck`): a missing account setting keeps the phone's value; a day without `revision` keeps the revision the phone holds (its next write still goes with `If-Match`). Nothing is hidden or turned off | |
@@ -230,10 +234,10 @@ sends label operations before days, because a rename sent after the days that ca
 
 | | Web app | iOS | Android (target) |
 |---|---|---|---|
-| Where they are kept | `data_conflicts` in `localStorage` (lost at session end) | on the day in the store (`conflictRevision`, `conflictCopy`), persistent | table `day_conflict` |
+| Where they are kept | `data_conflicts`, `data_cycle_conflicts` in `localStorage` (lost at session end) | on the day in the store (`conflictRevision`, `conflictCopy`), persistent | table `day_conflict` |
 | `412` without `details.current` | reads `GET /day/{date}` | reads `GET /day/{date}` | |
 | Automatic settlement | `same_day()` (`model/day.js`) | `SyncMerge.isSameDay` | merge of disjoint fields (see the findings) |
-| Screen | `screens/conflicts/`: day by day or in bulk, keep mine / keep the server's | `ConflictReviewView`, from the sync header ("N days to check") | not designed |
+| Screen | `screens/conflicts/`: day by day or in bulk, keep mine / keep the server's; the cycles to check first, one card each (`same_cycle` settles two equal ones) | `ConflictReviewView`, from the sync header ("N days to check") | not designed |
 | Newer server version while waiting | updates the server side of the conflict | the same (`TimelinePlan.conflictUpdates`) | |
 
 ### iOS only: another account on the same phone
@@ -306,6 +310,7 @@ Invariants that any change must keep:
 | Write a day | `api/v3/day.php`, `data_save_day()`, `data_clear_day()`, `data_day_for_write()` | `queue_day()`, `flush_queue()`, `send()`, `sent()` | `SyncEngine.send(_:)`, `APIClient.writeDay()` |
 | Revisions and `If-Match` | `input_if_match()` (`lib/input.php`), `http_etag()` (`lib/http.php`) | `base_of()`, `revision_answered()` | `Day.baseRevision`, `DayRevision` |
 | Conflicts | `412` with `details.current` | `mismatch()`, `keep_mine()`, `keep_server()`, `screens/conflicts/` | `recordConflict`, `SyncController.resolveConflicts`, `ConflictReviewView` |
+| Cycles | `api/v3/cycle.php` | `queue_cycle_*()`, `send_cycle()`, `cycle_sent()`, `cycle_mismatch()`, `merge_cycles()` (`js/model/store.js`), `screens/timeline/cycle_editor.js` | |
 | Labels | `api/v3/description.php`, `data_save_description()`, `data_delete_description()` | `queue_description()`, `screens/settings/panels/descriptions.js` | `SyncMerge.mergeLabels()`, `LabelStore` |
 | Stamping | `db_querie_update_day_timeline()`, `db_querie_update_day_timeline_touch_day_description()` | | |
 | Constants | `SYNC_OVERLAP_SECONDS`, `SYNC_FROM_START` (`constants.php`) | `poll_interval*`, `retry_delays`, `flush_concurrency` | `SyncEngine.Timing` |

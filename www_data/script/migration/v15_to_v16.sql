@@ -40,7 +40,6 @@ DROP KEY IF EXISTS `date_obs`,
 DROP KEY IF EXISTS `no_compte`,
 RENAME KEY IF EXISTS `unique_compte_and_date` TO `unique_user_account_and_date`,
 ADD KEY IF NOT EXISTS `user_account_last_write_date` (`no_user_account`,`last_write_db`,`date_obs`),
-ADD KEY IF NOT EXISTS `user_account_cycle_1st_day_date` (`no_user_account`,`cycle_1st_day`,`date_obs`),
 ADD KEY IF NOT EXISTS `user_account_paused_date` (`no_user_account`,`observation_paused`,`date_obs`),
 ADD KEY IF NOT EXISTS `date_obs_user_account` (`date_obs`,`no_user_account`),
 ADD CONSTRAINT `fk_day_timeline_user_account` FOREIGN KEY (`no_user_account`) REFERENCES `user_account` (`no_user_account`) ON DELETE CASCADE,
@@ -147,6 +146,50 @@ ALGORITHM=INSTANT;
 -- write made on an older version is refused (412 revision_mismatch). A day already stored was written once at least: 1.
 ALTER TABLE `day_timeline`
 ADD COLUMN IF NOT EXISTS `revision` int(10) unsigned NOT NULL DEFAULT 1,
+ALGORITHM=INSTANT;
+
+-- A cycle is a row of its own, on the day_timeline row of its first day, with a type (an nfp_method id, as user_account's), a title and a
+-- comment. `no_day`: one cycle a day, and the join from a day to the cycle it starts. `user_account`: the cycles of an account. The
+-- foreign keys are added apart, as user_setting's: v15_to_v16.php drops every one before this file runs.
+CREATE TABLE IF NOT EXISTS `cycle` (
+  `no_cycle` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `no_user_account` bigint(20) unsigned NOT NULL,
+  `no_day` bigint(20) unsigned NOT NULL,
+  `nfp_method` smallint(5) unsigned NOT NULL,
+  `title` varchar(128) COLLATE utf8mb4_bin DEFAULT NULL,
+  `comment` varchar(1024) COLLATE utf8mb4_bin DEFAULT NULL,
+  `last_write_client_UTC` timestamp NULL DEFAULT NULL,
+  `last_write_db` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE current_timestamp(),
+  `revision` int(10) unsigned NOT NULL DEFAULT 1,
+  PRIMARY KEY (`no_cycle`),
+  UNIQUE KEY `no_day` (`no_day`),
+  KEY `user_account` (`no_user_account`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+ALTER TABLE `cycle`
+ADD CONSTRAINT `fk_cycle_user_account` FOREIGN KEY (`no_user_account`) REFERENCES `user_account` (`no_user_account`) ON DELETE CASCADE,
+ADD CONSTRAINT `fk_cycle_day_timeline` FOREIGN KEY (`no_day`) REFERENCES `day_timeline` (`no_day`) ON DELETE CASCADE,
+ALGORITHM=COPY, LOCK=SHARED;
+
+-- One cycle per day flagged cycle_1st_day, with the account's method of today as its type (no earlier one was kept) and the day's moments.
+-- The flag is dropped just below: once it is gone the copy was done; a second run before that copies only the days not copied yet.
+BEGIN NOT ATOMIC
+  IF EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'day_timeline' AND COLUMN_NAME = 'cycle_1st_day') THEN
+    INSERT INTO `cycle` (`no_user_account`, `no_day`, `nfp_method`, `last_write_client_UTC`, `last_write_db`)
+    SELECT dt.no_user_account, dt.no_day, u.nfp_method, dt.last_write_client_UTC, dt.last_write_db
+    FROM day_timeline AS dt JOIN user_account AS u ON u.no_user_account = dt.no_user_account
+    WHERE dt.cycle_1st_day = 1 AND NOT EXISTS (SELECT 1 FROM `cycle` AS cy WHERE cy.no_day = dt.no_day)
+    ORDER BY dt.no_user_account, dt.date_obs;
+  END IF;
+END;
+
+-- The first days are known from the cycle table only: the flag goes, and the key a database may have of it. No row changes: no copy.
+ALTER TABLE `day_timeline`
+DROP KEY IF EXISTS `user_account_cycle_1st_day_date`,
+ALGORITHM=INPLACE, LOCK=NONE;
+
+ALTER TABLE `day_timeline`
+DROP COLUMN IF EXISTS `cycle_1st_day`,
 ALGORITHM=INSTANT;
 
 -- The version of the schema, which the code checks at every request (APP_VERSION, constants.php): a database that says another

@@ -58,7 +58,7 @@ $handled = $failed = 0;
 foreach (db_querie_select_cycles_finished($db) as $account) {
 	log_context(["uid" => intval($account["no_user_account"])]);
 
-	$cycle_start = db_querie_select_cycle($db, $account["cycle_complet"], $account["no_user_account"]);
+	$cycle_start = db_querie_select_cycle_of_date($db, $account["cycle_complet"], $account["no_user_account"])["start_date"] ?? null;
 	if (is_null($cycle_start)) continue;
 
 	$days = doc_export_days($db, $cycle_start, $account["cycle_complet"], $account);
@@ -70,10 +70,9 @@ foreach (db_querie_select_cycles_finished($db) as $account) {
 		continue;
 	}
 
-	$nfp_method = intval($account["nfp_method"]);
 	$csv = fopen('php://memory', 'rw');
 	$display = user_setting_display(user_setting_load($db, intval($account["no_user_account"])));
-	doc_csv_cycle($csv, $days, $nfp_method, $display);
+	doc_csv_cycle($csv, $days, $display);
 	rewind($csv);
 
 	// the NFP export reads the account the way a logged-in request gives it: the name is "name_user_account"
@@ -82,7 +81,7 @@ foreach (db_querie_select_cycles_finished($db) as $account) {
 	$file_name = 'moncycle_app_' . date_human(new DateTime($cycle_start), '_');
 	$sent = mail_send_cycle(
 		$account, date_human(new DateTime($days[0]["date"])), date_human(new DateTime(end($days)["date"])), count($days),
-		["$file_name.pdf" => doc_export_pdf($days, $nfp_method, $account["name"], $account["language"], $display)->Output('S'), "$file_name.csv" => stream_get_contents($csv), "$file_name.nfp" => $nfp],
+		["$file_name.pdf" => doc_export_pdf($days, $account["name"], $account["language"], $display)->Output('S'), "$file_name.csv" => stream_get_contents($csv), "$file_name.nfp" => $nfp],
 		doc_export_rows_read($days)
 	);
 	fclose($csv);

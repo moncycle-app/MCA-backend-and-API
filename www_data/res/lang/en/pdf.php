@@ -33,6 +33,7 @@ return [
 	"mucus.subtitle_anonymous" => "Chart of {days}, {cycles}",
 	// the line under the name, in pieces: "Cycle 2 of 5" (only when there are several), "{days}", the dates (not when anonymous), the peak
 	"mucus.cycle" => "Cycle {n} of {count}",
+	"cycle.comment" => "Cycle comment",
 	"mucus.cycle_dates" => "from {start} to {end}",
 	"mucus.cycle_peak" => "peak on day {day}",
 	"mucus.col.date" => "Date",

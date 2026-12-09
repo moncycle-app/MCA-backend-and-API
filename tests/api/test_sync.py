@@ -9,9 +9,10 @@ class Sync(ApiTest):
         a.post("day/2026-09-20", {"cycleFirstDay": True, "freeMucusObservation": ["creamy"]})
         a.post("day/2026-09-25", {"stampColor": "Red"})
         d = a.get("timeline_sync").data
-        self.assertEqual(sorted(d), ["allCyclesFirstDay", "allObservationPausedDates", "days", "descriptions", "syncTimestamp"])
+        self.assertEqual(sorted(d), ["allCyclesFirstDay", "allObservationPausedDates", "cycles", "days", "descriptions", "syncTimestamp"])
         self.assertEqual([x["date"] for x in d["days"]], ["2026-09-20", "2026-09-25"])
         self.assertEqual(d["allCyclesFirstDay"], ["2026-09-20"])
+        self.assertEqual([(c["startDate"], c["finished"]) for c in d["cycles"]], [("2026-09-20", False)])
         self.assertEqual([x["name"] for x in d["descriptions"]], ["creamy"])
 
     def test_since_selects_on_the_server_clock_with_an_overlap(self):

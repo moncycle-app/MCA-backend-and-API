@@ -22,6 +22,7 @@ declare(strict_types=1);
 // like a day posted to /api/v3/day.
 
 require_once __DIR__ . "/user_account.php";
+require_once __DIR__ . "/cycle.php";
 require_once __DIR__ . "/data.php";
 require_once __DIR__ . "/day_format.php";
 require_once __DIR__ . "/db_ops.php";
@@ -157,7 +158,8 @@ function nfp_import_is_unstored_field(string $where): bool {
 // report with "plan" (one entry per day to write, encoded for db_querie_update_day_timeline()), "cyclesRead" and "daysRead". $warnings are the
 // earlier stages': they open the list. Nothing here touches the DB.
 function nfp_import_build_plan(object $file, array $user_account, array $warnings = []): array {
-	$account_method = user_account_method_name(intval($user_account["nfp_method"]));
+	$account_nfp_method = intval($user_account["nfp_method"]);
+	$account_method = user_account_method_name($account_nfp_method);
 	$report = ["issues" => [], "warnings" => $warnings, "ignored" => [], "mapped" => [], "duplicates" => []];
 	$plan = [];
 	$days_read = 0;
@@ -174,7 +176,7 @@ function nfp_import_build_plan(object $file, array $user_account, array $warning
 	$dates_seen = [];
 	foreach ($cycles as $index => $cycle) {
 		$where = sprintf("cycles[%d]", $index);
-		$header = nfp_import_cycle($cycle, $where, $account_method, $report);
+		$header = nfp_import_cycle($cycle, $where, $account_nfp_method, $report);
 		if (is_null($header)) continue;
 
 		$days_read += count($header["days"]);
@@ -220,8 +222,10 @@ function nfp_import_date_limits(): array {
 	return [new DateTime(NFP_DATE_FLOOR), new DateTime('today +' . NFP_FUTURE_GRACE_DAYS . ' day')];
 }
 
-// What a cycle needs before its days are read: ["method", "start_date", "days"], or null when it is refused (an issue says why).
-function nfp_import_cycle(mixed $cycle, string $where, string $account_method, array &$report): ?array {
+// What a cycle needs before its days are read: ["method", "start_date", "days", "paused", "cycle" => what lib/cycle.php stores of it:
+// "nfp_method", "title", "comment"], or null when it is refused (an issue says why).
+function nfp_import_cycle(mixed $cycle, string $where, int $account_nfp_method, array &$report): ?array {
+	$account_method = user_account_method_name($account_nfp_method);
 	[$floor, $ceiling] = nfp_import_date_limits();
 
 	$method = nfp_format_get($cycle, "method");
@@ -256,9 +260,6 @@ function nfp_import_cycle(mixed $cycle, string $where, string $account_method, a
 	elseif (!in_array($method, NFP_METHODS_NATIVE, true)) {
 		$report["warnings"][] = sprintf("[%s] method '%s' is not recorded by this app; only the fields it shares with %s were kept.", $where, $method, $account_method);
 	}
-	elseif ($method !== $account_method) {
-		$report["warnings"][] = sprintf("[%s] the cycle uses '%s' while this account is set to '%s'. The data was imported; change the method in the account settings to see it.", $where, $method, $account_method);
-	}
 
 	foreach (NFP_CYCLE_FIELDS_NOT_STORED as $field => $why) {
 		if (nfp_format_has($cycle, $field)) $report["ignored"][] = sprintf("[%s] %s: %s.", $where, $field, $why);
@@ -282,7 +283,32 @@ function nfp_import_cycle(mixed $cycle, string $where, string $account_method, a
 		$report["warnings"][] = sprintf("[%s] endOfCycleFollowUp '%s' stored as a pause of the observations, reason '%s': no reason is recorded here.", $where, $follow_up, NFP_END_OF_CYCLE_PAUSED);
 	}
 
-	return ["method" => $method, "start_date" => $start_date, "days" => $days, "paused" => $paused];
+	return ["method" => $method, "start_date" => $start_date, "days" => $days, "paused" => $paused, "cycle" => [
+		"nfp_method" => nfp_import_cycle_type($method, $days, $account_nfp_method),
+		"title" => nfp_import_cycle_text($cycle, "title"),
+		"comment" => nfp_import_cycle_text($cycle, "comment"),
+	]];
+}
+
+// The type a cycle of the file is stored with (an nfp_method id). Its method: cervicalMucus and fertilityCare as they are, symptothermic_fr
+// as cervical mucus; another app's, the account's type whole. The format has no temperature flag of a cycle: a cycle of the first two tracks
+// temperature when one of its days carries one, symptothermic_fr always.
+function nfp_import_cycle_type(string $method, array $days, int $account_nfp_method): int {
+	if ($method === NFP_METHOD_SYMPTOTHERMIC_FR) return intval(array_search([NFP_METHOD_CERVICAL_MUCUS, true], NFP_METHOD_BY_ID, true));
+	if (!in_array($method, NFP_METHODS_NATIVE, true)) return $account_nfp_method;
+	$temperature = !empty(array_filter($days, function ($day) {
+		$value = nfp_format_get($day, "temperature");
+		return (is_int($value) || is_float($value)) && $value > 0;
+	}));
+	return intval(array_search([$method, $temperature], NFP_METHOD_BY_ID, true));
+}
+
+// A text of the cycle (its "title", its "comment") as stored: cleaned (day_format_clean_text()), null when empty or absent. The schema has
+// held it to the column's length.
+function nfp_import_cycle_text(object $cycle, string $field): ?string {
+	$text = nfp_format_get($cycle, $field);
+	$text = is_string($text) ? day_format_clean_text($text) : '';
+	return $text === '' ? null : $text;
 }
 
 // Does an NFP day say that the observations are paused from it on: this app's event, or the format's older day flag.
@@ -350,12 +376,11 @@ function nfp_import_cycle_days(array $cycle, string $where, array &$dates_seen, 
 		// the first day of a cycle is written even empty (it marks the cycle); any other empty day is a gap, not written
 		if (!$mapping["content"] && !$is_cycle_first_day) continue;
 
-		$fields = day_format_from_json($mapping["day"] + ["cycleFirstDay" => $is_cycle_first_day]);
-
 		$plan[] = [
 			"date" => $date,
 			"cycleStartDate" => $cycle["start_date"],
-			"fields" => $fields,
+			"cycle" => $is_cycle_first_day ? $cycle["cycle"] : null,   // a day that is no first day starts no cycle: one there goes (lib/cycle.php)
+			"fields" => day_format_from_json($mapping["day"]),
 			"sensations" => $mapping["sensations"],
 			"observations" => $mapping["observations"],
 		];
@@ -601,20 +626,24 @@ function nfp_import_day_unmapped(object $nfp_day, string $date, array &$report):
 // ---------------------------------------------------------------------------
 
 // The answer of nfp_import_write_plan(), read: the question before an import is "what does this file touch that I already have?". The
-// dates the account has a day on (skipped, or with $override replaced; daysAlreadyInAccount lists them either way, to choose), and the
-// labels the file uses (new ones would be created; one recorded under the other type keeps its type). Two SELECTs, nothing written.
+// dates the account has a day on (skipped, or with $override replaced; daysAlreadyInAccount lists them either way, to choose), the cycles
+// of the account an overwrite would delete, and the labels the file uses (new ones would be created; one recorded under the other type keeps
+// its type). Three SELECTs, nothing written.
 function nfp_import_preview_plan($db, int $no_user_account, array $plan, bool $override): array {
 	$already = [];
 	$created = [];
 	$overwritten = [];
 	$skipped = [];
+	$cycles_deleted = [];
 
 	if (!empty($plan)) {
 		// the plan holds no date twice (stage 3 refuses it): one range query answers every date
 		$dates = array_column($plan, "date");
 		$existing = array_flip(db_querie_select_day_timeline_dates_frame($db, min($dates), max($dates), $no_user_account));
+		$starts = array_flip(array_column(db_querie_select_cycles($db, $no_user_account), "start_date"));
 
-		foreach ($dates as $date) {
+		foreach ($plan as $entry) {
+			$date = $entry["date"];
 			if (!isset($existing[$date])) {
 				$created[] = $date;
 				continue;
@@ -622,6 +651,7 @@ function nfp_import_preview_plan($db, int $no_user_account, array $plan, bool $o
 			$already[] = $date;
 			if ($override) $overwritten[] = $date;
 			else $skipped[] = $date;
+			if ($override && is_null($entry["cycle"]) && isset($starts[$date])) $cycles_deleted[] = nfp_import_cycle_deleted_note($date);
 		}
 	}
 
@@ -657,7 +687,14 @@ function nfp_import_preview_plan($db, int $no_user_account, array $plan, bool $o
 		"daysAlreadyInAccount" => $already,
 		"descriptionsCreated" => $descriptions_created,
 		"narrowed" => $narrowed,
+		"cyclesDeleted" => $cycles_deleted,
 	];
+}
+
+// A cycle of the account that starts on a day the file overwrites and does not start a cycle on: it goes, whatever it holds. Shared by the
+// dry run and the write, which must say the same.
+function nfp_import_cycle_deleted_note(string $date): string {
+	return sprintf("[%s] the cycle of the account that started on this day was deleted, with its title and comment: in the file this day is not the first day of a cycle.", $date);
 }
 
 // ---------------------------------------------------------------------------
@@ -675,12 +712,15 @@ function nfp_import_narrowed_note(string $date, string $name, int $recorded_type
 }
 
 // The plan in one transaction: a failure anywhere leaves the account untouched. A date that has a day is skipped, or with $override
-// replaced whole, descriptions included (a POST /api/v3/day does the same, through data_write_day()). $written_days receives the [no_day,
-// date] of each day written and $created_descriptions the id of each description made, for the log.
-function nfp_import_write_plan($db, int $no_user_account, array $plan, bool $override, string $last_write_client_UTC, ?array &$written_days = null, ?array &$created_descriptions = null): array {
+// replaced whole, descriptions included (a POST /api/v3/day does the same, through data_write_day()). The cycles follow the days written: the
+// first day of a cycle of the file starts it (made, or the one there given the file's type, title and comment), and a day that is not one
+// starts none (one there is deleted, whatever it holds). A skipped day leaves its cycle as it is. $written_days receives the [no_day, date] of
+// each day written, $created_descriptions the id of each description made and $cycles the changes of cycle_follow_day(), for the log.
+function nfp_import_write_plan($db, int $no_user_account, array $plan, bool $override, string $last_write_client_UTC, ?array &$written_days = null, ?array &$created_descriptions = null, ?array &$cycles = null): array {
 	$written_days = [];
 	$created_descriptions = [];
-	return db_ops_transaction($db, function () use ($db, $no_user_account, $plan, $override, $last_write_client_UTC, &$written_days, &$created_descriptions) {
+	$cycles = [];
+	return db_ops_transaction($db, function () use ($db, $no_user_account, $plan, $override, $last_write_client_UTC, &$written_days, &$created_descriptions, &$cycles) {
 		db_querie_select_user_account_for_update($db, $no_user_account);
 		$created = [];
 		$overwritten = [];
@@ -689,6 +729,7 @@ function nfp_import_write_plan($db, int $no_user_account, array $plan, bool $ove
 		$descriptions_created = 0;
 		$known = [];
 		$narrowed = [];
+		$cycles_deleted = [];
 
 		foreach ($plan as $entry) {
 			$date = $entry["date"];
@@ -717,6 +758,9 @@ function nfp_import_write_plan($db, int $no_user_account, array $plan, bool $ove
 
 			$no_day = data_write_day($db, $no_user_account, $date, $existing, $entry["fields"], $no_descriptions, $last_write_client_UTC);
 			$written_days[] = ["no_day" => $no_day, "date" => $date];
+			$cycle = cycle_follow_day($db, $no_user_account, $no_day, $existing["no_cycle"] ?? null, $entry["cycle"], true, $last_write_client_UTC);
+			if (!is_null($cycle["event"])) $cycles[] = $cycle;
+			if ($cycle["event"] === "deleted") $cycles_deleted[] = nfp_import_cycle_deleted_note($date);
 
 			if (is_null($existing)) $created[] = $date;
 			else $overwritten[] = $date;
@@ -730,13 +774,14 @@ function nfp_import_write_plan($db, int $no_user_account, array $plan, bool $ove
 			"daysAlreadyInAccount" => $already,
 			"descriptionsCreated" => $descriptions_created,
 			"narrowed" => $narrowed,
+			"cyclesDeleted" => $cycles_deleted,
 		];
 	});
 }
 
 // The `data.import` log line: the counts and the options, and for a real run the bounds of what it wrote (dates, day ids, ids of the
-// descriptions made), not a list.
-function nfp_import_log_fields(array $report, array $written_days = [], array $created_descriptions = []): array {
+// descriptions made, ids of the cycles made, changed or deleted), not a list.
+function nfp_import_log_fields(array $report, array $written_days = [], array $created_descriptions = [], array $cycles = []): array {
 	$fields = [
 		"dry" => $report["dryRun"],
 		"ovr" => $report["override"],
@@ -751,5 +796,6 @@ function nfp_import_log_fields(array $report, array $written_days = [], array $c
 	$ids = array_column($written_days, "no_day");
 	$fields += ["dt0" => min($dates), "dt1" => max($dates), "day0" => min($ids), "day1" => max($ids)];
 	if ($created_descriptions) $fields += ["dsc0" => min($created_descriptions), "dsc1" => max($created_descriptions)];
+	if ($cycles) $fields += ["ncy" => count($cycles), "cyc0" => min(array_column($cycles, "id")), "cyc1" => max(array_column($cycles, "id"))];
 	return $fields;
 }

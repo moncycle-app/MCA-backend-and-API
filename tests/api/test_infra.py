@@ -10,6 +10,7 @@ ID_COLUMNS = {
     "login_attempt_ip": ["no_login_attempt_ip"],
     "day_description": ["no_day_description", "no_user_account"],
     "link_day_timeline_day_description": ["no_day", "no_day_description"],
+    "cycle": ["no_cycle", "no_user_account", "no_day"],
 }
 
 
@@ -49,8 +50,10 @@ class Keys(ApiTest):
 
     def test_the_reads_of_a_sync_have_their_key(self):
         keys = self.keys_of("day_timeline").values()
-        for key in (["no_user_account", "last_write_db", "date_obs"], ["no_user_account", "cycle_1st_day", "date_obs"], ["no_user_account", "observation_paused", "date_obs"]):
+        for key in (["no_user_account", "last_write_db", "date_obs"], ["no_user_account", "observation_paused", "date_obs"]):
             self.assertIn(key, keys)
+        cycle_keys = self.keys_of("cycle")
+        self.assertEqual((cycle_keys["no_day"], cycle_keys["user_account"]), (["no_day"], ["no_user_account"]))
 
     def test_no_key_repeats_the_start_of_another(self):
         tables = sql("SELECT t.TABLE_NAME AS t FROM information_schema.TABLES AS t WHERE t.TABLE_SCHEMA = DATABASE()")

@@ -25,26 +25,27 @@ require_once __DIR__ . "/db_querie.php";
 require_once __DIR__ . "/doc.php";
 require_once __DIR__ . "/user_account.php";
 
-// Named after the NFP fields, or the API's day where NFP has none (date, cycleDay, cycleFirstDay).
-function doc_csv_columns(int $nfp_method): array {
-	$temperature = user_account_tracks_temperature($nfp_method) ? ["temperature", "temperatureTime"] : [];
+// Named after the NFP fields, or the API's day where NFP has none (date, cycleDay, cycleFirstDay, cycleTitle, cycleComment). $nfp_methods: the
+// types of the cycles of the period; each brings its columns, in one order: the cervical mucus ones, then the FertilityCare ones, the
+// temperature when one of them tracks it.
+function doc_csv_columns(array $nfp_methods): array {
+	$methods = array_map(fn($nfp_method) => user_account_method_name(intval($nfp_method)), $nfp_methods);
+	$cervical_mucus = in_array(NFP_METHOD_CERVICAL_MUCUS, $methods, true);
+	$fertility_care = in_array(NFP_METHOD_FERTILITY_CARE, $methods, true);
+	$temperature = !empty(array_filter($nfp_methods, fn($nfp_method) => user_account_tracks_temperature(intval($nfp_method))));
 
-	if (user_account_method_name($nfp_method) === NFP_METHOD_FERTILITY_CARE) {
-		return ["date", "cycleDay", "cycleFirstDay", "mucusNotObserved", "stampColor", "stampBaby",
-			"codifiedBleedingObservation", "codifiedMucusSensation", "codifiedMucusObservation",
-			"codifiedNumberObservations", "codifiedPainObservations", "codifiedArrow",
-			...$temperature, "isPeak", "sexUnion", "observationPaused", "comments"];
-	}
-
-	return ["date", "cycleDay", "cycleFirstDay", "mucusNotObserved", "stampColor", "stampBaby",
-		"freeMucusSensation", "freeMucusObservation",
-		...$temperature, "isPeak", "counterStart", "sexUnion", "observationPaused", "comments"];
+	return ["date", "cycleDay", "cycleFirstDay", "cycleTitle", "cycleComment", "mucusNotObserved", "stampColor", "stampBaby",
+		...($cervical_mucus ? ["freeMucusSensation", "freeMucusObservation"] : []),
+		...($fertility_care ? ["codifiedBleedingObservation", "codifiedMucusSensation", "codifiedMucusObservation", "codifiedNumberObservations", "codifiedPainObservations", "codifiedArrow"] : []),
+		...($temperature ? ["temperature", "temperatureTime"] : []),
+		"isPeak", ...($cervical_mucus ? ["counterStart"] : []), "sexUnion", "observationPaused", "comments"];
 }
 
-// $display: user_setting_display() of the account: the temperatures are written in the unit it chose. The dates are ISO (YYYY-MM-DD), which
-// Excel and Google Sheets read as dates in every locale.
-function doc_csv_cycle($out, array $days, int $nfp_method, array $display): void {
-	$columns = doc_csv_columns($nfp_method);
+// The days of doc_export_days(), each with the columns of the types of their cycles (doc_csv_columns()). $display: user_setting_display() of
+// the account: the temperatures are written in the unit it chose. The dates are ISO (YYYY-MM-DD), which Excel and Google Sheets read as dates
+// in every locale.
+function doc_csv_cycle($out, array $days, array $display): void {
+	$columns = doc_csv_columns(array_values(array_unique(array_column($days, "cycleNfpMethod"))));
 	$days = doc_temperature_unit($days, $display["temperature_unit"]);
 	fwrite($out, "\xEF\xBB\xBF");
 	doc_csv_row($out, $columns);
@@ -103,7 +104,7 @@ function doc_csv_value(array $day, string $column): string {
 	return match ($column) {
 		"freeMucusSensation", "freeMucusObservation" =>
 			doc_csv_free_text(implode(DOC_CSV_LIST_JOINER, array_map('day_format_clean_text', $value))),
-		"comments" => doc_csv_free_text(day_format_clean_text($value)),
+		"comments", "cycleTitle", "cycleComment" => doc_csv_free_text(day_format_clean_text($value)),
 		"temperature" => number_format($value, 2, CSV_SEP === ';' ? ',' : '.', ''),
 		"temperatureTime" => doc_time_hhmm($value),
 		default => is_bool($value) ? ($value ? '1' : '') : (string) $value,

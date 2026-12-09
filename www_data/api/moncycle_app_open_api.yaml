@@ -23,7 +23,7 @@ info:
     ## 1. The one idea: one day = one observation
 
     An account owns a **timeline**: a list of calendar days. Each day holds what the user observed on that date.
-    The calendar date is the identifier: there is no "entry id", no "chart" and no "cycle" resource.
+    The calendar date is the identifier of a day: there is no "entry id" and no "chart". Cycles cut the timeline (see below).
 
     ```
     timeline of one account
@@ -41,9 +41,17 @@ info:
     Each column is one day: the date is its identifier, and the rows are the fields of that day
     (see the `Day` schema). A field with nothing in it is empty.
 
-    A cycle is **derived**, never stored. The cycle of a date starts at the closest day at or before it with
-    `cycleFirstDay: true`; `cycleStartDate` and `cycleDay` are computed by the server on every read.
-    To start a cycle, write a day with `cycleFirstDay: true`. To undo it, write that day again with `false`.
+    A **cycle** is stored as an object of its own (`/cycle`): its first day (`startDate`), an `id`, a `title` and a
+    `comment` (both empty by default: a client then shows its own heading, such as "Cycle du 3 mars au 29 mars"; the
+    server never makes one up), and a **type**, the same two choices as the account's (`method`, `temperatureTracking`;
+    section 7). A cycle runs from its first day to the day before the next one. The cycle of a date is the closest one that
+    starts at or before it; a day's `cycleStartDate` and `cycleDay` are still computed by the server on every read, and its
+    `cycleFirstDay` tells whether a cycle starts on it.
+
+    Two ways to start a cycle: write the day with `cycleFirstDay: true` (it gets the type of the account), or
+    `POST /cycle` with its `startDate`. To undo it, write the day with `cycleFirstDay: false`, clear the day, or
+    `DELETE /cycle/{id}`. A cycle that has a `title` or a `comment` is never deleted by a write of its day: that write
+    is refused (`409 cycle_has_content`); only `DELETE /cycle/{id}` deletes it.
 
     ## 2. Rules for every response
 
@@ -68,8 +76,8 @@ info:
     | `400` | The request is not valid (`validation_failed`, `invalid_json`), see below |
     | `401` | Not signed in (`unauthorized`) |
     | `403` | Refused: `read_only_token`, `cross_origin_refused`, `account_locked`... |
-    | `409` | Conflict with the current state (`stale_write`, `duplicate_name`...) |
-    | `412` | `revision_mismatch`: a write with `If-Match` on a day that is no longer the version you named; nothing was written, `details.current` is the day as it is now (see "Writing only what you have seen", section 8) |
+    | `409` | Conflict with the current state (`stale_write`, `duplicate_name`, `cycle_has_content`, `cycle_exists`, `cycle_finished`...) |
+    | `412` | `revision_mismatch`: a write with `If-Match` on a day or a cycle that is no longer the version you named; nothing was written, `details.current` is the day or the cycle as it is now (see "Writing only what you have seen", section 8) |
     | `413` | `file_too_large`: the body is over the server's limit (10 MB by default, an operator setting; `requestBodyMaxBytes` of `GET /server_info` tells it), on any endpoint |
     | `415` | `unsupported_media_type`: a body that is not sent as JSON. `multipart/form-data` and `application/x-www-form-urlencoded` are refused on every endpoint, before anything is read: the API takes no upload and no form |
     | `429` | Too many attempts from your IP address (`rate_limited`) |
@@ -238,13 +246,13 @@ info:
     A timestamp you send (`lastWriteClientUtc`, `since`) needs a zone: `Z` or an offset such as `+02:00` (converted to
     UTC). Fractional seconds are fine. Without a zone it is refused (`invalid_timestamp`). In a URL write the `+` as `%2B`.
 
-    Two timestamps appear on days, descriptions and the account:
+    Two timestamps appear on days, cycles, descriptions and the account:
 
     - **`lastWriteClientUtc`**: your clock, which you send. If you leave it out, or it is too far in the past or future,
-      the server's clock is used. On a day it decides which write is the latest (see "A write that arrives late" on `POST /day/{date}`).
+      the server's clock is used. On a day and on a cycle it decides which write is the latest (see "A write that arrives late" on `POST /day/{date}`).
     - **`lastWriteDb`**: the server's clock, read-only. `GET /timeline_sync` is based on it, so a wrong clock on your side cannot make you miss anything.
 
-    A day also has a **`revision`** (read-only): which version of the day you hold, for `If-Match` (section 8). It is not a time.
+    A day and a cycle also have a **`revision`** (read-only): which version you hold, for `If-Match` (section 8). It is not a time.
 
     `null` means "no value recorded", `[]` "no labels", `""` "no comment". Booleans are JSON booleans, never
     `"true"`. On a request, `null` is the same as not sent.
@@ -252,8 +260,8 @@ info:
     ### Texts you send
 
     The server cleans every free text before it checks and stores it: a day's `comment`, a label name
-    (`freeMucusSensation`, `freeMucusObservation`, `freeOther`, the `name` of `POST /description`), `nickname`,
-    `discoveredComment` and the `name` of a token.
+    (`freeMucusSensation`, `freeMucusObservation`, `freeOther`, the `name` of `POST /description`), a cycle's `title` and
+    `comment`, `nickname`, `discoveredComment` and the `name` of a token.
 
     - Line endings become `\n` (`\r\n` and `\r` alike).
     - Control characters are removed (NUL, BEL, ESC...: Unicode category Cc), except the line break and the tab.
@@ -283,12 +291,30 @@ info:
     | Symptomatic (fr: *Symptomatique*) | `cervicalMucus` | coloured stamps, sensations and observations in words | `freeMucusSensation`, `freeMucusObservation`, `freeOther` |
     | FertilityCare™ | `fertilityCare` | the codes of the Creighton Model | the seven `codified*` fields |
 
-    The two combine freely, so there are four combinations. `method` decides which fields of a day make sense; the others
+    The two combine freely, so there are four combinations. The `method` of a day's cycle decides which fields of the day make sense; the others
     are accepted but the app does not show them. Both notations use `stampColor`, `stampBaby`, `isPeak`, `cycleFirstDay`,
     `sexUnion`, `temperature`, `comment`... With temperature, the app draws the curve and does not interpret it.
 
     A client that shows these choices should also say that moncycle.app is independent: it is not linked to any
     organisation that teaches a method, and none has approved it.
+
+    ### Each cycle has its own type
+
+    A cycle keeps the two choices it was recorded with, its **type** (`method` and `temperatureTracking` of the `Cycle`),
+    so that a user who changes method keeps a correct history. **Show each cycle in its own type**: a `fertilityCare`
+    cycle shows the FertilityCare fields of its days even when the account is now `cervicalMucus`, and the other way
+    round; the temperature follows the cycle's `temperatureTracking`. The account's own choices say what a **new** cycle
+    gets.
+
+    - **A new cycle takes the type of the account at that moment**, whatever makes it (`cycleFirstDay: true`,
+      `POST /cycle`; an import gives it the method of the file's cycle, see `NfpCycle`).
+    - **The current cycle** (the latest one, if it is not paused) **follows the account**: when `POST /account` changes
+      `method` or `temperatureTracking`, it gets the new type in the same write (its `revision` moves, and `meta` of that
+      answer says `currentCycleUpdated`). Its type can also be changed on its own, with `POST /cycle/{id}`.
+    - **A finished cycle** (one followed by another, or one of whose days has `observationPaused`) keeps its type: a
+      request that would change it is `409 cycle_finished`. Its `title`, `comment` and start stay editable.
+    - Nothing is recomputed: a cycle that becomes finished keeps the type it had then. `finished` is computed at every
+      read.
 
     ### Cervical mucus labels are shared objects
 
@@ -321,24 +347,26 @@ info:
     | `syncTimestamp` | The server clock. **Keep it**: it is the `since` of your next call. |
     | `days` | Days written since `since`, and the days that follow them in their cycle. A cleared day comes back empty. |
     | `descriptions` | **Every** label of the account, with its `useCount`. |
-    | `allCyclesFirstDay` | **Every** day flagged `cycleFirstDay`, newest first. |
+    | `cycles` | **Every** cycle of the account (`Cycle`), newest first. A cycle not in the list does not exist any more. |
+    | `allCyclesFirstDay` | **Every** first day of a cycle (the `startDate` of `cycles`), newest first. |
     | `allObservationPausedDates` | **Every** day flagged `observationPaused`, newest first. |
 
     The loop:
 
     ```
-    1. Send your own unsent days and labels (POST/DELETE), each day with If-Match = the revision your change
-       was based on, and keep the day each answer gives back (it is the stored form, with its new revision).
-         A day answered 412 revision_mismatch was changed by someone else since you read it: keep your change,
-         put the day aside for the user to choose (see "Writing only what you have seen" below), go on with the others.
-         A day answered 409 stale_write (a write sent without If-Match) was written later by someone else: drop yours.
+    1. Send your own unsent days, cycles and labels (POST/DELETE), each day and cycle with If-Match = the revision
+       your change was based on, and keep what each answer gives back (the stored form, with its new revision).
+         A day or a cycle answered 412 revision_mismatch was changed by someone else since you read it: keep your
+         change, put it aside for the user to choose (see "Writing only what you have seen" below), go on with the others.
+         One answered 409 stale_write (a write sent without If-Match) was written later by someone else: drop yours.
+         A day answered 409 cycle_has_content would delete a cycle that has a title or a comment: ask the user.
     2. GET /account                         (send its ETag back to get a 304)
     3. GET /timeline_sync?since=<lastSync>  (first time: no parameter)
     4. Merge into your copy:
          - each returned day replaces yours; an empty day means "forget this day";
-         - the returned labels and lists of cycles and pauses replace yours;
-         - except a day you changed after step 1, or one put aside in step 1: keep yours and the revision it was
-           based on; the next write of it is answered 412, and the user chooses then
+         - the returned labels, cycles and lists of cycle starts and pauses replace yours;
+         - except a day or a cycle you changed after step 1, or one put aside in step 1: keep yours and the revision
+           it was based on; the next write of it is answered 412, and the user chooses then
     5. Save syncTimestamp as lastSync, after step 4.
     ```
 
@@ -367,6 +395,11 @@ info:
     moves the revision of every day that carries it. An import (`POST /import`) overwrites without condition, and
     moves the revisions too.
 
+    **A cycle works the same way**: its `revision` (`GET /cycle/{id}`, the `ETag` of every answer about it, `cycles` of
+    the sync) goes as `If-Match` on `POST /cycle/{id}` and `DELETE /cycle/{id}`; `412 revision_mismatch` carries the cycle
+    as it is in `details.current`. Making a cycle start on a day, moving one off it or onto it, or deleting one, moves the
+    revision of that day (its `cycleFirstDay` changed); a change of a cycle's title, comment or type moves no day.
+
     Good to know:
 
     - Take the cursor from `syncTimestamp` only, and hand it back unchanged.
@@ -374,8 +407,10 @@ info:
     - `DELETE /day/{date}` keeps the row: the day comes back empty in `days`, with a new `revision`. A deleted label is
       simply absent from `descriptions`. Renaming, retyping or deleting a label also returns the days that carry it,
       with a new `revision`.
-    - Setting or clearing `cycleFirstDay` returns every following day up to the next first day, with their new
-      `cycleStartDate` and `cycleDay`. You never compute a cycle yourself.
+    - Starting, moving or deleting a cycle (by `cycleFirstDay`, `/cycle` or an import) returns its first day (both of
+      them for a move) and every following day up to the next first day, with their new `cycleStartDate` and
+      `cycleDay`. You never compute a cycle yourself. `cycles` comes whole every time: that is how a change of a title,
+      a comment or a type, and a deletion, reach you.
     - The answer is not paged (about 500 bytes a day); the first call is the whole timeline.
 
     ## 9. Login protection
@@ -421,8 +456,9 @@ info:
     | **Symptothermal methods** | Cervical mucus observation plus the temperature on waking (`temperatureTracking: true`). |
     | **Symptomatic notation** | `method: cervicalMucus`: coloured stamps, and cervical mucus described in the user's own words. |
     | **FertilityCare** | The Creighton Model FertilityCare System: short standard codes such as `10KL` or `6C`. |
-    | **Cycle** | From the first day of menstruation to the day before the next one. |
-    | **Day 1** | The first day of a cycle: the day flagged `cycleFirstDay: true`. |
+    | **Cycle** | From the first day of menstruation to the day before the next one. Stored as a `Cycle`, with a type, a title and a comment. |
+    | **Day 1** | The first day of a cycle: the `startDate` of a `Cycle`, the day that has `cycleFirstDay: true`. |
+    | **Current cycle** | The latest cycle, when none of its days has `observationPaused`. Every other cycle is **finished**. |
     | **Stamp** | The coloured square of the paper chart for one day: red, green, yellow or white. |
     | **Baby stamp** | A baby picture on a stamp, marking a potentially fertile day. |
     | **Peak day** | The last day of the most fertile mucus. A cycle can hold more than one `isPeak` day. |
@@ -469,8 +505,8 @@ tags:
       The account: `GET /account`, `POST /account` (settings, login address, password), and its deletion.
   - name: timeline
     description: |-
-      The heart of the API: the timeline of days (`/day`), the reusable free-text labels (`/description`), and
-      `GET /timeline_sync`, which keeps a local copy up to date.
+      The heart of the API: the timeline of days (`/day`), the cycles (`/cycle`), the reusable free-text labels
+      (`/description`), and `GET /timeline_sync`, which keeps a local copy up to date.
 
       Read **section 1** of the introduction first ("one day = one observation"), and
       **section 5** before your first write (`POST /day/{date}` replaces the whole day).
@@ -1507,9 +1543,9 @@ paths:
       summary: The account and its settings
       description: |-
         Who the user is and their settings, in one small call. Make it after sign-in and when the app comes back to the
-        foreground: `method` and `temperatureTracking` tell you **which fields of a day to show**.
+        foreground: `method` and `temperatureTracking` are the type a **new** cycle gets; the days of a cycle are shown in the type of their cycle (`Cycle`, introduction section 7).
 
-        The timeline is not here. The cycles (`allCyclesFirstDay`, `allObservationPausedDates`) come with `GET /timeline_sync`, the news
+        The timeline is not here. The cycles (`cycles`, `allCyclesFirstDay`, `allObservationPausedDates`) come with `GET /timeline_sync`, the news
         address with `GET /server_info`. No password hash or TOTP secret is ever returned.
 
         **`ETag`:** the answer carries one. Send it back in `If-None-Match` and an unchanged account answers `304` with no
@@ -1599,7 +1635,7 @@ paths:
 
         In the PDF of an export, the line is on the cervical mucus chart (the one with a temperature curve), with its value above the
         curve. Its cycle is the one the chart shows: a pause ends it, and the days after the pause do not count. A cycle that began
-        before the exported period gets no line (its peak may lie outside the period). The curve's scale, one for the whole export, is
+        before the exported period gets no line (its peak may lie outside the period). The curve's scale, one for the chart (a run of cervical mucus cycles), is
         widened when a line is above every reading. The FertilityCare chart has no curve and no line.
 
         ### Dates a person reads
@@ -1645,6 +1681,8 @@ paths:
         - `loggedOutDevices`: present when `newPassword` was sent.
         - `loginEmailLinkSent`: present when `loginEmail` was sent; `false` means the mail could not be sent. The answer is
           the same if another account has that address (its owner gets a mail instead).
+        - `currentCycleUpdated`: present when `method` or `temperatureTracking` changed and the current cycle took the new
+          type (introduction, section 7): its `id`. Its `revision` moved; read it again (`GET /cycle/{id}` or the next sync).
 
         ### Body fields
 
@@ -1659,8 +1697,8 @@ paths:
         | `loginEmail` | string (email) | Asks to change the login address. |
         | `code` | string (digits) | TOTP code, needed with `loginEmail` when two-factor is on. |
         | `notificationEmails` | string | See above (255 characters at most). `null` or `""` empties the list. |
-        | `method` | `cervicalMucus` or `fertilityCare` | The notation (introduction, section 7). |
-        | `temperatureTracking` | boolean | `true` for symptothermal methods: also record basal temperature. |
+        | `method` | `cervicalMucus` or `fertilityCare` | The notation (introduction, section 7). The current cycle follows it. |
+        | `temperatureTracking` | boolean | `true` for symptothermal methods: also record basal temperature. The current cycle follows it. |
         | `birthYear` | integer | This year or up to 100 years earlier. |
         | `language` | `EN`, `FR`, `ES`, `DE`, `IT`, `PL`, `PT` | Language of the account. |
         | `timelineAscending`, `autoMailExport`, `dayBackgroundColor`, `thermalAverage` | boolean | Optional settings, see above. |
@@ -1787,20 +1825,20 @@ paths:
       operationId: getTimelineSync
       summary: What changed in the timeline since the last sync?
       description: |-
-        Brings a local copy of the timeline up to date: the days written since `since`, every label, the cycles and the
-        pauses. Several clients of one account stay consistent without downloading everything each time. (Settings are
+        Brings a local copy of the timeline up to date: the days written since `since`, every label, every cycle, the
+        first days of the cycles and the pauses. Several clients of one account stay consistent without downloading everything each time. (Settings are
         in `GET /account`.)
 
         Section 8 of the introduction gives the loop. In short:
 
         - Take `since` from `syncTimestamp` of the previous answer, **never from your own clock**. The first call sends no `since`.
         - Some days come back again: **replace what you hold, do not append**.
-        - A cleared day comes back empty, a deleted label is absent from `descriptions`, and a change of cycle start brings
-          back the days that follow it.
+        - A cleared day comes back empty, a deleted label is absent from `descriptions`, a deleted cycle from `cycles`, and a
+          change of cycle start brings back the days that follow it.
 
         `days` is a flat array in date order, each day as `GET /day/{date}` shows it (`cycleStartDate` and `cycleDay`
-        included). `descriptions` is what `GET /description` returns. `allCyclesFirstDay` and `allObservationPausedDates` are whole
-        every time, which is how a deletion reaches you.
+        included). `descriptions` is what `GET /description` returns, `cycles` what `GET /cycle` returns. `cycles`,
+        `allCyclesFirstDay` and `allObservationPausedDates` are whole every time, which is how a deletion reaches you.
       parameters:
         - name: since
           in: query
@@ -1959,7 +1997,15 @@ paths:
 
         ### Starting a cycle
 
-        Send `cycleFirstDay: true`. The server recomputes `cycleStartDate` and `cycleDay` for that day and the following ones.
+        Send `cycleFirstDay: true`: a cycle starts on this date, with the type of the account (a cycle already there is kept as
+        it is). The server recomputes `cycleStartDate` and `cycleDay` for that day and the following ones.
+
+        `cycleFirstDay: false`, or left out (the body is the whole day), on a day that starts a cycle deletes that cycle. **A
+        cycle that has a `title` or a `comment` is not deleted that way**: the whole write is refused with `409
+        cycle_has_content`, nothing is stored, and `error.details.cycle` is the cycle as `GET /cycle/{id}` shows it. Ask the
+        user: delete the cycle (`DELETE /cycle/{id}`), or empty its texts (`POST /cycle/{id}` with `title` and `comment`
+        `""`), then write the day again. A client that only meant to change something else sends `cycleFirstDay: true` back,
+        as it read it.
 
         ### Free-text labels
 
@@ -2010,7 +2056,7 @@ paths:
         | Key | Type | Usage |
         |---|---|---|
         | `date` | string (`YYYY-MM-DD`) | Leave out, or the date of the address. |
-        | `cycleFirstDay` | boolean | `true` makes this date day 1 of a new cycle. |
+        | `cycleFirstDay` | boolean | `true` makes this date day 1 of a new cycle (see "Starting a cycle"). `false` or left out deletes the cycle that starts here, unless it has a title or a comment (`409 cycle_has_content`). |
         | `dayNotObserved` | boolean | No observation was recorded on this date. |
         | `stampColor` | `Red`, `Green`, `Yellow`, `White` or null | Colour of the stamp. |
         | `stampBaby` | boolean | Baby picture on the stamp (potentially fertile day). |
@@ -2109,7 +2155,9 @@ paths:
         "405":
           $ref: '#/components/responses/MethodNotAllowed'
         "409":
-          description: "`stale_write` — this day was written more recently than this change (see \"A write that arrives late\"). Nothing was stored. Not answered to a write with `If-Match`."
+          description: |-
+            `stale_write` — this day was written more recently than this change (see "A write that arrives late"). Nothing was stored. Not answered to a write with `If-Match`.
+            `cycle_has_content` — the day starts a cycle that has a title or a comment, and the write would delete it (`cycleFirstDay` false or left out; see "Starting a cycle"). Nothing was stored. `error.details.cycle` is that cycle (`Cycle`).
           content:
             application/json:
               schema:
@@ -2135,6 +2183,9 @@ paths:
         `If-Match` works as on `POST /day/{date}` ("Writing only what you have seen"): the clear happens only if the day is
         still the version named, else `412 revision_mismatch` with `details.current`. A clear is a write: the row stays,
         empty, with a new `revision`, which the `ETag` of the `204` gives (`"0"` for a date that has no row).
+
+        A cycle that starts on the day is deleted with it, unless it has a `title` or a `comment`: then nothing is cleared,
+        `409 cycle_has_content` with the cycle in `error.details.cycle` (see "Starting a cycle" on `POST /day/{date}`).
       parameters:
         - $ref: '#/components/parameters/DatePath'
         - $ref: '#/components/parameters/DayIfMatch'
@@ -2165,13 +2216,320 @@ paths:
         "405":
           $ref: '#/components/responses/MethodNotAllowed'
         "409":
-          description: "`stale_write` — the day was written more recently than this clear. Nothing was cleared. Not answered to a clear with `If-Match`."
+          description: |-
+            `stale_write` — the day was written more recently than this clear. Nothing was cleared. Not answered to a clear with `If-Match`.
+            `cycle_has_content` — the day starts a cycle that has a title or a comment. Nothing was cleared. `error.details.cycle` is that cycle (`Cycle`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         "412":
           $ref: '#/components/responses/RevisionMismatch'
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /cycle:
+    get:
+      tags: [timeline]
+      operationId: listCycles
+      summary: List the cycles
+      description: |-
+        Every cycle of the account, newest first (by `startDate`). A bare array. The same list is `cycles` of
+        `GET /timeline_sync`.
+      responses:
+        "200":
+          description: The cycles.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Cycle'
+        "400":
+          $ref: '#/components/responses/ValidationFailed'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "405":
+          $ref: '#/components/responses/MethodNotAllowed'
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
+
+    post:
+      tags: [timeline]
+      operationId: createCycle
+      summary: Start a cycle on a date
+      description: |-
+        Starts a cycle on `startDate`, with the **type of the account** (introduction, section 7) and, if you send them, a
+        `title` and a `comment`. It is the same as writing that day with `cycleFirstDay: true`, without rewriting the day:
+
+        - a date with no day gets an empty one (it then comes back in the sync, empty but for `cycleFirstDay: true`);
+        - a day that exists keeps what it holds; its `revision` moves (its `cycleFirstDay` changed);
+        - the days after it, up to the next first day, come back in the next sync with their new `cycleStartDate` and `cycleDay`.
+
+        A date that already starts a cycle is `409 cycle_exists`, with that cycle's `id` in `error.details.id`. As on
+        `POST /day/{date}`, a date in the future is accepted.
+
+        ### Body fields
+
+        | Key | Type | Required | Usage |
+        |---|---|---|---|
+        | `startDate` | string (`YYYY-MM-DD`) | Yes | The first day of the cycle. |
+        | `title` | string (max 128) | No | Cleaned ("Texts you send", introduction section 6). Empty: none. |
+        | `comment` | string (max 1024) | No | Cleaned as `title`. Empty: none. |
+        | `lastWriteClientUtc` | string (RFC 3339) | No | Your own clock. |
+
+        `method` and `temperatureTracking` are not taken here (`unknown_field`): a new cycle has the type of the account;
+        change it afterwards with `POST /cycle/{id}`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CycleCreate'
+            example:
+              startDate: "2026-03-10"
+              title: After the holidays
+              lastWriteClientUtc: "2026-03-10T07:12:00Z"
+      responses:
+        "201":
+          description: Created. `Location` is its address, `ETag` its revision (`"1"`).
+          headers:
+            Location:
+              description: "`/api/v3/cycle/{id}`."
+              schema:
+                type: string
+            ETag:
+              $ref: '#/components/headers/CycleETag'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cycle'
+        "400":
+          $ref: '#/components/responses/ValidationFailed'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          description: "`read_only_token` — the token is read-only. `cross_origin_refused` — see section 3 of the introduction."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "405":
+          $ref: '#/components/responses/MethodNotAllowed'
+        "409":
+          description: "`cycle_exists` — a cycle of this account already starts on `startDate`; `error.details.id` is its id. Nothing was written."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "415":
+          $ref: '#/components/responses/UnsupportedMediaType'
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /cycle/{id}:
+    get:
+      tags: [timeline]
+      operationId: getCycle
+      summary: Read one cycle
+      description: |-
+        One cycle, as `GET /cycle` lists it. The `ETag` is its `revision`, for `If-Match`. An id that is not a cycle of this
+        account is `404 not_found`.
+      parameters:
+        - $ref: '#/components/parameters/CycleId'
+      responses:
+        "200":
+          description: The cycle.
+          headers:
+            ETag:
+              $ref: '#/components/headers/CycleETag'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cycle'
+        "400":
+          $ref: '#/components/responses/ValidationFailed'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          description: "`not_found` — no cycle of this account has this id."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "405":
+          $ref: '#/components/responses/MethodNotAllowed'
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
+
+    post:
+      tags: [timeline]
+      operationId: updateCycle
+      summary: Change a cycle (partial)
+      description: |-
+        Changes what you send and keeps the rest (like `POST /account`, unlike `POST /day/{date}`). `null` is the same as not
+        sent; `""` empties a `title` or a `comment`. Send at least one field besides `lastWriteClientUtc`. The answer is the
+        cycle as stored.
+
+        - **`startDate`** moves the cycle: it keeps its `id`, `title`, `comment` and type. Its old first day and its new one
+          get a new `revision` (a date with no day gets an empty one), and the days after both come back in the next sync. A
+          date that starts another cycle is `409 cycle_exists`.
+        - **`title`, `comment`**: cleaned ("Texts you send", introduction section 6), always editable.
+        - **`method`, `temperatureTracking`**: the type of the cycle; the one you do not send keeps the cycle's value. The
+          values and the issues are those of `POST /account`. Only the **current** cycle's type can change: on a finished
+          cycle (`finished: true`), a request that would change it is `409 cycle_finished` and nothing is written (sending the
+          type it already has is no change).
+
+        ### Conditions
+
+        As a day ("Writing only what you have seen", introduction section 8): with `If-Match: "<revision>"` the change happens
+        only if the cycle is still that version, else `412 revision_mismatch` with the cycle in `error.details.current`;
+        without it, `lastWriteClientUtc` decides, and a change made before the cycle's last write is `409 stale_write`. Every
+        write moves the `revision` by one.
+
+        ### Body fields
+
+        | Key | Type | Usage |
+        |---|---|---|
+        | `startDate` | string (`YYYY-MM-DD`) | Move the cycle to this first day. |
+        | `title` | string (max 128) | `""` empties it. |
+        | `comment` | string (max 1024) | `""` empties it. |
+        | `method` | `cervicalMucus` or `fertilityCare` | The cycle's notation. Current cycle only. |
+        | `temperatureTracking` | boolean | Does the cycle record temperature? Current cycle only. |
+        | `lastWriteClientUtc` | string (RFC 3339) | Your own clock. |
+
+        `id`, `finished`, `revision` and `lastWriteDb` are read-only (`read_only_field`).
+      parameters:
+        - $ref: '#/components/parameters/CycleId'
+        - $ref: '#/components/parameters/CycleIfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CyclePatch'
+            examples:
+              texts:
+                summary: A title, the comment emptied
+                value:
+                  title: After the holidays
+                  comment: ""
+              move:
+                summary: Move its first day
+                value:
+                  startDate: "2026-03-11"
+              type:
+                summary: The current cycle records temperature from now on
+                value:
+                  temperatureTracking: true
+      responses:
+        "200":
+          description: Changed. `ETag` is the new revision.
+          headers:
+            ETag:
+              $ref: '#/components/headers/CycleETag'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cycle'
+        "400":
+          $ref: '#/components/responses/ValidationFailed'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          description: "`read_only_token` — the token is read-only. `cross_origin_refused` — see section 3 of the introduction."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "404":
+          description: "`not_found` — no cycle of this account has this id."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "405":
+          $ref: '#/components/responses/MethodNotAllowed'
+        "409":
+          description: |-
+            `stale_write` — the cycle was written more recently than this change. Not answered to a change with `If-Match`.
+            `cycle_exists` — `startDate` is the first day of another cycle; `error.details.id` is its id.
+            `cycle_finished` — the change would give a finished cycle another type.
+            Nothing was written.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "412":
+          $ref: '#/components/responses/CycleRevisionMismatch'
+        "415":
+          $ref: '#/components/responses/UnsupportedMediaType'
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
+
+    delete:
+      tags: [timeline]
+      operationId: deleteCycle
+      summary: Delete a cycle
+      description: |-
+        Deletes the cycle, **whatever it holds** (its title and comment go with it). Its first day stays, with what it holds,
+        and no longer starts a cycle: it gets a new `revision`, and it and the days after it come back in the next sync, in
+        the cycle before.
+
+        `If-Match` and `lastWriteClientUtc` work as on `POST /cycle/{id}`; a `DELETE` takes no body, so `lastWriteClientUtc`
+        is a query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CycleId'
+        - $ref: '#/components/parameters/CycleIfMatch'
+        - name: lastWriteClientUtc
+          in: query
+          required: false
+          description: When the deletion was made, on your clock. RFC 3339 with a zone. The server's clock when absent.
+          schema:
+            type: string
+            format: date-time
+          example: "2026-03-10T15:30:45Z"
+      responses:
+        "204":
+          description: Deleted.
+        "400":
+          $ref: '#/components/responses/ValidationFailed'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          description: "`read_only_token` — the token is read-only. `cross_origin_refused` — see section 3 of the introduction."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "404":
+          description: "`not_found` — no cycle of this account has this id."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "405":
+          $ref: '#/components/responses/MethodNotAllowed'
+        "409":
+          description: "`stale_write` — the cycle was written more recently than this deletion. Nothing was deleted. Not answered to a deletion with `If-Match`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "412":
+          $ref: '#/components/responses/CycleRevisionMismatch'
         "503":
           $ref: '#/components/responses/ServiceUnavailable'
 
@@ -2408,7 +2766,7 @@ paths:
         |---|---|---|
         | `nfp` | `application/json` | **Portable data**: the NFP format, to move data to another app. `POST /import` reads it. See the `NfpFile` schema. |
         | `csv` | `text/csv; charset=utf-8` | A spreadsheet, one row per day. Dates are ISO (`2026-09-20`, read as dates by Excel and Google Sheets) and temperatures are in the account's `temperatureUnit`; the `nfp` file never changes (ISO dates, Celsius). The `pdf` writes its dates in the compact form of `dateOrder` (see "Dates a person reads") and its temperatures in `temperatureUnit`. |
-        | `pdf` | `application/pdf` | A printable chart, laid out for the account's method. |
+        | `pdf` | `application/pdf` | A printable chart: each cycle on the chart of its own type. |
 
         Only a `200` is a file. A failure is the usual `error` envelope: `validation_failed` (missing or malformed date,
         `from` after `to`, unknown format or parameter), `no_data_in_period` (`404`: nothing is recorded in the period) or
@@ -2428,18 +2786,23 @@ paths:
         ### CSV
 
         UTF-8 with a BOM, fields separated by `;`, RFC 4180 quoting, CRLF line ends: Excel, LibreOffice and Google Sheets read
-        it. One header row, then **one row per calendar day**, oldest first. Columns depend on the method:
+        it. One header row, then **one row per calendar day**, oldest first. The columns depend on the types of the cycles of
+        the period (introduction, section 7; the days before the first cycle that starts in the period have the type of the
+        cycle they are in, or the account's):
 
-        | Method | Columns |
+        | Cycles of the period | Columns |
         |---|---|
-        | `cervicalMucus` | `date` `cycleDay` `cycleFirstDay` `mucusNotObserved` `stampColor` `stampBaby` `freeMucusSensation` `freeMucusObservation` [`temperature` `temperatureTime`] `isPeak` `counterStart` `sexUnion` `observationPaused` `comments` |
-        | `fertilityCare` | `date` `cycleDay` `cycleFirstDay` `mucusNotObserved` `stampColor` `stampBaby` `codifiedBleedingObservation` `codifiedMucusSensation` `codifiedMucusObservation` `codifiedNumberObservations` `codifiedPainObservations` `codifiedArrow` [`temperature` `temperatureTime`] `isPeak` `sexUnion` `observationPaused` `comments` |
+        | `cervicalMucus` only | `date` `cycleDay` `cycleFirstDay` `cycleTitle` `cycleComment` `mucusNotObserved` `stampColor` `stampBaby` `freeMucusSensation` `freeMucusObservation` [`temperature` `temperatureTime`] `isPeak` `counterStart` `sexUnion` `observationPaused` `comments` |
+        | `fertilityCare` only | `date` `cycleDay` `cycleFirstDay` `cycleTitle` `cycleComment` `mucusNotObserved` `stampColor` `stampBaby` `codifiedBleedingObservation` `codifiedMucusSensation` `codifiedMucusObservation` `codifiedNumberObservations` `codifiedPainObservations` `codifiedArrow` [`temperature` `temperatureTime`] `isPeak` `sexUnion` `observationPaused` `comments` |
+        | both | the union, in this order: the shared columns as above, `freeMucusSensation` `freeMucusObservation`, then the six `codified*`, [`temperature` `temperatureTime`] `isPeak` `counterStart` `sexUnion` `observationPaused` `comments` |
 
-        The temperature columns exist only for accounts that record temperature.
+        The temperature columns exist when a cycle of the period records temperature (`temperatureTracking`). Read the columns
+        by their name in the header row: more may come.
 
         - Booleans are `1`, or empty for false. Lists are joined with ` | `. Dates are `YYYY-MM-DD`, `temperatureTime` is `HH:MM`.
           `temperature` uses a decimal comma (`36,45`).
         - `cycleDay` counts from the latest `cycleFirstDay` inside the period, and is empty before the first one.
+        - `cycleTitle` and `cycleComment` are the cycle's `title` and `comment`, on the row of its first day only.
         - `comments` holds the day's comment, then the labels with no type yet (`freeOther`), after ` | `.
         - A text cell starting with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet does not run it as a formula.
         - A date with no recorded day between the first and last recorded day is a row with only `date` and `cycleDay`.
@@ -2449,14 +2812,23 @@ paths:
 
         ### PDF
 
-        For cervical mucus: one line per day (date, cycle day, stamp, peak, counter, union, sensations, observations, comment,
-        and the temperature with its curve when there is one), a new page for each cycle. For FertilityCare: a grid of 35 days
-        per row, one row per cycle. Always an attachment.
+        **Each cycle is drawn on the chart of its own type** (introduction, section 7), and consecutive cycles of one type
+        make one chart; a period that holds both types holds both charts, one after the other, in one file.
+
+        - Cervical mucus (A4 portrait): one line per day (date, cycle day, stamp, peak, counter, union, sensations,
+          observations, comment, and the temperature with its curve when the cycle records temperature), a new page for each
+          cycle. A cycle's `title` heads its pages in place of its number; its `comment` is written under the page title of
+          its first page, above the table (4 lines at most). The curve's scale is one for the chart.
+        - FertilityCare (A3 landscape): a grid of 35 days per row, one row per cycle. A cycle's `title` and `comment` are
+          written in a box over the empty cells after its last day, when 4 cells are free at least.
+
+        Always an attachment.
 
         ### NFP
 
-        `fileInformation`, `userMethodPreferences.preferredMethod`, `userInformation` (unless `anonymous=true`) and the cycles
-        of the period. Re-importing an exported file reproduces the account, with these normalisations of the FertilityCare
+        `fileInformation`, `userMethodPreferences.preferredMethod` (the account's method), `userInformation` (unless
+        `anonymous=true`) and the cycles of the period, each with its own `method`, its `title` and its `comment` (see
+        `NfpCycle`). Re-importing an exported file reproduces the account, with these normalisations of the FertilityCare
         notation: `Br` becomes `B`, `x1`/`x2`/`x3` become uppercase, `C/K` becomes `CK`. The file holds the flow and the brown
         bleeding in its one field `codifiedBleedingObservation` (`VLB`, `MB`, `B`, and `BL` for `L` with brown), the mucus letters
         as one string (`CK`). The CSV and the PDF write them the same way. The labels with no type yet
@@ -2567,16 +2939,28 @@ paths:
         Either way they are counted in `daysAlreadyInAccount`. A day the file leaves empty (`{}`) is a gap: not written,
         never a conflict. The first day of each cycle is always written.
 
+        ### Cycles
+
+        The cycles of the account follow the days the import writes:
+
+        - the first day of a cycle of the file, once written, starts a cycle with the file's type (see `NfpCycle`), `title`
+          and `comment`; a cycle of the account that already starts there is given them (an explicit overwrite, finished or
+          not), and its `revision` moves;
+        - a day of the file that is not the first day of its cycle, written over a day that starts a cycle of the account
+          (`override=true`), deletes that cycle, whatever it holds: a line of `warnings` says so, on the dry run too;
+        - a skipped day (`override=false`) leaves its cycle as it is.
+
         ### Nothing is dropped silently
 
         This app stores less than the format can describe, so every answer reports what became of the rest (`ImportReport`):
 
         - `ignoredFields`: in the file, nowhere to put it here (cervix observations, `babyFeedCount`, an event other than `ObservationPaused`...).
         - `mappedFields`: stored less precisely (a `symptothermic_fr` bleeding value becomes a Red stamp).
-        - `warnings`: imported, but worth showing: a cycle whose `method` differs from the account's, `null` values, and the
-          shapes listed below.
+        - `warnings`: imported, but worth showing: a cycle of the account an overwrite deleted, `null` values, and the shapes
+          listed below.
 
-        A cycle of any `method` imports; the fields every method shares are kept.
+        A cycle of any `method` imports; the fields every method shares are kept. Each cycle keeps its own type, so a cycle
+        whose method is not the account's is shown in its own.
 
         ### What is read kindly
 
@@ -2725,8 +3109,8 @@ paths:
         Returns **all** the data held about the account as one CSV file (the GDPR right of access). Offer it before
         `POST /account/deletion`.
 
-        It is a human-readable dump, not a clean table: three blocks, each with its own header row: the account, its tokens
-        (one row per device), then every recorded day. Columns carry the internal database names (some in French), separated
+        It is a human-readable dump, not a clean table: blocks, each with its own header row: the account, its settings, its
+        tokens (one row per device), every recorded day, then its cycles. Columns carry the internal database names (some in French), separated
         by `;`, with a UTF-8 BOM. Secrets are masked (`abc [masqué] xyz`): the password hash, the TOTP secret and the tokens.
 
         To move data to another app, use `GET /export/nfp`.
@@ -2916,6 +3300,50 @@ components:
                   codifiedNumberObservations: null
                   codifiedPainObservations: null
 
+    CycleRevisionMismatch:
+      description: |-
+        `revision_mismatch` — the cycle is no longer the version `If-Match` named: someone wrote it since you read it (`"0"`,
+        which names no row, never matches a cycle). **Nothing was written.** `error.details.current` is the cycle as it is
+        now, as `GET /cycle/{id}` shows it. Show both to the user and let them choose; then write again with
+        `If-Match` = `details.current.revision` (introduction, section 8).
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message, details]
+                properties:
+                  code:
+                    type: string
+                    enum: [revision_mismatch]
+                  message:
+                    type: string
+                  details:
+                    type: object
+                    required: [current]
+                    properties:
+                      current:
+                        $ref: '#/components/schemas/Cycle'
+          example:
+            error:
+              code: revision_mismatch
+              message: "This cycle is no longer the version named by If-Match: it was not saved. details.current is the cycle as it is now."
+              details:
+                current:
+                  id: 412
+                  startDate: "2026-03-10"
+                  title: After the holidays
+                  comment: null
+                  method: cervicalMucus
+                  temperatureTracking: true
+                  finished: false
+                  revision: 3
+                  lastWriteClientUtc: "2026-03-12T10:02:11Z"
+                  lastWriteDb: "2026-03-12T10:02:12Z"
+
   headers:
 
     DayETag:
@@ -2927,7 +3355,39 @@ components:
         pattern: '^"(0|[1-9][0-9]*)"$'
       example: '"7"'
 
+    CycleETag:
+      description: |-
+        The `revision` of the cycle, as a strong ETag (`"3"`): the value to send back as `If-Match` on the next write of this
+        cycle. On a `POST`, the revision the write left.
+      schema:
+        type: string
+        pattern: '^"[1-9][0-9]*"$'
+      example: '"3"'
+
   parameters:
+
+    CycleIfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: |-
+        Write only if the cycle is still this version (introduction, section 8, "Writing only what you have seen"):
+        `"<revision>"`, the `revision` your change is based on, in double quotes, as the `ETag` gives it; `*` = whatever its
+        revision. When it matches, the clocks are not compared (no `409 stale_write`); when it does not, `412
+        revision_mismatch` and nothing is written. Anything else is `400 validation_failed` with an issue on `If-Match`.
+      schema:
+        type: string
+      example: '"3"'
+
+    CycleId:
+      name: id
+      in: path
+      required: true
+      description: The `id` of a cycle, as `GET /cycle` gives it (a whole number from 1).
+      schema:
+        type: integer
+        minimum: 1
+      example: 412
 
     DayIfMatch:
       name: If-Match
@@ -3129,7 +3589,7 @@ components:
         method:
           type: string
           enum: [cervicalMucus, fertilityCare]
-          description: The notation (introduction, section 7). It decides which fields of a day to display.
+          description: "The notation (introduction, section 7): the type a new cycle gets, and the current cycle's. Each cycle's days are shown in the type of their cycle."
         temperatureTracking:
           type: boolean
           description: Does the user also record basal body temperature (symptothermal methods)?
@@ -3309,7 +3769,11 @@ components:
         cycleFirstDay:
           type: boolean
           default: false
-          description: '`true` makes this date **day 1 of a new cycle** (introduction, section 1). Setting it back to `false` merges the cycle into the previous one.'
+          description: |-
+            Does a cycle (`Cycle`) start on this date? On read, computed from the cycles. On write, `true` makes this date
+            **day 1 of a new cycle**, with the type of the account (one already there is kept), and `false` or left out deletes
+            the cycle that starts here, merging it into the previous one, unless it has a title or a comment: then the write
+            is `409 cycle_has_content` (introduction, section 1; `POST /day/{date}`, "Starting a cycle").
         dayNotObserved:
           type: boolean
           default: false
@@ -3482,6 +3946,124 @@ components:
             section 8). Sent in a body it is ignored: it is no condition there. Not part of the NFP file.
           example: 4
 
+    Cycle:
+      type: object
+      description: |-
+        A cycle, as `GET /cycle`, `GET /cycle/{id}`, the answers of its writes and `cycles` of `GET /timeline_sync` show it
+        (introduction, sections 1 and 7). It runs from `startDate` to the day before the next cycle's.
+      required: [id, startDate, title, comment, method, temperatureTracking, finished, revision]
+      properties:
+        id:
+          type: integer
+          description: The identifier of the cycle. It stays when the cycle moves.
+          example: 412
+        startDate:
+          type: string
+          format: date
+          description: "Its first day, `YYYY-MM-DD`: the day that has `cycleFirstDay: true`."
+          example: "2026-03-10"
+        title:
+          type: string
+          nullable: true
+          maxLength: 128
+          description: "The user's title, `null` when there is none: then show your own heading (\"Cycle du 3 mars au 29 mars de 27j\"). The stored form, cleaned."
+          example: After the holidays
+        comment:
+          type: string
+          nullable: true
+          maxLength: 1024
+          description: The user's note about the cycle, `null` when there is none. The stored form, cleaned.
+          example: null
+        method:
+          type: string
+          enum: [cervicalMucus, fertilityCare]
+          description: The notation of the cycle (introduction, section 7). Show its days with it, whatever the account's is now.
+        temperatureTracking:
+          type: boolean
+          description: Does the cycle record temperature? Draw its curve when it does.
+        finished:
+          type: boolean
+          readOnly: true
+          description: Computed at every read. `true` when a later cycle exists or one of its days has `observationPaused`; its type is then frozen. `false` for the current cycle.
+        revision:
+          type: integer
+          minimum: 1
+          readOnly: true
+          description: The version of the cycle, `1` when it is made, one more at each write of it. Send it back as `If-Match`.
+          example: 3
+        lastWriteClientUtc:
+          type: string
+          format: date-time
+          nullable: true
+          description: The client's clock at the last write of the cycle.
+        lastWriteDb:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: The server's clock at the last write of the cycle.
+      example:
+        id: 412
+        startDate: "2026-03-10"
+        title: After the holidays
+        comment: null
+        method: cervicalMucus
+        temperatureTracking: true
+        finished: false
+        revision: 3
+        lastWriteClientUtc: "2026-03-12T10:02:11Z"
+        lastWriteDb: "2026-03-12T10:02:12Z"
+
+    CycleCreate:
+      type: object
+      description: What `POST /cycle` takes. The type is the account's.
+      required: [startDate]
+      properties:
+        startDate:
+          type: string
+          format: date
+          description: The first day of the cycle.
+        title:
+          type: string
+          maxLength: 128
+          description: Cleaned ("Texts you send", introduction section 6); empty means none.
+        comment:
+          type: string
+          maxLength: 1024
+          description: Cleaned as `title`; empty means none.
+        lastWriteClientUtc:
+          type: string
+          format: date-time
+          description: Your own clock, RFC 3339 with a zone. The server's clock when absent.
+
+    CyclePatch:
+      type: object
+      description: What `POST /cycle/{id}` takes. Every field is optional, but one besides `lastWriteClientUtc` must be there; `null` is not sent.
+      properties:
+        startDate:
+          type: string
+          format: date
+          description: Moves the cycle to this first day (it keeps its id, texts and type).
+        title:
+          type: string
+          maxLength: 128
+          description: '`""` empties it.'
+        comment:
+          type: string
+          maxLength: 1024
+          description: '`""` empties it.'
+        method:
+          type: string
+          enum: [cervicalMucus, fertilityCare]
+          description: The current cycle only (`409 cycle_finished` otherwise). `temperatureTracking` keeps its value when you do not send it.
+        temperatureTracking:
+          type: boolean
+          description: The current cycle only. `method` keeps its value when you do not send it.
+        lastWriteClientUtc:
+          type: string
+          format: date-time
+          description: Your own clock, RFC 3339 with a zone. The server's clock when absent.
+
     Description:
       type: object
       description: A reusable free-text label, as returned by `GET /description` and `GET /timeline_sync`.
@@ -3632,6 +4214,11 @@ components:
           description: |-
             The method of this cycle: `cervicalMucus`, `fertilityCare`, `symptothermic_fr` (case-insensitive) or an app's own value.
             A cycle of another method still imports: the shared fields are kept, the rest is reported in `ignoredFields`.
+
+            Export writes the cycle's own type (`Cycle.method`). The format has no temperature flag of a cycle, so an import
+            gives the stored cycle (`Cycle`) its type this way: `cervicalMucus` and `fertilityCare` as they are, recording
+            temperature when one of the cycle's days carries a `temperature`; `symptothermic_fr` as `cervicalMucus` with
+            temperature; another app's value, the account's type.
           example: cervicalMucus
         cycleStartDate:
           type: string
@@ -3651,7 +4238,14 @@ components:
         comment:
           type: string
           maxLength: 1024
-          description: Not recorded by this app — only per-day comments are. Reported on import.
+          description: The user's note about the cycle (`Cycle.comment`). Export writes it when there is one; import stores it, cleaned ("Texts you send"), an empty one as none.
+        title:
+          type: string
+          maxLength: 128
+          description: |-
+            *An addition of this app, optional: an older reader ignores it.* The cycle's title (`Cycle.title`). Export writes it
+            when there is one; import stores it, cleaned, an empty one as none.
+          example: After the holidays
         cycleParticularCases:
           type: array
           maxItems: 8
@@ -3930,11 +4524,11 @@ components:
           example: 3
         warnings:
           type: array
-          description: "Imported, but worth telling the user: a cycle whose `method` differs from the account's, a `null` read as not set, a wrong value in a field this app does not store..."
+          description: "Imported, but worth telling the user: a cycle of the account an overwrite deleted, a `null` read as not set, a wrong value in a field this app does not store..."
           items:
             type: string
           example:
-            - "[cycles[0]] the cycle uses 'fertilityCare' while this account is set to 'cervicalMucus'. The data was imported; change the method in the account settings to see it."
+            - "[2026-03-12] the cycle of the account that started on this day was deleted, with its title and comment: in the file this day is not the first day of a cycle."
         mappedFields:
           type: array
           description: 'Stored less precisely than the file said: a bleeding value outside FertilityCare becoming a Red stamp, a `ReservedUnion` / `LastReportedUnion` becoming a plain union, a `White` stamp with no baby label becoming no stamp, a label used under both types keeping its single type.'
@@ -4099,6 +4693,12 @@ components:
             descriptionNameMaxChars:
               type: integer
               example: 256
+            cycleTitleMaxChars:
+              type: integer
+              example: 128
+            cycleCommentMaxChars:
+              type: integer
+              example: 1024
             counterStartMax:
               type: integer
               example: 255
@@ -4135,9 +4735,14 @@ components:
           description: '**Every** label of the account. A label not in the list does not exist any more.'
           items:
             $ref: '#/components/schemas/Description'
+        cycles:
+          type: array
+          description: '**Every** cycle of the account, newest first, as `GET /cycle` lists them, whole every time. A cycle not in the list does not exist any more.'
+          items:
+            $ref: '#/components/schemas/Cycle'
         allCyclesFirstDay:
           type: array
-          description: "Every date flagged `cycleFirstDay: true`, newest first, whole every time."
+          description: "Every first day of a cycle (the days with `cycleFirstDay: true`, the `startDate` of `cycles`), newest first, whole every time."
           items:
             type: string
             format: date
@@ -4261,6 +4866,10 @@ components:
         loginEmailLinkSent:
           type: boolean
           description: Only when `loginEmail` was sent. `false` means the mail with the link could not be sent.
+        currentCycleUpdated:
+          type: integer
+          description: Only when `method` or `temperatureTracking` changed and the current cycle took the new type (introduction, section 7). The `id` of that cycle.
+          example: 412
 
     TotpConfirmRequest:
       type: object
