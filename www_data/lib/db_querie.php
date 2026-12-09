@@ -501,13 +501,13 @@ function db_querie_select_day_timeline_dates_written_since($db, string $since, i
 }
 
 // The days from $start_date up to $end_date excluded (null: no end), with the columns a day shows, and of the cycle a day starts its id,
-// type, title and comment (the exports write them; all null on the other days).
+// type and comment (the exports write them; all null on the other days).
 function db_querie_select_day_timelines_range($db, string $start_date, ?string $end_date, $no_user_account): array {
 	return db_ops_rows($db,
 		"SELECT dt.no_day, dt.date_obs, dt.day_not_observed, dt.fc_bleeding, dt.fc_bleeding_brown, dt.fc_mucus_sensation, dt.fc_mucus_observation,
 		dt.fc_number_observations, dt.fc_pain, dt.fc_arrow, dt.stamp, dt.temperature, dt.time_temp_taken, dt.is_peak, dt.counter_start,
 		dt.intercourse, dt.observation_paused, dt.comment, dt.last_write_client_UTC, dt.last_write_db, dt.revision,
-		cy.no_cycle, cy.nfp_method AS cycle_nfp_method, cy.title AS cycle_title, cy.comment AS cycle_comment
+		cy.no_cycle, cy.nfp_method AS cycle_nfp_method, cy.comment AS cycle_comment
 		FROM day_timeline AS dt LEFT JOIN cycle AS cy ON cy.no_day = dt.no_day
 		WHERE dt.no_user_account = :no_user_account AND dt.date_obs >= :start_date AND (:end_date IS NULL OR dt.date_obs < :end_date)
 		ORDER BY dt.date_obs ASC",
@@ -587,7 +587,7 @@ function db_querie_update_day_timeline_fc_parts($db, int $no_day, array $parts):
 
 // The columns of a cycle as lib/cycle.php reads it, from cycle AS cy joined to its first day, day_timeline AS dt: start_date is its date.
 function db_querie_sql_cycle_columns(): string {
-	return "cy.no_cycle, cy.no_day, dt.date_obs AS start_date, cy.nfp_method, cy.title, cy.comment, cy.last_write_client_UTC, cy.last_write_db, cy.revision";
+	return "cy.no_cycle, cy.no_day, dt.date_obs AS start_date, cy.nfp_method, cy.comment, cy.last_write_client_UTC, cy.last_write_db, cy.revision";
 }
 
 // The account's cycles, latest first.
@@ -626,21 +626,21 @@ function db_querie_select_observation_paused_dates($db, $no_user_account): array
 }
 
 // The new id. $no_day is a day of $no_user_account: the caller read or made it in this transaction, under the account's lock.
-function db_querie_insert_cycle($db, int $no_user_account, int $no_day, int $nfp_method, ?string $title, ?string $comment, string $last_write_client_UTC): int {
+function db_querie_insert_cycle($db, int $no_user_account, int $no_day, int $nfp_method, ?string $comment, string $last_write_client_UTC): int {
 	return intval(db_ops_insert($db,
-		"INSERT INTO cycle (no_user_account, no_day, nfp_method, title, comment, last_write_client_UTC)
-		VALUES (:no_user_account, :no_day, :nfp_method, :title, :comment, :last_write_client_UTC)",
-		["no_user_account" => $no_user_account, "no_day" => $no_day, "nfp_method" => $nfp_method, "title" => $title, "comment" => $comment, "last_write_client_UTC" => $last_write_client_UTC]
+		"INSERT INTO cycle (no_user_account, no_day, nfp_method, comment, last_write_client_UTC)
+		VALUES (:no_user_account, :no_day, :nfp_method, :comment, :last_write_client_UTC)",
+		["no_user_account" => $no_user_account, "no_day" => $no_day, "nfp_method" => $nfp_method, "comment" => $comment, "last_write_client_UTC" => $last_write_client_UTC]
 	));
 }
 
 // The whole cycle ($no_day: of the same account, as for the insert). Every write moves the revision by one, even one that changes nothing.
-function db_querie_update_cycle($db, int $no_user_account, int $no_cycle, int $no_day, int $nfp_method, ?string $title, ?string $comment, string $last_write_client_UTC): int {
+function db_querie_update_cycle($db, int $no_user_account, int $no_cycle, int $no_day, int $nfp_method, ?string $comment, string $last_write_client_UTC): int {
 	return db_ops_exec($db,
-		"UPDATE cycle SET no_day = :no_day, nfp_method = :nfp_method, title = :title, comment = :comment, last_write_client_UTC = :last_write_client_UTC,
+		"UPDATE cycle SET no_day = :no_day, nfp_method = :nfp_method, comment = :comment, last_write_client_UTC = :last_write_client_UTC,
 		last_write_db = CURRENT_TIMESTAMP, revision = revision + 1
 		WHERE no_cycle = :no_cycle AND no_user_account = :no_user_account",
-		["no_day" => $no_day, "nfp_method" => $nfp_method, "title" => $title, "comment" => $comment, "last_write_client_UTC" => $last_write_client_UTC,
+		["no_day" => $no_day, "nfp_method" => $nfp_method, "comment" => $comment, "last_write_client_UTC" => $last_write_client_UTC,
 			"no_cycle" => $no_cycle, "no_user_account" => $no_user_account]
 	);
 }

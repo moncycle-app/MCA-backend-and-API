@@ -106,7 +106,7 @@ Every key the code can write. The first block is on every line.
 | `ifm` | The day revision a write's `If-Match` named (a number, or `*` for "any"). |
 | `drv` | The day's revision when the write was refused (`0`: the date has no row). |
 | `dsc` | Description id (`no_day_description`), on every line of a request about one description; on `data.day_saved` the ids of the descriptions the save created (never the ones the day carries). |
-| `cyc` | Cycle id (`no_cycle`), on every line of a request about one cycle (`/api/v3/cycle/{id}`), and from the moment a write of a day, of the account or of a cycle makes, changes, refuses or deletes one. Never its title or its comment. |
+| `cyc` | Cycle id (`no_cycle`), on every line of a request about one cycle (`/api/v3/cycle/{id}`), and from the moment a write of a day, of the account or of a cycle makes, changes, refuses or deletes one. Never its comment. |
 | `crv` | The cycle's revision when a write naming another one in `If-Match` was refused. |
 | `mov` | The cycle was moved to another first day. |
 | `dry` | The import, or the cron run, was a dry run (the cron's lines carry it only when it is): the counts of a step are then what it would do. |
@@ -176,7 +176,7 @@ Every key the code can write. The first block is on every line.
 | `data.cycle_saved` | info | `cyc`, `day`, `new`, `mov`, `nfp` | A cycle made or changed: by `POST /api/v3/cycle(/{id})`, by a day written with `cycleFirstDay: true` (`new`), or by `POST /api/v3/account` when the current cycle takes the account's new type (`nfp`). Written once the transaction has committed. |
 | `data.cycle_deleted` | info | `cyc`, `day` | By `DELETE /api/v3/cycle/{id}`, or by a write or a clear of the day it started on. |
 | `data.cycle_revision_mismatch` | info | `cyc`, `ifm`, `crv` | A `POST` or `DELETE /api/v3/cycle/{id}` refused with `412 revision_mismatch`. Nothing was written. |
-| `data.cycle_has_content` | info | `cyc`, `day`, `dt` | A `POST` or `DELETE /api/v3/day/{date}` refused with `409 cycle_has_content`: it would have deleted a cycle that has a title or a comment. Nothing was written. |
+| `data.cycle_has_content` | info | `cyc`, `day`, `dt` | A `POST` or `DELETE /api/v3/day/{date}` refused with `409 cycle_has_content`: it would have deleted a cycle that has a comment. Nothing was written. |
 | `data.import` | info | `dry`, `ovr`, `rd`, `cr`, `ow`, `nds`, `dt0`, `dt1`, `day0`, `day1`, `dsc0`, `dsc1`, `ncy`, `cyc0`, `cyc1` | One line per import, not per day. A dry run writes nothing and so has no bounds. A refused or rolled-back import logs nothing but its `http.request`. |
 | `export.file` | info | `fmt`, `anon`, `per`, `n` | A PDF, CSV or NFP export: `per` is the length of the period, `n` the day rows read (an NFP file reads back to the start of its first cycle). |
 | `export.raw_dump` | info | `n`, `ntk`, `ncy` | The raw data export: the day rows, the sessions and the cycles it held. |

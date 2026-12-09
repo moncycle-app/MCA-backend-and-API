@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""/cycle: a cycle is a row of its own on its first day, with a type, a title and a comment. The days start and stop cycles with
+"""/cycle: a cycle is a row of its own on its first day, with a type and a comment. The days start and stop cycles with
 cycleFirstDay; a cycle with content is protected from that; its type is frozen once it is finished and follows the account while current."""
 from moncycle import *
 
@@ -19,8 +19,8 @@ class FromTheDays(ApiTest):
         a = Account(method=4)
         a.post("day/2026-09-20", {"cycleFirstDay": True})
         cycles = a.get("cycle").data
-        self.assertEqual([(c["startDate"], c["method"], c["temperatureTracking"], c["title"], c["comment"], c["finished"]) for c in cycles],
-                         [("2026-09-20", "fertilityCare", True, None, None, False)])
+        self.assertEqual([(c["startDate"], c["method"], c["temperatureTracking"], c["comment"], c["finished"]) for c in cycles],
+                         [("2026-09-20", "fertilityCare", True, None, False)])
         self.assertEqual(a.get("timeline_sync").data["cycles"], cycles)
 
     def test_writing_a_first_day_again_keeps_its_cycle(self):
@@ -43,10 +43,10 @@ class FromTheDays(ApiTest):
         self.assertEqual(a.get("cycle").data, [])
         self.assertEqual(a.get("timeline_sync").data["allCyclesFirstDay"], [])
 
-    def test_a_day_write_that_would_drop_a_cycle_with_a_title_is_409_and_writes_nothing(self):
+    def test_a_day_write_that_would_drop_a_cycle_with_a_comment_is_409_and_writes_nothing(self):
         a = Account()
         day = a.post("day/2026-09-20", {"cycleFirstDay": True, "stampColor": "Red"}).data
-        cycle = a.post("cycle/%d" % cycle_on(a, "2026-09-20")["id"], {"title": "holidays"}).data
+        cycle = a.post("cycle/%d" % cycle_on(a, "2026-09-20")["id"], {"comment": "holidays"}).data
         r = a.post("day/2026-09-20", {"stampColor": "Green"})   # cycleFirstDay left out is false: the whole day is sent
         self.assertError(r, 409, "cycle_has_content")
         self.assertEqual(r.error["details"]["cycle"], cycle)
@@ -64,12 +64,12 @@ class FromTheDays(ApiTest):
 class Writing(ApiTest):
     def test_post_cycle_makes_it_with_the_type_of_the_account_and_the_empty_day_it_starts_on(self):
         a = Account(method=1)
-        r = a.post("cycle", {"startDate": "2026-09-20", "title": "back home", "comment": "slept badly"})
+        r = a.post("cycle", {"startDate": "2026-09-20", "comment": "slept badly"})
         self.assertStatus(r, 201)
         self.assertTrue(r.headers["Location"].endswith("/cycle/%d" % r.data["id"]))
         self.assertEqual(r.headers["ETag"], '"1"')
-        self.assertEqual((r.data["startDate"], r.data["method"], r.data["temperatureTracking"], r.data["title"], r.data["comment"], r.data["revision"]),
-                         ("2026-09-20", "cervicalMucus", True, "back home", "slept badly", 1))
+        self.assertEqual((r.data["startDate"], r.data["method"], r.data["temperatureTracking"], r.data["comment"], r.data["revision"]),
+                         ("2026-09-20", "cervicalMucus", True, "slept badly", 1))
         day = a.get("day/2026-09-20").data
         self.assertEqual((day["cycleFirstDay"], day["cycleDay"], day["stampColor"], day["revision"]), (True, 1, None, 1))
 
@@ -83,23 +83,23 @@ class Writing(ApiTest):
     def test_post_cycle_on_a_date_that_starts_one_is_409_cycle_exists_with_its_id(self):
         a = Account()
         first = a.post("cycle", {"startDate": "2026-09-20"}).data
-        r = a.post("cycle", {"startDate": "2026-09-20", "title": "again"})
+        r = a.post("cycle", {"startDate": "2026-09-20", "comment": "again"})
         self.assertError(r, 409, "cycle_exists")
         self.assertEqual(r.error["details"]["id"], first["id"])
 
-    def test_a_move_keeps_the_id_title_comment_and_type_and_the_sync_sends_the_days_after_it(self):
+    def test_a_move_keeps_the_id_comment_and_type_and_the_sync_sends_the_days_after_it(self):
         a = Account(method=3)
         a.post("day/2026-09-10", {"cycleFirstDay": True})
         for date in ("2026-09-20", "2026-09-21", "2026-09-22"):
             a.post("day/" + date, {"stampColor": "Green"})
-        cycle = a.post("cycle", {"startDate": "2026-09-20", "title": "t", "comment": "c"}).data
+        cycle = a.post("cycle", {"startDate": "2026-09-20", "comment": "c"}).data
         # written an hour ago, past the overlap of the sync: only what the move stamps comes back
         sql("UPDATE day_timeline SET last_write_db = NOW() - INTERVAL 1 HOUR WHERE no_user_account = ?", a.id)
         since = a.get("timeline_sync").data["syncTimestamp"]
 
         moved = a.post("cycle/%d" % cycle["id"], {"startDate": "2026-09-21"}).data
-        self.assertEqual((moved["id"], moved["title"], moved["comment"], moved["method"], moved["startDate"], moved["revision"]),
-                         (cycle["id"], "t", "c", "fertilityCare", "2026-09-21", 2))
+        self.assertEqual((moved["id"], moved["comment"], moved["method"], moved["startDate"], moved["revision"]),
+                         (cycle["id"], "c", "fertilityCare", "2026-09-21", 2))
         days = {d["date"]: d for d in a.get("timeline_sync?since=" + since).data["days"]}
         self.assertEqual({date: (d["cycleStartDate"], d["cycleDay"], d["cycleFirstDay"]) for date, d in days.items()}, {
             "2026-09-20": ("2026-09-10", 11, False),
@@ -117,28 +117,35 @@ class Writing(ApiTest):
     def test_every_write_moves_the_revision_given_as_etag(self):
         a = Account()
         cycle = a.post("cycle", {"startDate": "2026-09-20"}).data
-        r = a.post("cycle/%d" % cycle["id"], {"title": "x"})
+        r = a.post("cycle/%d" % cycle["id"], {"comment": "x"})
         self.assertEqual((r.data["revision"], r.headers["ETag"]), (2, '"2"'))
         self.assertEqual(a.get("cycle/%d" % cycle["id"]).headers["ETag"], '"2"')
 
-    def test_an_empty_text_empties_it_and_null_leaves_it(self):
+    def test_an_empty_comment_empties_it_and_null_leaves_it(self):
         a = Account()
-        cycle = a.post("cycle", {"startDate": "2026-09-20", "title": "t", "comment": "c"}).data
-        self.assertEqual(a.post("cycle/%d" % cycle["id"], {"title": None, "comment": "  \r\n "}).data["comment"], None)
-        self.assertEqual(cycle_on(a, "2026-09-20")["title"], "t")
+        cycle = a.post("cycle", {"startDate": "2026-09-20", "comment": "c"}).data
+        self.assertEqual(a.post("cycle/%d" % cycle["id"], {"comment": None, "startDate": "2026-09-21"}).data["comment"], "c")
+        self.assertEqual(a.post("cycle/%d" % cycle["id"], {"comment": "  \r\n "}).data["comment"], None)
 
-    def test_texts_are_cleaned_and_limited(self):
+    def test_the_comment_is_cleaned_and_limited(self):
         a = Account()
-        cycle = a.post("cycle", {"startDate": "2026-09-20", "title": " a\x07b ", "comment": "x\r\ny"}).data
-        self.assertEqual((cycle["title"], cycle["comment"]), ("ab", "x\ny"))
-        self.assertEqual(a.post("cycle/%d" % cycle["id"], {"title": "é" * 128, "comment": "c" * 1024}).status, 200)
-        r = a.post("cycle/%d" % cycle["id"], {"title": "é" * 129, "comment": "c" * 1025})
-        self.assertIssues(r, "title", "comment")
+        cycle = a.post("cycle", {"startDate": "2026-09-20", "comment": " x\x07\r\ny "}).data
+        self.assertEqual(cycle["comment"], "x\ny")
+        self.assertEqual(a.post("cycle/%d" % cycle["id"], {"comment": "é" * 1024}).status, 200)
+        r = a.post("cycle/%d" % cycle["id"], {"comment": "c" * 1025})
+        self.assertIssues(r, "comment")
         self.assertEqual({i["code"] for i in r.error["details"]["issues"]}, {"too_long"})
+
+    def test_a_cycle_has_no_title(self):
+        a = Account()
+        self.assertIssues(a.post("cycle", {"startDate": "2026-09-20", "title": "x"}), "title")
+        cycle = a.post("cycle", {"startDate": "2026-09-20"}).data
+        self.assertNotIn("title", cycle)
+        self.assertIssues(a.post("cycle/%d" % cycle["id"], {"title": "x"}), "title")
 
     def test_a_cycle_needs_a_real_start_date_and_a_change_something_to_change(self):
         a = Account()
-        self.assertIssues(a.post("cycle", {"title": "x"}), "startDate")
+        self.assertIssues(a.post("cycle", {"comment": "x"}), "startDate")
         self.assertIssues(a.post("cycle", {"startDate": "2026-02-30"}), "startDate")
         cycle = a.post("cycle", {"startDate": "2026-09-20"}).data
         self.assertIssues(a.post("cycle/%d" % cycle["id"], {"lastWriteClientUtc": "2026-09-20T10:00:00Z"}), "body")
@@ -146,7 +153,7 @@ class Writing(ApiTest):
     def test_the_fields_the_server_writes_are_refused_and_the_type_is_not_chosen_at_creation(self):
         a = Account()
         cycle = a.post("cycle", {"startDate": "2026-09-20"}).data
-        r = a.post("cycle/%d" % cycle["id"], {"title": "x", "id": 3, "finished": False, "revision": 1, "lastWriteDb": "2026-09-20T10:00:00Z"})
+        r = a.post("cycle/%d" % cycle["id"], {"comment": "x", "id": 3, "finished": False, "revision": 1, "lastWriteDb": "2026-09-20T10:00:00Z"})
         self.assertIssues(r, "id", "finished", "revision", "lastWriteDb")
         self.assertIssues(a.post("cycle", {"startDate": "2026-09-21", "method": "fertilityCare"}), "method")
 
@@ -158,7 +165,7 @@ class Writing(ApiTest):
     def test_deleting_a_cycle_removes_it_whatever_it_holds_and_its_day_stays(self):
         a = Account()
         a.post("day/2026-09-20", {"cycleFirstDay": True, "stampColor": "Red"})
-        cycle = a.post("cycle/%d" % cycle_on(a, "2026-09-20")["id"], {"title": "t", "comment": "c"}).data
+        cycle = a.post("cycle/%d" % cycle_on(a, "2026-09-20")["id"], {"comment": "c"}).data
         self.assertStatus(a.delete("cycle/%d" % cycle["id"]), 204)
         self.assertError(a.get("cycle/%d" % cycle["id"]), 404, "not_found")
         day = a.get("day/2026-09-20").data
@@ -169,7 +176,7 @@ class Writing(ApiTest):
         cycle = a.post("cycle", {"startDate": "2026-09-20"}).data
         path = "cycle/%d" % cycle["id"]
         self.assertError(b.get(path), 404, "not_found")
-        self.assertError(b.post(path, {"title": "mine"}), 404, "not_found")
+        self.assertError(b.post(path, {"comment": "mine"}), 404, "not_found")
         self.assertError(b.delete(path), 404, "not_found")
         self.assertEqual(a.get(path).data, cycle)
 
@@ -178,26 +185,26 @@ class Conditions(ApiTest):
     def test_an_if_match_on_another_revision_is_412_with_the_cycle_as_it_is(self):
         a = Account()
         cycle = a.post("cycle", {"startDate": "2026-09-20"}).data
-        current = a.post("cycle/%d" % cycle["id"], {"title": "phone"}).data
-        r = a.post("cycle/%d" % cycle["id"], {"title": "laptop"}, **if_match('"1"'))
+        current = a.post("cycle/%d" % cycle["id"], {"comment": "phone"}).data
+        r = a.post("cycle/%d" % cycle["id"], {"comment": "laptop"}, **if_match('"1"'))
         self.assertError(r, 412, "revision_mismatch")
         self.assertEqual(r.error["details"]["current"], current)
         self.assertError(a.delete("cycle/%d" % cycle["id"], **if_match('"1"')), 412, "revision_mismatch")
-        self.assertEqual(a.post("cycle/%d" % cycle["id"], {"title": "laptop"}, **if_match('"2"')).data["revision"], 3)
+        self.assertEqual(a.post("cycle/%d" % cycle["id"], {"comment": "laptop"}, **if_match('"2"')).data["revision"], 3)
 
     def test_without_if_match_a_change_older_than_the_cycle_is_409_stale_write(self):
         a = Account()
         cycle = a.post("cycle", {"startDate": "2026-09-20", "lastWriteClientUtc": "2026-09-20T10:00:00Z"}).data
         path = "cycle/%d" % cycle["id"]
-        self.assertError(a.post(path, {"title": "old", "lastWriteClientUtc": "2026-09-20T09:00:00Z"}), 409, "stale_write")
+        self.assertError(a.post(path, {"comment": "old", "lastWriteClientUtc": "2026-09-20T09:00:00Z"}), 409, "stale_write")
         self.assertError(a.delete(path + "?lastWriteClientUtc=2026-09-20T09:00:00Z"), 409, "stale_write")
-        self.assertStatus(a.post(path, {"title": "same moment", "lastWriteClientUtc": "2026-09-20T10:00:00Z"}), 200)
-        self.assertStatus(a.post(path, {"title": "late clock"}, **if_match('"2"')), 200)
+        self.assertStatus(a.post(path, {"comment": "same moment", "lastWriteClientUtc": "2026-09-20T10:00:00Z"}), 200)
+        self.assertStatus(a.post(path, {"comment": "late clock"}, **if_match('"2"')), 200)
 
     def test_a_malformed_if_match_is_a_400_naming_the_header(self):
         a = Account()
         cycle = a.post("cycle", {"startDate": "2026-09-20"}).data
-        self.assertIssues(a.post("cycle/%d" % cycle["id"], {"title": "x"}, **if_match("1")), "If-Match")
+        self.assertIssues(a.post("cycle/%d" % cycle["id"], {"comment": "x"}, **if_match("1")), "If-Match")
 
 
 class Type(ApiTest):
@@ -208,14 +215,14 @@ class Type(ApiTest):
         self.assertEqual((changed["method"], changed["temperatureTracking"]), ("fertilityCare", True))
         self.assertEqual(a.get("account").data["method"], "cervicalMucus")
 
-    def test_the_type_of_a_cycle_followed_by_another_is_frozen_and_its_texts_are_not(self):
+    def test_the_type_of_a_cycle_followed_by_another_is_frozen_and_its_comment_is_not(self):
         a = Account()
         first = a.post("cycle", {"startDate": "2026-09-01"}).data
         a.post("cycle", {"startDate": "2026-09-29"})
         self.assertTrue(cycle_on(a, "2026-09-01")["finished"])
         self.assertError(a.post("cycle/%d" % first["id"], {"temperatureTracking": True}), 409, "cycle_finished")
-        same = a.post("cycle/%d" % first["id"], {"method": "cervicalMucus", "title": "kept"}).data   # the type it has: no change
-        self.assertEqual((same["title"], same["method"]), ("kept", "cervicalMucus"))
+        same = a.post("cycle/%d" % first["id"], {"method": "cervicalMucus", "comment": "kept"}).data   # the type it has: no change
+        self.assertEqual((same["comment"], same["method"]), ("kept", "cervicalMucus"))
 
     def test_the_type_of_a_paused_cycle_is_frozen(self):
         a = Account()

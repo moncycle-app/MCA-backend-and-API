@@ -41,16 +41,16 @@ info:
     Each column is one day: the date is its identifier, and the rows are the fields of that day
     (see the `Day` schema). A field with nothing in it is empty.
 
-    A **cycle** is stored as an object of its own (`/cycle`): its first day (`startDate`), an `id`, a `title` and a
-    `comment` (both empty by default: a client then shows its own heading, such as "Cycle du 3 mars au 29 mars"; the
-    server never makes one up), and a **type**, the same two choices as the account's (`method`, `temperatureTracking`;
+    A **cycle** is stored as an object of its own (`/cycle`): its first day (`startDate`), an `id`, a `comment`
+    (empty by default; a cycle has no title: a client shows its own heading, such as "Cycle du 3 mars au 29 mars"), and a
+    **type**, the same two choices as the account's (`method`, `temperatureTracking`;
     section 7). A cycle runs from its first day to the day before the next one. The cycle of a date is the closest one that
     starts at or before it; a day's `cycleStartDate` and `cycleDay` are still computed by the server on every read, and its
     `cycleFirstDay` tells whether a cycle starts on it.
 
     Two ways to start a cycle: write the day with `cycleFirstDay: true` (it gets the type of the account), or
     `POST /cycle` with its `startDate`. To undo it, write the day with `cycleFirstDay: false`, clear the day, or
-    `DELETE /cycle/{id}`. A cycle that has a `title` or a `comment` is never deleted by a write of its day: that write
+    `DELETE /cycle/{id}`. A cycle that has a `comment` is never deleted by a write of its day: that write
     is refused (`409 cycle_has_content`); only `DELETE /cycle/{id}` deletes it.
 
     ## 2. Rules for every response
@@ -260,8 +260,8 @@ info:
     ### Texts you send
 
     The server cleans every free text before it checks and stores it: a day's `comment`, a label name
-    (`freeMucusSensation`, `freeMucusObservation`, `freeOther`, the `name` of `POST /description`), a cycle's `title` and
-    `comment`, `nickname`, `discoveredComment` and the `name` of a token.
+    (`freeMucusSensation`, `freeMucusObservation`, `freeOther`, the `name` of `POST /description`), a cycle's `comment`,
+    `nickname`, `discoveredComment` and the `name` of a token.
 
     - Line endings become `\n` (`\r\n` and `\r` alike).
     - Control characters are removed (NUL, BEL, ESC...: Unicode category Cc), except the line break and the tab.
@@ -312,7 +312,7 @@ info:
       `method` or `temperatureTracking`, it gets the new type in the same write (its `revision` moves, and `meta` of that
       answer says `currentCycleUpdated`). Its type can also be changed on its own, with `POST /cycle/{id}`.
     - **A finished cycle** (one followed by another, or one of whose days has `observationPaused`) keeps its type: a
-      request that would change it is `409 cycle_finished`. Its `title`, `comment` and start stay editable.
+      request that would change it is `409 cycle_finished`. Its `comment` and start stay editable.
     - Nothing is recomputed: a cycle that becomes finished keeps the type it had then. `finished` is computed at every
       read.
 
@@ -359,7 +359,7 @@ info:
          A day or a cycle answered 412 revision_mismatch was changed by someone else since you read it: keep your
          change, put it aside for the user to choose (see "Writing only what you have seen" below), go on with the others.
          One answered 409 stale_write (a write sent without If-Match) was written later by someone else: drop yours.
-         A day answered 409 cycle_has_content would delete a cycle that has a title or a comment: ask the user.
+         A day answered 409 cycle_has_content would delete a cycle that has a comment: ask the user.
     2. GET /account                         (send its ETag back to get a 304)
     3. GET /timeline_sync?since=<lastSync>  (first time: no parameter)
     4. Merge into your copy:
@@ -398,7 +398,7 @@ info:
     **A cycle works the same way**: its `revision` (`GET /cycle/{id}`, the `ETag` of every answer about it, `cycles` of
     the sync) goes as `If-Match` on `POST /cycle/{id}` and `DELETE /cycle/{id}`; `412 revision_mismatch` carries the cycle
     as it is in `details.current`. Making a cycle start on a day, moving one off it or onto it, or deleting one, moves the
-    revision of that day (its `cycleFirstDay` changed); a change of a cycle's title, comment or type moves no day.
+    revision of that day (its `cycleFirstDay` changed); a change of a cycle's comment or type moves no day.
 
     Good to know:
 
@@ -409,8 +409,8 @@ info:
       with a new `revision`.
     - Starting, moving or deleting a cycle (by `cycleFirstDay`, `/cycle` or an import) returns its first day (both of
       them for a move) and every following day up to the next first day, with their new `cycleStartDate` and
-      `cycleDay`. You never compute a cycle yourself. `cycles` comes whole every time: that is how a change of a title,
-      a comment or a type, and a deletion, reach you.
+      `cycleDay`. You never compute a cycle yourself. `cycles` comes whole every time: that is how a change of a comment
+      or a type, and a deletion, reach you.
     - The answer is not paged (about 500 bytes a day); the first call is the whole timeline.
 
     ## 9. Login protection
@@ -456,7 +456,7 @@ info:
     | **Symptothermal methods** | Cervical mucus observation plus the temperature on waking (`temperatureTracking: true`). |
     | **Symptomatic notation** | `method: cervicalMucus`: coloured stamps, and cervical mucus described in the user's own words. |
     | **FertilityCare** | The Creighton Model FertilityCare System: short standard codes such as `10KL` or `6C`. |
-    | **Cycle** | From the first day of menstruation to the day before the next one. Stored as a `Cycle`, with a type, a title and a comment. |
+    | **Cycle** | From the first day of menstruation to the day before the next one. Stored as a `Cycle`, with a type and a comment. |
     | **Day 1** | The first day of a cycle: the `startDate` of a `Cycle`, the day that has `cycleFirstDay: true`. |
     | **Current cycle** | The latest cycle, when none of its days has `observationPaused`. Every other cycle is **finished**. |
     | **Stamp** | The coloured square of the paper chart for one day: red, green, yellow or white. |
@@ -2001,10 +2001,10 @@ paths:
         it is). The server recomputes `cycleStartDate` and `cycleDay` for that day and the following ones.
 
         `cycleFirstDay: false`, or left out (the body is the whole day), on a day that starts a cycle deletes that cycle. **A
-        cycle that has a `title` or a `comment` is not deleted that way**: the whole write is refused with `409
+        cycle that has a `comment` is not deleted that way**: the whole write is refused with `409
         cycle_has_content`, nothing is stored, and `error.details.cycle` is the cycle as `GET /cycle/{id}` shows it. Ask the
-        user: delete the cycle (`DELETE /cycle/{id}`), or empty its texts (`POST /cycle/{id}` with `title` and `comment`
-        `""`), then write the day again. A client that only meant to change something else sends `cycleFirstDay: true` back,
+        user: delete the cycle (`DELETE /cycle/{id}`), or empty its comment (`POST /cycle/{id}` with `comment` `""`),
+        then write the day again. A client that only meant to change something else sends `cycleFirstDay: true` back,
         as it read it.
 
         ### Free-text labels
@@ -2056,7 +2056,7 @@ paths:
         | Key | Type | Usage |
         |---|---|---|
         | `date` | string (`YYYY-MM-DD`) | Leave out, or the date of the address. |
-        | `cycleFirstDay` | boolean | `true` makes this date day 1 of a new cycle (see "Starting a cycle"). `false` or left out deletes the cycle that starts here, unless it has a title or a comment (`409 cycle_has_content`). |
+        | `cycleFirstDay` | boolean | `true` makes this date day 1 of a new cycle (see "Starting a cycle"). `false` or left out deletes the cycle that starts here, unless it has a comment (`409 cycle_has_content`). |
         | `dayNotObserved` | boolean | No observation was recorded on this date. |
         | `stampColor` | `Red`, `Green`, `Yellow`, `White` or null | Colour of the stamp. |
         | `stampBaby` | boolean | Baby picture on the stamp (potentially fertile day). |
@@ -2157,7 +2157,7 @@ paths:
         "409":
           description: |-
             `stale_write` — this day was written more recently than this change (see "A write that arrives late"). Nothing was stored. Not answered to a write with `If-Match`.
-            `cycle_has_content` — the day starts a cycle that has a title or a comment, and the write would delete it (`cycleFirstDay` false or left out; see "Starting a cycle"). Nothing was stored. `error.details.cycle` is that cycle (`Cycle`).
+            `cycle_has_content` — the day starts a cycle that has a comment, and the write would delete it (`cycleFirstDay` false or left out; see "Starting a cycle"). Nothing was stored. `error.details.cycle` is that cycle (`Cycle`).
           content:
             application/json:
               schema:
@@ -2184,7 +2184,7 @@ paths:
         still the version named, else `412 revision_mismatch` with `details.current`. A clear is a write: the row stays,
         empty, with a new `revision`, which the `ETag` of the `204` gives (`"0"` for a date that has no row).
 
-        A cycle that starts on the day is deleted with it, unless it has a `title` or a `comment`: then nothing is cleared,
+        A cycle that starts on the day is deleted with it, unless it has a `comment`: then nothing is cleared,
         `409 cycle_has_content` with the cycle in `error.details.cycle` (see "Starting a cycle" on `POST /day/{date}`).
       parameters:
         - $ref: '#/components/parameters/DatePath'
@@ -2218,7 +2218,7 @@ paths:
         "409":
           description: |-
             `stale_write` — the day was written more recently than this clear. Nothing was cleared. Not answered to a clear with `If-Match`.
-            `cycle_has_content` — the day starts a cycle that has a title or a comment. Nothing was cleared. `error.details.cycle` is that cycle (`Cycle`).
+            `cycle_has_content` — the day starts a cycle that has a comment. Nothing was cleared. `error.details.cycle` is that cycle (`Cycle`).
           content:
             application/json:
               schema:
@@ -2262,8 +2262,8 @@ paths:
       operationId: createCycle
       summary: Start a cycle on a date
       description: |-
-        Starts a cycle on `startDate`, with the **type of the account** (introduction, section 7) and, if you send them, a
-        `title` and a `comment`. It is the same as writing that day with `cycleFirstDay: true`, without rewriting the day:
+        Starts a cycle on `startDate`, with the **type of the account** (introduction, section 7) and, if you send one, a
+        `comment`. It is the same as writing that day with `cycleFirstDay: true`, without rewriting the day:
 
         - a date with no day gets an empty one (it then comes back in the sync, empty but for `cycleFirstDay: true`);
         - a day that exists keeps what it holds; its `revision` moves (its `cycleFirstDay` changed);
@@ -2277,8 +2277,7 @@ paths:
         | Key | Type | Required | Usage |
         |---|---|---|---|
         | `startDate` | string (`YYYY-MM-DD`) | Yes | The first day of the cycle. |
-        | `title` | string (max 128) | No | Cleaned ("Texts you send", introduction section 6). Empty: none. |
-        | `comment` | string (max 1024) | No | Cleaned as `title`. Empty: none. |
+        | `comment` | string (max 1024) | No | Cleaned ("Texts you send", introduction section 6). Empty: none. |
         | `lastWriteClientUtc` | string (RFC 3339) | No | Your own clock. |
 
         `method` and `temperatureTracking` are not taken here (`unknown_field`): a new cycle has the type of the account;
@@ -2291,7 +2290,7 @@ paths:
               $ref: '#/components/schemas/CycleCreate'
             example:
               startDate: "2026-03-10"
-              title: After the holidays
+              comment: After the holidays
               lastWriteClientUtc: "2026-03-10T07:12:00Z"
       responses:
         "201":
@@ -2377,13 +2376,13 @@ paths:
       summary: Change a cycle (partial)
       description: |-
         Changes what you send and keeps the rest (like `POST /account`, unlike `POST /day/{date}`). `null` is the same as not
-        sent; `""` empties a `title` or a `comment`. Send at least one field besides `lastWriteClientUtc`. The answer is the
+        sent; `""` empties the `comment`. Send at least one field besides `lastWriteClientUtc`. The answer is the
         cycle as stored.
 
-        - **`startDate`** moves the cycle: it keeps its `id`, `title`, `comment` and type. Its old first day and its new one
+        - **`startDate`** moves the cycle: it keeps its `id`, `comment` and type. Its old first day and its new one
           get a new `revision` (a date with no day gets an empty one), and the days after both come back in the next sync. A
           date that starts another cycle is `409 cycle_exists`.
-        - **`title`, `comment`**: cleaned ("Texts you send", introduction section 6), always editable.
+        - **`comment`**: cleaned ("Texts you send", introduction section 6), always editable.
         - **`method`, `temperatureTracking`**: the type of the cycle; the one you do not send keeps the cycle's value. The
           values and the issues are those of `POST /account`. Only the **current** cycle's type can change: on a finished
           cycle (`finished: true`), a request that would change it is `409 cycle_finished` and nothing is written (sending the
@@ -2401,7 +2400,6 @@ paths:
         | Key | Type | Usage |
         |---|---|---|
         | `startDate` | string (`YYYY-MM-DD`) | Move the cycle to this first day. |
-        | `title` | string (max 128) | `""` empties it. |
         | `comment` | string (max 1024) | `""` empties it. |
         | `method` | `cervicalMucus` or `fertilityCare` | The cycle's notation. Current cycle only. |
         | `temperatureTracking` | boolean | Does the cycle record temperature? Current cycle only. |
@@ -2418,10 +2416,9 @@ paths:
             schema:
               $ref: '#/components/schemas/CyclePatch'
             examples:
-              texts:
-                summary: A title, the comment emptied
+              comment:
+                summary: The comment emptied
                 value:
-                  title: After the holidays
                   comment: ""
               move:
                 summary: Move its first day
@@ -2484,7 +2481,7 @@ paths:
       operationId: deleteCycle
       summary: Delete a cycle
       description: |-
-        Deletes the cycle, **whatever it holds** (its title and comment go with it). Its first day stays, with what it holds,
+        Deletes the cycle, **whatever it holds** (its comment goes with it). Its first day stays, with what it holds,
         and no longer starts a cycle: it gets a new `revision`, and it and the days after it come back in the next sync, in
         the cycle before.
 
@@ -2792,8 +2789,8 @@ paths:
 
         | Cycles of the period | Columns |
         |---|---|
-        | `cervicalMucus` only | `date` `cycleDay` `cycleFirstDay` `cycleTitle` `cycleComment` `mucusNotObserved` `stampColor` `stampBaby` `freeMucusSensation` `freeMucusObservation` [`temperature` `temperatureTime`] `isPeak` `counterStart` `sexUnion` `observationPaused` `comments` |
-        | `fertilityCare` only | `date` `cycleDay` `cycleFirstDay` `cycleTitle` `cycleComment` `mucusNotObserved` `stampColor` `stampBaby` `codifiedBleedingObservation` `codifiedMucusSensation` `codifiedMucusObservation` `codifiedNumberObservations` `codifiedPainObservations` `codifiedArrow` [`temperature` `temperatureTime`] `isPeak` `sexUnion` `observationPaused` `comments` |
+        | `cervicalMucus` only | `date` `cycleDay` `cycleFirstDay` `cycleComment` `mucusNotObserved` `stampColor` `stampBaby` `freeMucusSensation` `freeMucusObservation` [`temperature` `temperatureTime`] `isPeak` `counterStart` `sexUnion` `observationPaused` `comments` |
+        | `fertilityCare` only | `date` `cycleDay` `cycleFirstDay` `cycleComment` `mucusNotObserved` `stampColor` `stampBaby` `codifiedBleedingObservation` `codifiedMucusSensation` `codifiedMucusObservation` `codifiedNumberObservations` `codifiedPainObservations` `codifiedArrow` [`temperature` `temperatureTime`] `isPeak` `sexUnion` `observationPaused` `comments` |
         | both | the union, in this order: the shared columns as above, `freeMucusSensation` `freeMucusObservation`, then the six `codified*`, [`temperature` `temperatureTime`] `isPeak` `counterStart` `sexUnion` `observationPaused` `comments` |
 
         The temperature columns exist when a cycle of the period records temperature (`temperatureTracking`). Read the columns
@@ -2802,7 +2799,7 @@ paths:
         - Booleans are `1`, or empty for false. Lists are joined with ` | `. Dates are `YYYY-MM-DD`, `temperatureTime` is `HH:MM`.
           `temperature` uses a decimal comma (`36,45`).
         - `cycleDay` counts from the latest `cycleFirstDay` inside the period, and is empty before the first one.
-        - `cycleTitle` and `cycleComment` are the cycle's `title` and `comment`, on the row of its first day only.
+        - `cycleComment` is the cycle's `comment`, on the row of its first day only.
         - `comments` holds the day's comment, then the labels with no type yet (`freeOther`), after ` | `.
         - A text cell starting with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet does not run it as a formula.
         - A date with no recorded day between the first and last recorded day is a row with only `date` and `cycleDay`.
@@ -2817,9 +2814,9 @@ paths:
 
         - Cervical mucus (A4 portrait): one line per day (date, cycle day, stamp, peak, counter, union, sensations,
           observations, comment, and the temperature with its curve when the cycle records temperature), a new page for each
-          cycle. A cycle's `title` heads its pages in place of its number; its `comment` is written under the page title of
-          its first page, above the table (4 lines at most). The curve's scale is one for the chart.
-        - FertilityCare (A3 landscape): a grid of 35 days per row, one row per cycle. A cycle's `title` and `comment` are
+          cycle. A cycle's `comment` is written under the page title of its first page, above the table (4 lines at most).
+          The curve's scale is one for the chart.
+        - FertilityCare (A3 landscape): a grid of 35 days per row, one row per cycle. A cycle's `comment` is
           written in a box over the empty cells after its last day, when 4 cells are free at least.
 
         Always an attachment.
@@ -2827,7 +2824,7 @@ paths:
         ### NFP
 
         `fileInformation`, `userMethodPreferences.preferredMethod` (the account's method), `userInformation` (unless
-        `anonymous=true`) and the cycles of the period, each with its own `method`, its `title` and its `comment` (see
+        `anonymous=true`) and the cycles of the period, each with its own `method` and its `comment` (see
         `NfpCycle`). Re-importing an exported file reproduces the account, with these normalisations of the FertilityCare
         notation: `Br` becomes `B`, `x1`/`x2`/`x3` become uppercase, `C/K` becomes `CK`. The file holds the flow and the brown
         bleeding in its one field `codifiedBleedingObservation` (`VLB`, `MB`, `B`, and `BL` for `L` with brown), the mucus letters
@@ -2943,8 +2940,8 @@ paths:
 
         The cycles of the account follow the days the import writes:
 
-        - the first day of a cycle of the file, once written, starts a cycle with the file's type (see `NfpCycle`), `title`
-          and `comment`; a cycle of the account that already starts there is given them (an explicit overwrite, finished or
+        - the first day of a cycle of the file, once written, starts a cycle with the file's type (see `NfpCycle`) and
+          `comment`; a cycle of the account that already starts there is given them (an explicit overwrite, finished or
           not), and its `revision` moves;
         - a day of the file that is not the first day of its cycle, written over a day that starts a cycle of the account
           (`override=true`), deletes that cycle, whatever it holds: a line of `warnings` says so, on the dry run too;
@@ -3335,8 +3332,7 @@ components:
                 current:
                   id: 412
                   startDate: "2026-03-10"
-                  title: After the holidays
-                  comment: null
+                  comment: After the holidays
                   method: cervicalMucus
                   temperatureTracking: true
                   finished: false
@@ -3772,7 +3768,7 @@ components:
           description: |-
             Does a cycle (`Cycle`) start on this date? On read, computed from the cycles. On write, `true` makes this date
             **day 1 of a new cycle**, with the type of the account (one already there is kept), and `false` or left out deletes
-            the cycle that starts here, merging it into the previous one, unless it has a title or a comment: then the write
+            the cycle that starts here, merging it into the previous one, unless it has a comment: then the write
             is `409 cycle_has_content` (introduction, section 1; `POST /day/{date}`, "Starting a cycle").
         dayNotObserved:
           type: boolean
@@ -3951,7 +3947,7 @@ components:
       description: |-
         A cycle, as `GET /cycle`, `GET /cycle/{id}`, the answers of its writes and `cycles` of `GET /timeline_sync` show it
         (introduction, sections 1 and 7). It runs from `startDate` to the day before the next cycle's.
-      required: [id, startDate, title, comment, method, temperatureTracking, finished, revision]
+      required: [id, startDate, comment, method, temperatureTracking, finished, revision]
       properties:
         id:
           type: integer
@@ -3962,12 +3958,6 @@ components:
           format: date
           description: "Its first day, `YYYY-MM-DD`: the day that has `cycleFirstDay: true`."
           example: "2026-03-10"
-        title:
-          type: string
-          nullable: true
-          maxLength: 128
-          description: "The user's title, `null` when there is none: then show your own heading (\"Cycle du 3 mars au 29 mars de 27j\"). The stored form, cleaned."
-          example: After the holidays
         comment:
           type: string
           nullable: true
@@ -4005,8 +3995,7 @@ components:
       example:
         id: 412
         startDate: "2026-03-10"
-        title: After the holidays
-        comment: null
+        comment: After the holidays
         method: cervicalMucus
         temperatureTracking: true
         finished: false
@@ -4023,14 +4012,10 @@ components:
           type: string
           format: date
           description: The first day of the cycle.
-        title:
-          type: string
-          maxLength: 128
-          description: Cleaned ("Texts you send", introduction section 6); empty means none.
         comment:
           type: string
           maxLength: 1024
-          description: Cleaned as `title`; empty means none.
+          description: Cleaned ("Texts you send", introduction section 6); empty means none.
         lastWriteClientUtc:
           type: string
           format: date-time
@@ -4043,11 +4028,7 @@ components:
         startDate:
           type: string
           format: date
-          description: Moves the cycle to this first day (it keeps its id, texts and type).
-        title:
-          type: string
-          maxLength: 128
-          description: '`""` empties it.'
+          description: Moves the cycle to this first day (it keeps its id, comment and type).
         comment:
           type: string
           maxLength: 1024
@@ -4239,13 +4220,6 @@ components:
           type: string
           maxLength: 1024
           description: The user's note about the cycle (`Cycle.comment`). Export writes it when there is one; import stores it, cleaned ("Texts you send"), an empty one as none.
-        title:
-          type: string
-          maxLength: 128
-          description: |-
-            *An addition of this app, optional: an older reader ignores it.* The cycle's title (`Cycle.title`). Export writes it
-            when there is one; import stores it, cleaned, an empty one as none.
-          example: After the holidays
         cycleParticularCases:
           type: array
           maxItems: 8
@@ -4528,7 +4502,7 @@ components:
           items:
             type: string
           example:
-            - "[2026-03-12] the cycle of the account that started on this day was deleted, with its title and comment: in the file this day is not the first day of a cycle."
+            - "[2026-03-12] the cycle of the account that started on this day was deleted, with its comment: in the file this day is not the first day of a cycle."
         mappedFields:
           type: array
           description: 'Stored less precisely than the file said: a bleeding value outside FertilityCare becoming a Red stamp, a `ReservedUnion` / `LastReportedUnion` becoming a plain union, a `White` stamp with no baby label becoming no stamp, a label used under both types keeping its single type.'
@@ -4693,9 +4667,6 @@ components:
             descriptionNameMaxChars:
               type: integer
               example: 256
-            cycleTitleMaxChars:
-              type: integer
-              example: 128
             cycleCommentMaxChars:
               type: integer
               example: 1024

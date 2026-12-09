@@ -15,8 +15,8 @@
 
 declare(strict_types=1);
 
-// The cycles: a row of `cycle` on the day_timeline row of its first day, with a type (an nfp_method id, NFP_METHOD_BY_ID, as the account's),
-// a title and a comment. A cycle runs to the day before the next one; it is finished when a later one exists or one of its days is paused,
+// The cycles: a row of `cycle` on the day_timeline row of its first day, with a type (an nfp_method id, NFP_METHOD_BY_ID, as the account's)
+// and a comment. A cycle runs to the day before the next one; it is finished when a later one exists or one of its days is paused,
 // and the current one otherwise (at most one: the latest, unpaused). The type of a finished cycle is frozen; the current one's can be changed,
 // and follows the account's. Nothing is recomputed: "frozen" is a rule on writes. Every write of a cycle takes the account's lock first, as
 // a day's, and a cycle made, moved or deleted stamps its first day(s), whose cycleFirstDay changed (lib/data.php sends the days after them
@@ -33,13 +33,12 @@ require_once __DIR__ . "/log.php";
 // Reading
 // ---------------------------------------------------------------------------
 
-// A cycle (a row of db_querie_select_cycles()) as the API shows it. An empty title or comment is stored null, and shown so.
+// A cycle (a row of db_querie_select_cycles()) as the API shows it. An empty comment is stored null, and shown so.
 function cycle_to_json(array $row, bool $finished): array {
 	[$method, $temperature_tracking] = NFP_METHOD_BY_ID[intval($row["nfp_method"])] ?? [NFP_METHOD_CERVICAL_MUCUS, false];
 	return [
 		"id" => intval($row["no_cycle"]),
 		"startDate" => $row["start_date"],
-		"title" => $row["title"] ?? null,
 		"comment" => $row["comment"] ?? null,
 		"method" => $method,
 		"temperatureTracking" => $temperature_tracking,
@@ -120,8 +119,8 @@ function cycle_first_day_row($db, int $no_user_account, string $date, ?array $da
 }
 
 // Creates a cycle ($no_cycle null; on $changes["start_date"], with the account's type of this moment) or changes one (partial: only what
-// $changes holds). $changes: "start_date" (a move keeps the id, the title, the comment and the type), "title" and "comment" (cleaned; null
-// empties), "method" and / or "temperature" (the type asked, the part not sent kept from the cycle's; a finished cycle's type is frozen).
+// $changes holds). $changes: "start_date" (a move keeps the id, the comment and the type), "comment" (cleaned; null
+// empties it), "method" and / or "temperature" (the type asked, the part not sent kept from the cycle's; a finished cycle's type is frozen).
 // On the condition of $if_match, as a day. Every check is made before anything is written. Answers ["outcome" => "created" | "updated" |
 // "not_found" | "stale_write" | "revision_mismatch" | "cycle_exists" | "cycle_finished", "id" => the cycle (for cycle_exists: the one that
 // starts on that date), "current" => the cycle as it is, for a revision_mismatch].
@@ -159,12 +158,11 @@ function cycle_save($db, int $no_user_account, ?int $no_cycle, array $changes, s
 			}
 		}
 
-		$title = array_key_exists("title", $changes) ? $changes["title"] : ($cycle["title"] ?? null);
 		$comment = array_key_exists("comment", $changes) ? $changes["comment"] : ($cycle["comment"] ?? null);
 
 		if (is_null($cycle)) {
 			$no_day = cycle_first_day_row($db, $no_user_account, $start_date, $day, $last_write_client_UTC);
-			$no_cycle = db_querie_insert_cycle($db, $no_user_account, $no_day, $nfp_method, $title, $comment, $last_write_client_UTC);
+			$no_cycle = db_querie_insert_cycle($db, $no_user_account, $no_day, $nfp_method, $comment, $last_write_client_UTC);
 			log_context(["cyc" => $no_cycle, "day" => $no_day]);
 			return ["outcome" => "created", "id" => $no_cycle, "nfp" => $nfp_method];
 		}
@@ -175,7 +173,7 @@ function cycle_save($db, int $no_user_account, ?int $no_cycle, array $changes, s
 			$no_day = cycle_first_day_row($db, $no_user_account, $start_date, $day, $last_write_client_UTC);
 		}
 		log_context(["day" => $no_day]);
-		db_querie_update_cycle($db, $no_user_account, $no_cycle, $no_day, $nfp_method, $title, $comment, $last_write_client_UTC);
+		db_querie_update_cycle($db, $no_user_account, $no_cycle, $no_day, $nfp_method, $comment, $last_write_client_UTC);
 		return ["outcome" => "updated", "id" => $no_cycle, "moved" => $moves, "nfp" => $nfp_method !== intval($cycle["nfp_method"]) ? $nfp_method : null];
 	});
 
@@ -208,14 +206,14 @@ function cycle_delete($db, int $no_user_account, int $no_cycle, string $last_wri
 // A cycle as a day, the NFP import and the account see it: inside their transactions, under the account's lock
 // ---------------------------------------------------------------------------
 
-// A write of a day that would stop it starting a cycle that holds a title or a comment is refused ($day: the stored row, with no_cycle, or
+// A write of a day that would stop it starting a cycle that holds a comment is refused ($day: the stored row, with no_cycle, or
 // null; $first_day: does the day still start one after the write). Answers null, or ["outcome" => "cycle_has_content", "current" => the
 // cycle as GET /api/v3/cycle/{id} shows it]: such a cycle is deleted by DELETE /api/v3/cycle/{id} only.
 function cycle_day_refusal($db, int $no_user_account, ?array $day, bool $first_day): ?array {
 	$no_cycle = $day["no_cycle"] ?? null;
 	if ($first_day || is_null($no_cycle)) return null;
 	$cycle = db_querie_select_cycle_by_id($db, intval($no_cycle), $no_user_account);
-	if (is_null($cycle) || (is_null($cycle["title"]) && is_null($cycle["comment"]))) return null;
+	if (is_null($cycle) || is_null($cycle["comment"])) return null;
 
 	log_context(["cyc" => intval($no_cycle)]);
 	log_event("data.cycle_has_content");
@@ -224,7 +222,7 @@ function cycle_day_refusal($db, int $no_user_account, ?array $day, bool $first_d
 
 // The cycle the day $no_day starts once it is written ($no_cycle: the one it started before, null for none). $wanted null: none, so one is
 // deleted, whatever it holds (the caller refused a write of a day that would delete one with content, when it must: cycle_day_refusal()).
-// Otherwise the day starts one: made with $wanted's "nfp_method", "title" and "comment" (the account's type when it has no "nfp_method"), or
+// Otherwise the day starts one: made with $wanted's "nfp_method" and "comment" (the account's type when it has no "nfp_method"), or
 // kept as it is, or with $overwrite (the NFP import) given these. Answers what changed, for cycle_log(): ["event" => null | "saved" |
 // "deleted", "id", "new", "nfp"].
 function cycle_follow_day($db, int $no_user_account, int $no_day, ?int $no_cycle, ?array $wanted, bool $overwrite, string $last_write_client_UTC): array {
@@ -237,14 +235,14 @@ function cycle_follow_day($db, int $no_user_account, int $no_day, ?int $no_cycle
 	if (is_null($no_cycle)) {
 		$nfp_method = $wanted["nfp_method"] ?? db_querie_select_user_account_nfp_method($db, $no_user_account);
 		// $no_day: the day the caller has just written, of this account, in this transaction
-		$id = db_querie_insert_cycle($db, $no_user_account, $no_day, $nfp_method, $wanted["title"] ?? null, $wanted["comment"] ?? null, $last_write_client_UTC);
+		$id = db_querie_insert_cycle($db, $no_user_account, $no_day, $nfp_method, $wanted["comment"] ?? null, $last_write_client_UTC);
 		return ["event" => "saved", "id" => $id, "new" => true, "nfp" => $nfp_method];
 	}
 	if (!$overwrite) return ["event" => null];
 
 	$cycle = db_querie_select_cycle_by_id($db, $no_cycle, $no_user_account);
 	$nfp_method = $wanted["nfp_method"] ?? intval($cycle["nfp_method"]);
-	db_querie_update_cycle($db, $no_user_account, $no_cycle, $no_day, $nfp_method, $wanted["title"] ?? null, $wanted["comment"] ?? null, $last_write_client_UTC);
+	db_querie_update_cycle($db, $no_user_account, $no_cycle, $no_day, $nfp_method, $wanted["comment"] ?? null, $last_write_client_UTC);
 	return ["event" => "saved", "id" => $no_cycle, "new" => false, "nfp" => $nfp_method !== intval($cycle["nfp_method"]) ? $nfp_method : null];
 }
 
@@ -266,6 +264,6 @@ function cycle_follow_account($db, int $no_user_account, int $nfp_method, string
 	if (intval($current["nfp_method"]) === $nfp_method) return ["event" => null];
 	if (cycle_finished_ids([$current], db_querie_select_observation_paused_dates($db, $no_user_account))[$no_cycle]) return ["event" => null];
 
-	db_querie_update_cycle($db, $no_user_account, $no_cycle, intval($current["no_day"]), $nfp_method, $current["title"], $current["comment"], $last_write_client_UTC);
+	db_querie_update_cycle($db, $no_user_account, $no_cycle, intval($current["no_day"]), $nfp_method, $current["comment"], $last_write_client_UTC);
 	return ["event" => "saved", "id" => $no_cycle, "new" => false, "nfp" => $nfp_method];
 }

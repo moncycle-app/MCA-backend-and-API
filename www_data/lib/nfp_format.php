@@ -84,7 +84,6 @@ const NFP_FILE_SCHEMA = <<<'JSON'
 					"method": {"type": "string", "minLength": 1, "maxLength": 64},
 					"cycleStartDate": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
 					"comment": {"type": "string", "maxLength": 1024},
-					"title": {"type": "string", "maxLength": 128},
 					"cycleParticularCases": {
 						"type": "array",
 						"maxItems": 8,

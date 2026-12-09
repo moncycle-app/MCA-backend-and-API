@@ -170,7 +170,7 @@ function doc_fc_draw_columns(DocPdf $pdf, array $grid, float $y, float $h, bool 
 
 // One row of the grid: the bar above it, the legend, the cells of its days ($cells: none for an empty row), the lines between them, and the
 // $note of its cycle (doc_fc_note()) after its last day. Returns the y under it.
-function doc_fc_draw_row(DocPdf $pdf, array $cells, array $grid, float $y, ?array $note = null): float {
+function doc_fc_draw_row(DocPdf $pdf, array $cells, array $grid, float $y, ?string $note = null): float {
 	doc_fc_draw_bar($pdf, $grid, $y);
 	$y += $grid["separator_h"];
 
@@ -199,9 +199,9 @@ function doc_fc_draw_row(DocPdf $pdf, array $cells, array $grid, float $y, ?arra
 	return $y + $grid["row_h"];
 }
 
-// A cycle's title and comment in a box over the $w mm of empty cells from $x: the title (or, without one, the word for a cycle's comment),
-// then the comment, as many lines as the row holds, the last one ending with an ellipsis.
-function doc_fc_draw_note(DocPdf $pdf, array $note, array $grid, float $x, float $y, float $w): void {
+// A cycle's comment in a box over the $w mm of empty cells from $x: the word for a cycle's comment, then the comment, as many lines as
+// the row holds, the last one ending with an ellipsis.
+function doc_fc_draw_note(DocPdf $pdf, string $comment, array $grid, float $x, float $y, float $w): void {
 	$inset = DOC_FC_NOTE_INSET;
 	[$x, $y, $w, $h] = [$x + $inset, $y + $inset, $w - 2 * $inset, $grid["row_h"] - 2 * $inset];
 	$pdf->SetFillColor(255, 255, 255);
@@ -210,26 +210,23 @@ function doc_fc_draw_note(DocPdf $pdf, array $note, array $grid, float $x, float
 	$pdf->RoundedRect($x, $y, $w, $h, DOC_FC_NOTE_RADIUS, 'FD');
 
 	$room = $w - 2 * $pdf->GetCellMargin();
-	$pdf->UseStyle('fc.note.title');
-	$heading = $note["title"] ?? res_t("pdf", $grid["language"], "cycle.comment");
+	$pdf->UseStyle('fc.note.heading');
 	$pdf->SetXY($x, $y + DOC_FC_NOTE_PAD);
-	$pdf->Cell($w, DOC_FC_NOTE_LINE_H, $pdf->FitText(doc_one_line($heading), $w), 0, 0, 'L');
-	if (is_null($note["comment"])) return;
+	$pdf->Cell($w, DOC_FC_NOTE_LINE_H, $pdf->FitText(res_t("pdf", $grid["language"], "cycle.comment"), $w), 0, 0, 'L');
 
 	$pdf->UseStyle('fc.note.text');
 	$max = intval(floor(($h - 2 * DOC_FC_NOTE_PAD - DOC_FC_NOTE_LINE_H) / DOC_FC_NOTE_LINE_H));
 	$line_y = $y + DOC_FC_NOTE_PAD + DOC_FC_NOTE_LINE_H;
-	foreach ($pdf->PackLines(explode(" ", doc_one_line($note["comment"])), $room, max(1, $max)) as $line) {
+	foreach ($pdf->PackLines(explode(" ", doc_one_line($comment)), $room, max(1, $max)) as $line) {
 		$pdf->SetXY($x, $line_y);
 		$pdf->Cell($w, DOC_FC_NOTE_LINE_H, $line, 0, 0, 'L');
 		$line_y += DOC_FC_NOTE_LINE_H;
 	}
 }
 
-// The title and the comment of the cycle a day starts, ["title", "comment"], or null when it has neither (or the day starts none).
-function doc_fc_note(array $day): ?array {
-	if (empty($day["cycleFirstDay"]) || (is_null($day["cycleTitle"] ?? null) && is_null($day["cycleComment"] ?? null))) return null;
-	return ["title" => $day["cycleTitle"] ?? null, "comment" => $day["cycleComment"] ?? null];
+// The comment of the cycle a day starts, or null when it has none (or the day starts none).
+function doc_fc_note(array $day): ?string {
+	return empty($day["cycleFirstDay"]) ? null : $day["cycleComment"] ?? null;
 }
 
 // The rows of the grid: a new one at every cycle start and when one is full. A row is ["cells", "note"]: a cell is ["day", "peak" => text];

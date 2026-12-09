@@ -32,7 +32,7 @@ require_once __DIR__ . "/user_account.php";
 
 // The days of [$start_date, $end_date], oldest first, each day_format_to_json()'s with the NFP names and shapes of four fields
 // (mucusNotObserved; comments, codifiedBleedingObservation and codifiedMucusObservation: one string each), isGap false, and of its cycle:
-// cycleNfpMethod (the type, an nfp_method id, on every day), cycleTitle and cycleComment (on its first day; null elsewhere). A date with no
+// cycleNfpMethod (the type, an nfp_method id, on every day), cycleComment (on its first day; null elsewhere). A date with no
 // row between two recorded days is a gap: the same keys, empty, isGap true; gaps, and the days after the last row, never run past today. The
 // period is exactly the one asked for (not widened to a cycle start, unlike the NFP export): cycleDay counts from the latest cycleFirstDay
 // inside it, and is null before the first one; those days have the type of the cycle they are in, or the account's before any cycle. Three
@@ -74,11 +74,10 @@ function doc_export_rows_read(array $days): int {
 	return count(array_filter($days, fn($day) => empty($day["isGap"])));
 }
 
-// $nfp_method: the type of its cycle. $row: the day's row, whose cycle_title and cycle_comment are the texts of the cycle it starts.
+// $nfp_method: the type of its cycle. $row: the day's row, whose cycle_comment is the comment of the cycle it starts.
 function doc_export_day(array $day, int $nfp_method, array $row = []): array {
 	$day = day_format_to_json($day);
 	$day["cycleNfpMethod"] = $nfp_method;
-	$day["cycleTitle"] = $row["cycle_title"] ?? null;
 	$day["cycleComment"] = $row["cycle_comment"] ?? null;
 	$day["mucusNotObserved"] = $day["dayNotObserved"];
 	$day["comments"] = $day["comment"];

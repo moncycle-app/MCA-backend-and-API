@@ -197,7 +197,7 @@ class Import(ApiTest):
 
 
 def account_with_two_types():
-    """A cervical mucus cycle with temperature (1 September, titled), then a FertilityCare one without (20 September, commented): the
+    """A cervical mucus cycle with temperature (1 September), then a FertilityCare one without (20 September), each with a comment: the
     account turns to FertilityCare once the second has started, and the current cycle follows it."""
     a = Account(method=1)
     a.post("day/2026-09-01", {"cycleFirstDay": True, "stampColor": "Red", "freeMucusSensation": ["dry"], "temperature": 36.4})
@@ -206,7 +206,7 @@ def account_with_two_types():
     a.post("day/2026-09-21", {"stampColor": "Green", "codifiedMucusSensation": "10", "codifiedMucusObservation": ["K", "L"]})
     a.post("account", {"method": "fertilityCare", "temperatureTracking": False})
     first, second = sorted(a.get("cycle").data, key=lambda c: c["startDate"])
-    a.post("cycle/%d" % first["id"], {"title": "=summer"})
+    a.post("cycle/%d" % first["id"], {"comment": "=summer"})
     a.post("cycle/%d" % second["id"], {"comment": "new notation"})
     return a
 
@@ -229,14 +229,14 @@ class CyclesInFiles(ApiTest):
         self.assertStatus(r, 200)
         self.assertNotIn(b"595.28 841.89", r.body)
 
-    def test_a_csv_over_two_types_has_the_columns_of_both_and_the_cycle_texts_on_first_days(self):
+    def test_a_csv_over_two_types_has_the_columns_of_both_and_the_cycle_comments_on_first_days(self):
         rows = list(csv.reader(io.StringIO(account_with_two_types().get("export/csv" + FROM_TO).body.decode("utf-8-sig")), delimiter=";"))
         head = rows[0]
-        self.assertEqual(head[:5], ["date", "cycleDay", "cycleFirstDay", "cycleTitle", "cycleComment"])
+        self.assertEqual(head[:4], ["date", "cycleDay", "cycleFirstDay", "cycleComment"])
         for column in ("freeMucusSensation", "codifiedMucusSensation", "temperature", "counterStart"):
             self.assertIn(column, head)
         by_date = {row[0]: dict(zip(head, row)) for row in rows[1:]}
-        self.assertEqual((by_date["2026-09-01"]["cycleTitle"], by_date["2026-09-20"]["cycleComment"], by_date["2026-09-02"]["cycleTitle"]),
+        self.assertEqual((by_date["2026-09-01"]["cycleComment"], by_date["2026-09-20"]["cycleComment"], by_date["2026-09-02"]["cycleComment"]),
                          ("'=summer", "new notation", ""))   # a text that a spreadsheet would run is quoted, as every free text
 
     def test_a_csv_of_one_type_keeps_its_columns(self):
@@ -245,16 +245,16 @@ class CyclesInFiles(ApiTest):
         for column in ("freeMucusSensation", "temperature", "counterStart"):
             self.assertNotIn(column, head)
 
-    def test_the_nfp_file_gives_each_cycle_its_type_and_texts_and_an_import_reads_them_back(self):
+    def test_the_nfp_file_gives_each_cycle_its_type_and_comment_and_an_import_reads_them_back(self):
         f = account_with_two_types().get("export/nfp" + FROM_TO).json
-        self.assertEqual([(c["method"], c.get("title"), c.get("comment")) for c in f["cycles"]],
-                         [("cervicalMucus", "=summer", None), ("fertilityCare", None, "new notation")])
+        self.assertEqual([(c["method"], c.get("comment")) for c in f["cycles"]], [("cervicalMucus", "=summer"), ("fertilityCare", "new notation")])
+        self.assertNotIn("title", f["cycles"][0])
         dst = Account(method=2)
         r = dst.post("import", f)
         self.assertStatus(r, 200)
         self.assertEqual([w for w in r.data["warnings"] if "account is set to" in w], [])
-        self.assertEqual([(c["startDate"], c["method"], c["temperatureTracking"], c["title"], c["comment"]) for c in dst.get("cycle").data],
-                         [("2026-09-20", "fertilityCare", False, None, "new notation"), ("2026-09-01", "cervicalMucus", True, "=summer", None)])
+        self.assertEqual([(c["startDate"], c["method"], c["temperatureTracking"], c["comment"]) for c in dst.get("cycle").data],
+                         [("2026-09-20", "fertilityCare", False, "new notation"), ("2026-09-01", "cervicalMucus", True, "=summer")])
 
     def test_an_import_reads_the_temperature_of_a_cycle_and_symptothermic_fr_as_cervical_mucus_with_temperature(self):
         dst = Account(method=4)
@@ -264,17 +264,17 @@ class CyclesInFiles(ApiTest):
             ("2026-08-06", "fertilityCare", True),   # another app's method: the type of the account
             ("2026-08-04", "cervicalMucus", True), ("2026-08-03", "cervicalMucus", True), ("2026-08-01", "fertilityCare", False)])
 
-    def test_an_overwrite_gives_a_cycle_the_file_starts_the_files_texts_and_type(self):
+    def test_an_overwrite_gives_a_cycle_the_file_starts_the_files_comment_and_type(self):
         dst = Account(method=2)
-        cycle = dst.post("cycle", {"startDate": "2026-08-01", "title": "mine", "comment": "mine"}).data
-        dst.post("import?override=true", nfp_file(("fertilityCare", "2026-08-01", [{"stampColor": "Red"}], {"title": "theirs"})))
+        cycle = dst.post("cycle", {"startDate": "2026-08-01", "comment": "mine"}).data
+        dst.post("import?override=true", nfp_file(("fertilityCare", "2026-08-01", [{"stampColor": "Red"}], {"comment": "theirs"})))
         after = dst.get("cycle/%d" % cycle["id"]).data
-        self.assertEqual((after["title"], after["comment"], after["method"], after["revision"]), ("theirs", None, "fertilityCare", 2))
+        self.assertEqual((after["comment"], after["method"], after["revision"]), ("theirs", "fertilityCare", 2))
 
     def test_an_overwrite_deletes_a_cycle_the_file_does_not_start_and_says_so_before_and_after(self):
         dst = Account()
         dst.post("day/2026-08-01", {"cycleFirstDay": True, "stampColor": "Red"})
-        dst.post("cycle", {"startDate": "2026-08-02", "title": "kept until the import"})
+        dst.post("cycle", {"startDate": "2026-08-02", "comment": "kept until the import"})
         f = nfp_file(("cervicalMucus", "2026-08-01", [{"stampColor": "Red"}, {"stampColor": "Green"}], {}))
         dry = dst.post("import?override=true&dryRun=true", f).data
         self.assertEqual(len([w for w in dry["warnings"] if w.startswith("[2026-08-02]")]), 1)
@@ -286,13 +286,13 @@ class CyclesInFiles(ApiTest):
     def test_a_first_day_left_alone_without_override_leaves_its_cycle_alone(self):
         dst = Account()
         dst.post("day/2026-08-01", {"stampColor": "White", "comment": "mine"})
-        r = dst.post("import", nfp_file(("cervicalMucus", "2026-08-01", [{"stampColor": "Red"}, {"stampColor": "Green"}], {"title": "theirs"})))
+        r = dst.post("import", nfp_file(("cervicalMucus", "2026-08-01", [{"stampColor": "Red"}, {"stampColor": "Green"}], {"comment": "theirs"})))
         self.assertEqual(r.data["daysSkipped"], ["2026-08-01"])
         self.assertEqual(dst.get("cycle").data, [])
 
     def test_the_raw_data_holds_the_cycles_as_stored(self):
         a = account_with_two_types()
         text = a.get("all_of_my_data_plz").body.decode("utf-8-sig")
-        self.assertIn("no_cycle;no_user_account;no_day;nfp_method;title;comment;", text)
+        self.assertIn("no_cycle;no_user_account;no_day;nfp_method;comment;", text)
         self.assertIn("new notation", text)
         self.assertNotIn("cycle_1st_day", text)

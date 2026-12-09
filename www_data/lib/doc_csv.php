@@ -25,7 +25,7 @@ require_once __DIR__ . "/db_querie.php";
 require_once __DIR__ . "/doc.php";
 require_once __DIR__ . "/user_account.php";
 
-// Named after the NFP fields, or the API's day where NFP has none (date, cycleDay, cycleFirstDay, cycleTitle, cycleComment). $nfp_methods: the
+// Named after the NFP fields, or the API's day where NFP has none (date, cycleDay, cycleFirstDay, cycleComment). $nfp_methods: the
 // types of the cycles of the period; each brings its columns, in one order: the cervical mucus ones, then the FertilityCare ones, the
 // temperature when one of them tracks it.
 function doc_csv_columns(array $nfp_methods): array {
@@ -34,7 +34,7 @@ function doc_csv_columns(array $nfp_methods): array {
 	$fertility_care = in_array(NFP_METHOD_FERTILITY_CARE, $methods, true);
 	$temperature = !empty(array_filter($nfp_methods, fn($nfp_method) => user_account_tracks_temperature(intval($nfp_method))));
 
-	return ["date", "cycleDay", "cycleFirstDay", "cycleTitle", "cycleComment", "mucusNotObserved", "stampColor", "stampBaby",
+	return ["date", "cycleDay", "cycleFirstDay", "cycleComment", "mucusNotObserved", "stampColor", "stampBaby",
 		...($cervical_mucus ? ["freeMucusSensation", "freeMucusObservation"] : []),
 		...($fertility_care ? ["codifiedBleedingObservation", "codifiedMucusSensation", "codifiedMucusObservation", "codifiedNumberObservations", "codifiedPainObservations", "codifiedArrow"] : []),
 		...($temperature ? ["temperature", "temperatureTime"] : []),
@@ -104,7 +104,7 @@ function doc_csv_value(array $day, string $column): string {
 	return match ($column) {
 		"freeMucusSensation", "freeMucusObservation" =>
 			doc_csv_free_text(implode(DOC_CSV_LIST_JOINER, array_map('day_format_clean_text', $value))),
-		"comments", "cycleTitle", "cycleComment" => doc_csv_free_text(day_format_clean_text($value)),
+		"comments", "cycleComment" => doc_csv_free_text(day_format_clean_text($value)),
 		"temperature" => number_format($value, 2, CSV_SEP === ';' ? ',' : '.', ''),
 		"temperatureTime" => doc_time_hhmm($value),
 		default => is_bool($value) ? ($value ? '1' : '') : (string) $value,

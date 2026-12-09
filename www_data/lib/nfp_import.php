@@ -223,7 +223,7 @@ function nfp_import_date_limits(): array {
 }
 
 // What a cycle needs before its days are read: ["method", "start_date", "days", "paused", "cycle" => what lib/cycle.php stores of it:
-// "nfp_method", "title", "comment"], or null when it is refused (an issue says why).
+// "nfp_method", "comment"], or null when it is refused (an issue says why).
 function nfp_import_cycle(mixed $cycle, string $where, int $account_nfp_method, array &$report): ?array {
 	$account_method = user_account_method_name($account_nfp_method);
 	[$floor, $ceiling] = nfp_import_date_limits();
@@ -285,7 +285,6 @@ function nfp_import_cycle(mixed $cycle, string $where, int $account_nfp_method, 
 
 	return ["method" => $method, "start_date" => $start_date, "days" => $days, "paused" => $paused, "cycle" => [
 		"nfp_method" => nfp_import_cycle_type($method, $days, $account_nfp_method),
-		"title" => nfp_import_cycle_text($cycle, "title"),
 		"comment" => nfp_import_cycle_text($cycle, "comment"),
 	]];
 }
@@ -303,7 +302,7 @@ function nfp_import_cycle_type(string $method, array $days, int $account_nfp_met
 	return intval(array_search([$method, $temperature], NFP_METHOD_BY_ID, true));
 }
 
-// A text of the cycle (its "title", its "comment") as stored: cleaned (day_format_clean_text()), null when empty or absent. The schema has
+// A text of the cycle (its "comment") as stored: cleaned (day_format_clean_text()), null when empty or absent. The schema has
 // held it to the column's length.
 function nfp_import_cycle_text(object $cycle, string $field): ?string {
 	$text = nfp_format_get($cycle, $field);
@@ -694,7 +693,7 @@ function nfp_import_preview_plan($db, int $no_user_account, array $plan, bool $o
 // A cycle of the account that starts on a day the file overwrites and does not start a cycle on: it goes, whatever it holds. Shared by the
 // dry run and the write, which must say the same.
 function nfp_import_cycle_deleted_note(string $date): string {
-	return sprintf("[%s] the cycle of the account that started on this day was deleted, with its title and comment: in the file this day is not the first day of a cycle.", $date);
+	return sprintf("[%s] the cycle of the account that started on this day was deleted, with its comment: in the file this day is not the first day of a cycle.", $date);
 }
 
 // ---------------------------------------------------------------------------
@@ -713,7 +712,7 @@ function nfp_import_narrowed_note(string $date, string $name, int $recorded_type
 
 // The plan in one transaction: a failure anywhere leaves the account untouched. A date that has a day is skipped, or with $override
 // replaced whole, descriptions included (a POST /api/v3/day does the same, through data_write_day()). The cycles follow the days written: the
-// first day of a cycle of the file starts it (made, or the one there given the file's type, title and comment), and a day that is not one
+// first day of a cycle of the file starts it (made, or the one there given the file's type and comment), and a day that is not one
 // starts none (one there is deleted, whatever it holds). A skipped day leaves its cycle as it is. $written_days receives the [no_day, date] of
 // each day written, $created_descriptions the id of each description made and $cycles the changes of cycle_follow_day(), for the log.
 function nfp_import_write_plan($db, int $no_user_account, array $plan, bool $override, string $last_write_client_UTC, ?array &$written_days = null, ?array &$created_descriptions = null, ?array &$cycles = null): array {

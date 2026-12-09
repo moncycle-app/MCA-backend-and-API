@@ -26,7 +26,7 @@ declare(strict_types=1);
 // (doc_mucus_text_widths()): a column with long keywords is wide where the others are narrow, and a comment column nobody writes in does
 // not exist. Every line is measured before anything is drawn, so the pages are known up front: a cycle starts a page, and one that does
 // not fit carries on to the next under the same headers. PDF_CERVICAL_MUCUS_BORDERS (config) swaps the lines between days for stripes.
-// A cycle's title heads its pages in place of its number; its comment is under the page title of its first page, above the table.
+// A cycle's comment is under the page title of its first page, above the table.
 
 require_once __DIR__ . "/user_account.php";
 require_once __DIR__ . "/date.php";
@@ -229,14 +229,14 @@ function doc_mucus_cycles(array $days): array {
 
 // What each cycle of the chart is, by group of doc_mucus_cycles(): "n" (its number, null for the days before the first cycle start), the first and
 // last date, "days" (a pause ends the cycle: its last day is the paused one), "peak" (the cycle day of its last peak, or null), and its
-// "title" and "comment" (null for none, and for the days before the first cycle start).
+// "comment" (null for none, and for the days before the first cycle start).
 function doc_mucus_cycle_summaries(array $rows): array {
 	$summaries = [];
 	$number = 0;
 	foreach (doc_mucus_cycles(array_column($rows, "day")) as $group => $indexes) {
 		$first = $rows[$indexes[0]]["day"];
 		$summary = ["n" => $first["cycleFirstDay"] ? ++$number : null, "start" => $first["date"], "end" => $first["date"], "days" => 0, "peak" => null,
-			"title" => $first["cycleFirstDay"] ? $first["cycleTitle"] ?? null : null, "comment" => $first["cycleFirstDay"] ? $first["cycleComment"] ?? null : null];
+			"comment" => $first["cycleFirstDay"] ? $first["cycleComment"] ?? null : null];
 		$ended = false;
 		foreach ($indexes as $index) {
 			$day = $rows[$index]["day"];
@@ -251,14 +251,13 @@ function doc_mucus_cycle_summaries(array $rows): array {
 	return $summaries;
 }
 
-// The line under the name, in pieces: the cycle of the page, its title, or its number among the export's when there are several, its length,
+// The line under the name, in pieces: the cycle of the page, its number among the export's when there are several, its length,
 // its dates, its peak. The first piece is drawn in a chip. No piece for the days before the first cycle start.
 function doc_mucus_cycle_pieces(array $cycle, int $count, string $language, bool $anonymous, string $date_order): array {
 	if (is_null($cycle["n"])) return [];
 	$words = res_words("pdf", $language);
 	$pieces = [];
-	if (!is_null($cycle["title"])) $pieces[] = doc_one_line($cycle["title"]);
-	elseif ($count > 1) $pieces[] = res_t("pdf", $language, "mucus.cycle", ["n" => $cycle["n"], "count" => $count]);
+	if ($count > 1) $pieces[] = res_t("pdf", $language, "mucus.cycle", ["n" => $cycle["n"], "count" => $count]);
 	$pieces[] = res_t("pdf", $language, $cycle["days"] > 1 ? "days.other" : "days.one", ["n" => $cycle["days"]]);
 	if (!$anonymous) {
 		$pieces[] = res_t("pdf", $language, "mucus.cycle_dates", ["start" => date_compact(new DateTime($cycle["start"]), $words, $date_order, false), "end" => date_compact(new DateTime($cycle["end"]), $words, $date_order, false)]);

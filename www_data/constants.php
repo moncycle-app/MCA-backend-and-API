@@ -517,7 +517,6 @@ const DAY_LIMIT_COUNTER_START = 255;        // day_timeline.counter_start tinyin
 const DAY_TEMPERATURE_STORABLE_MIN = 0.0;   // day_timeline.temperature decimal(4,2) unsigned
 const DAY_TEMPERATURE_STORABLE_MAX = 99.99;
 // What cycle can hold. 1024 is also the NFP file's own limit for a cycle's comment.
-const CYCLE_LIMIT_TITLE_CHARS = 128;        // cycle.title    varchar(128)
 const CYCLE_LIMIT_COMMENT_CHARS = 1024;     // cycle.comment  varchar(1024)
 // the range of a TIMESTAMP column (last_write_client_UTC, in UTC): a client clock outside it cannot be stored
 const TIMESTAMP_STORABLE_MIN = "1970-01-01 00:00:01";
@@ -608,7 +607,7 @@ const NFP_CYCLE_FIELDS_NOT_STORED = [
 ];
 
 const NFP_CYCLE_FIELDS_STRUCTURAL = ["method", "cycleStartDate", "days"];   // the keys a cycle cannot do without
-const NFP_CYCLE_FIELDS_STORED = ["endOfCycleFollowUp", "comment", "title"];   // a pause of the observations; the cycle's texts
+const NFP_CYCLE_FIELDS_STORED = ["endOfCycleFollowUp", "comment"];   // a pause of the observations; the cycle's comment
 
 // ===========================================================================
 // CSV AND PDF EXPORTS -- what both charts and the CSV share (lib/doc.php)
@@ -713,7 +712,7 @@ const DOC_PDF_STYLES = [
 	'fc.arrow' => ['DejaVuSansMono', '', 6, [0, 0, 0]],
 	'fc.temperature' => ['DejaVuSansMono', '', 3.8, [0, 0, 0]],
 	'fc.comment.small' => ['DejaVuSansMono', '', 3, [0, 0, 0]],
-	'fc.note.title' => ['NotoSans', 'B', 7, [30, 30, 30]],
+	'fc.note.heading' => ['NotoSans', 'B', 7, [30, 30, 30]],
 	'fc.note.text' => ['NotoSans', 'I', 6.5, [80, 80, 80]],
 ];
 
@@ -818,7 +817,7 @@ const DOC_MUCUS_UNION_COLOR = [172, 36, 51];   // r, g, b of the union's heart
 
 const DOC_FC_PAGE = ['L', 'A3'];                // orientation and size of its pages (DocPdf::UseFormat())
 const DOC_FC_DAYS_PER_ROW = 35;                 // days across the grid: a longer cycle carries on in the next row
-const DOC_FC_NOTE_MIN_CELLS = 4;                // a cycle's title and comment go over the empty cells after its last day, when there are this many...
+const DOC_FC_NOTE_MIN_CELLS = 4;                // a cycle's comment goes over the empty cells after its last day, when there are this many...
 const DOC_FC_NOTE_INSET = 0.8;                  // ... in a box this far inside them...
 const DOC_FC_NOTE_RADIUS = 1;                   // ... with these corners...
 const DOC_FC_NOTE_PAD = 0.8;                    // ... above its first line and under its last...

@@ -78,11 +78,11 @@ elseif ($method === "DELETE") {
 	http_no_content();
 }
 
-// CREATION (POST /cycle) OR CHANGE (POST /cycle/{id}, partial: what is not sent is kept; null is not sent, "" empties a text)
+// CREATION (POST /cycle) OR CHANGE (POST /cycle/{id}, partial: what is not sent is kept; null is not sent, "" empties the comment)
 else {
 	input_query([], $issues);
 	$creates = $path === [];
-	$known = $creates ? ["startDate", "title", "comment", "lastWriteClientUtc"] : ["startDate", "title", "comment", "method", "temperatureTracking", "lastWriteClientUtc"];
+	$known = $creates ? ["startDate", "comment", "lastWriteClientUtc"] : ["startDate", "comment", "method", "temperatureTracking", "lastWriteClientUtc"];
 	$body = input_body($known, $issues, [], ["id", "finished", "revision", "lastWriteDb"]);
 
 	$changes = [];
@@ -92,17 +92,15 @@ else {
 		if (is_null($start_date)) $issues[] = input_issue("startDate", "invalid_date", "'startDate' must be a real date in YYYY-MM-DD format.");
 		else $changes["start_date"] = $start_date;
 	}
-	foreach (["title" => CYCLE_LIMIT_TITLE_CHARS, "comment" => CYCLE_LIMIT_COMMENT_CHARS] as $field => $max_chars) {
-		$text = day_format_body_text($body, $field, $max_chars, $issues);
-		if (!is_null($text)) $changes[$field] = $text === "" ? null : $text;
-	}
+	$comment = day_format_body_text($body, "comment", CYCLE_LIMIT_COMMENT_CHARS, $issues);
+	if (!is_null($comment)) $changes["comment"] = $comment === "" ? null : $comment;
 	// the same values and issues as POST /account; the part of the type not sent is the cycle's own
 	if ((array_key_exists("method", $body) || array_key_exists("temperatureTracking", $body)) && !is_null(user_account_method_id_from_json($body, $issues))) {
 		if (array_key_exists("method", $body)) $changes["method"] = $body["method"];
 		if (array_key_exists("temperatureTracking", $body)) $changes["temperature"] = $body["temperatureTracking"];
 	}
 	if (!$creates && empty(array_diff(array_keys($body), ["lastWriteClientUtc"]))) {
-		$issues[] = input_issue("body", "missing_field", "Send what to change: 'startDate', 'title', 'comment', 'method' or 'temperatureTracking'.");
+		$issues[] = input_issue("body", "missing_field", "Send what to change: 'startDate', 'comment', 'method' or 'temperatureTracking'.");
 	}
 
 	$last_write_client_UTC = input_last_write($body, $issues);
@@ -121,7 +119,7 @@ else {
 		http_error(409, "cycle_exists", "Another cycle of this account starts on this date: nothing was saved. details.id is its id.", ["id" => $saved["id"]]);
 	}
 	if ($saved["outcome"] === "cycle_finished") {
-		http_error(409, "cycle_finished", "The type of a finished cycle (followed by another one, or paused) cannot change: nothing was saved. Its title, comment and start can.");
+		http_error(409, "cycle_finished", "The type of a finished cycle (followed by another one, or paused) cannot change: nothing was saved. Its comment and start can.");
 	}
 
 	$cycle = cycle_get($db, $no_user_account, $saved["id"]);

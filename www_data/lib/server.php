@@ -73,7 +73,6 @@ function server_info(): array {
 			"tokenExpiresInDaysMax" => AUTH_TOKEN_EXPIRES_DAYS_MAX,
 			"dayCommentMaxChars" => DAY_LIMIT_COMMENT_CHARS,
 			"descriptionNameMaxChars" => DAY_LIMIT_DESCRIPTION_CHARS,
-			"cycleTitleMaxChars" => CYCLE_LIMIT_TITLE_CHARS,
 			"cycleCommentMaxChars" => CYCLE_LIMIT_COMMENT_CHARS,
 			"counterStartMax" => DAY_LIMIT_COUNTER_START,
 			"temperatureMin" => DAY_TEMPERATURE_STORABLE_MIN,

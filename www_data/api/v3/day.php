@@ -131,7 +131,7 @@ elseif ($method === "POST") {
 		http_error(409, "stale_write", "This day was written more recently than this change: it was not saved.");
 	}
 	if ($saved["outcome"] === "cycle_has_content") {
-		http_error(409, "cycle_has_content", "This day starts a cycle that has a title or a comment: it was not saved. Delete the cycle (DELETE /cycle/{id}) or empty its texts first; details.cycle is the cycle.", ["cycle" => $saved["current"]]);
+		http_error(409, "cycle_has_content", "This day starts a cycle that has a comment: it was not saved. Delete the cycle (DELETE /cycle/{id}) or empty its comment first; details.cycle is the cycle.", ["cycle" => $saved["current"]]);
 	}
 
 	$is_new = $saved["outcome"] === "created";
@@ -157,7 +157,7 @@ else {
 		http_error(409, "stale_write", "This day was written more recently than this deletion: it was not cleared.");
 	}
 	if ($cleared["outcome"] === "cycle_has_content") {
-		http_error(409, "cycle_has_content", "This day starts a cycle that has a title or a comment: it was not cleared. Delete the cycle (DELETE /cycle/{id}) or empty its texts first; details.cycle is the cycle.", ["cycle" => $cleared["current"]]);
+		http_error(409, "cycle_has_content", "This day starts a cycle that has a comment: it was not cleared. Delete the cycle (DELETE /cycle/{id}) or empty its comment first; details.cycle is the cycle.", ["cycle" => $cleared["current"]]);
 	}
 
 	http_etag($cleared["revision"]);

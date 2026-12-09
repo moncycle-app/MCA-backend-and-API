@@ -141,7 +141,7 @@ function data_day_for_write($db, int $no_user_account, string $date, string $las
 
 // A day checked by day_format_validate(), with its descriptions (created when a name is new), in one transaction, on the condition of
 // $if_match (data_day_for_write()). cycleFirstDay starts a cycle there (with the account's type) or keeps the one that is there; false, or
-// left out, deletes it, unless it holds a title or a comment (cycle_day_refusal()). Answers ["outcome" => "created" | "updated" |
+// left out, deletes it, unless it holds a comment (cycle_day_refusal()). Answers ["outcome" => "created" | "updated" |
 // "stale_write" | "revision_mismatch" | "unknown_label" | "cycle_has_content", "current" => the day as it is, for a revision_mismatch, the
 // cycle as it is, for a cycle_has_content, "field" => the field, for an unknown_label]. A new name in `freeOther` is an unknown_label:
 // nothing is written. The log names the day and the descriptions made, never the ones the day carries (one join would give back what the
@@ -180,7 +180,7 @@ function data_save_day($db, int $no_user_account, string $date, array $day, stri
 }
 
 // The row stays, empty and stamped: that is how the sync tells the other clients the day is gone. A date never written has nothing to
-// clear and logs nothing. The cycle the day starts goes with it, unless it holds a title or a comment (cycle_day_refusal()). On the
+// clear and logs nothing. The cycle the day starts goes with it, unless it holds a comment (cycle_day_refusal()). On the
 // condition of $if_match, as data_save_day(). Answers ["outcome" => "cleared" | "stale_write" | "revision_mismatch" | "cycle_has_content",
 // "revision" => the revision the day is left with (0: no row), "current" => the day as it is, for a revision_mismatch, the cycle as it is,
 // for a cycle_has_content].

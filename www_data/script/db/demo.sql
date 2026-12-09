@@ -119,14 +119,14 @@ VALUES
 	(98,2,CURDATE()+INTERVAL-2 DAY,NULL,'G',NULL,NULL,NULL,1,NULL,NOW()+INTERVAL-2 DAY),
 	(99,2,CURDATE()+INTERVAL-1 DAY,NULL,'G',NULL,NULL,NULL,NULL,NULL,NOW()+INTERVAL-1 DAY);
 
--- The cycles start on these days, with the type of their account; one of each account has a title and a comment. No id: real cycles share the
+-- The cycles start on these days, with the type of their account; one of each account has a comment. No id: real cycles share the
 -- counter (day_timeline keeps 1-99 for the demo, cycle has no such room).
-INSERT INTO `cycle` (`no_user_account`, `no_day`, `nfp_method`, `title`, `comment`, `last_write_client_UTC`)
+INSERT INTO `cycle` (`no_user_account`, `no_day`, `nfp_method`, `comment`, `last_write_client_UTC`)
 VALUES
-	(3,1,3,NULL,NULL,NOW()+INTERVAL-49 DAY),
-	(3,25,3,'Cycle de la rentrée','Reprise du rythme habituel après les vacances.',NOW()+INTERVAL-25 DAY),
-	(2,50,2,'Premier cycle noté','Les observations de la soirée sont notées le lendemain matin.',NOW()+INTERVAL-50 DAY),
-	(2,75,2,NULL,NULL,NOW()+INTERVAL-25 DAY);
+	(3,1,3,NULL,NOW()+INTERVAL-49 DAY),
+	(3,25,3,'Reprise du rythme habituel après les vacances.',NOW()+INTERVAL-25 DAY),
+	(2,50,2,'Les observations de la soirée sont notées le lendemain matin.',NOW()+INTERVAL-50 DAY),
+	(2,75,2,NULL,NOW()+INTERVAL-25 DAY);
 
 INSERT INTO `day_description` (`no_day_description`, `no_user_account`, `name`, `type`, `last_write_client_UTC`)
 VALUES

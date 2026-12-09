@@ -83,7 +83,6 @@ CREATE TABLE `cycle` (
   `no_user_account` bigint(20) unsigned NOT NULL,
   `no_day` bigint(20) unsigned NOT NULL,
   `nfp_method` smallint(5) unsigned NOT NULL,
-  `title` varchar(128) COLLATE utf8mb4_bin DEFAULT NULL,
   `comment` varchar(1024) COLLATE utf8mb4_bin DEFAULT NULL,
   `last_write_client_UTC` timestamp NULL DEFAULT NULL,
   `last_write_db` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE current_timestamp(),

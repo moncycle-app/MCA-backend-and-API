@@ -84,16 +84,16 @@ Also:
   their transaction, whether the write may drop a cycle (`cycle_day_refusal()`, `cycle_has_content`) and then make or delete it
   (`cycle_follow_day()`); `data_sync` adds the cycles whole.
 - **`cycle.php`** the cycles: a row of `cycle` on the `day_timeline` row of its first day (`no_day`, of the same account), a type (an
-  `nfp_method` id, `NFP_METHOD_BY_ID`, as the account's), a title and a comment (null when empty), a `revision`. **The first days of the
-  cycles are known from this table only**: a day row read for the API or an export carries `no_cycle` (and, for the exports, the cycle's type,
-  title and comment) by a `LEFT JOIN cycle` of its query, never one query per day. `cycle_to_json`, `cycle_finished_ids` (finished: a later
+  `nfp_method` id, `NFP_METHOD_BY_ID`, as the account's), a comment (null when empty; a cycle has no title), a `revision`. **The first days of the
+  cycles are known from this table only**: a day row read for the API or an export carries `no_cycle` (and, for the exports, the cycle's type
+  and comment) by a `LEFT JOIN cycle` of its query, never one query per day. `cycle_to_json`, `cycle_finished_ids` (finished: a later
   cycle exists, or one of its days is paused; else it is the current one), `cycle_list` / `cycle_get`, `cycle_save` (`POST /api/v3/cycle`:
   create, partial update, move; a new cycle takes the account's type of that moment; a finished cycle's type is frozen: `cycle_finished`),
   `cycle_delete`, `cycle_for_write` (the account lock, then the revision or the clocks, as `data_day_for_write`: both use
   `input_if_match_holds()` and `date_write_is_stale()`), the day side (`cycle_day_refusal`, `cycle_follow_day`, which the NFP import calls
   too) and `cycle_follow_account` (`user_account_update()`: the current cycle takes the account's new type, in its transaction). A cycle
   made, moved or deleted stamps its first day(s) (`db_querie_update_day_timeline_touch()`): their `cycleFirstDay` changed, and the sync then
-  sends the days after them (`data_cycle_tails()`). A title, a comment or a type changes no day. `cycle.php` requires neither `data.php` nor
+  sends the days after them (`data_cycle_tails()`). A comment or a type changes no day. `cycle.php` requires neither `data.php` nor
   `user_account.php`, which both require it.
 - **`day_format.php`** a day in its shapes: DB columns to and from the JSON day (`day_format_to_json` / `_from_json`), and the
   rules to store one (`day_format_validate`, `_fc_code`, `_fc_mucus_letters`, `_clean_text`, `_time`). `day_format_clean_text()` is the
@@ -106,12 +106,12 @@ Also:
   It knows nothing of cycles but the read `cycleFirstDay` (the row's `no_cycle`); writing one is `lib/cycle.php`'s.
 - **`nfp_format.php`, `nfp_export.php`, `nfp_import.php`** the NFP interchange format (vocabulary helpers, the JSON Schema
   `NFP_FILE_SCHEMA`, normalising of older variants), the file out, and the four-stage import (parse, schema, plan, write; the plan is
-  built from small steps that add to one report array). Each cycle of the file has its own `method` (its type), `title` and `comment`; the
+  built from small steps that add to one report array). Each cycle of the file has its own `method` (its type) and `comment`; the
   import gives a stored cycle its type from them (`nfp_import_cycle_type()`), and the cycles follow the days it writes (`cycle_follow_day()`).
 - **`doc.php`, `doc_export.php`, `doc_csv.php`, `doc_pdf.php`, `doc_mucus.php`, `doc_fc.php`** the CSV and PDF exports: the shared display
   rule, and what a day's stamp says when it has no colour (`doc_day_stamp_state()`: paused, `not_observed` = "?", `not_filled` = "!": no row for
   the date, or a row with nothing on it); the front door (`doc_export_days`, `doc_export_pdf`, which takes the account's language); **each
-  cycle is drawn on the chart of its own type**: every export day carries `cycleNfpMethod` (and its cycle's `cycleTitle` / `cycleComment` on
+  cycle is drawn on the chart of its own type**: every export day carries `cycleNfpMethod` (and its cycle's `cycleComment` on
   its first day), `doc_export_pdf()` cuts the days into runs of one type (`doc_export_runs()`) and draws each run on its chart, into one
   `DocPdf` whose page format changes with the run (`DocPdf::UseFormat()`, `DOC_MUCUS_PAGE`, `DOC_FC_PAGE`), and the CSV has the columns of the
   types present (`doc_csv_columns()`); the CSV and

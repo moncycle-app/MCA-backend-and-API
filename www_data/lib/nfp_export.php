@@ -73,28 +73,26 @@ function nfp_export_day(array $day): array {
 	return $nfp;
 }
 
-// One cycle of the file. $cycle: its "method" (the format's name of its type: the temperature flag has no place in the format), "title" and
+// One cycle of the file. $cycle: its "method" (the format's name of its type: the temperature flag has no place in the format) and
 // "comment" (null: none, left out). A pause of the observations among its days ends it, which the format says with its end-of-cycle reason.
 function nfp_export_cycle(array $cycle, string $start_date, array $days, bool $paused): array {
 	$file_cycle = ["method" => $cycle["method"], "cycleStartDate" => $start_date];
-	foreach (["title", "comment"] as $field) {
-		if (!is_null($cycle[$field])) $file_cycle[$field] = $cycle[$field];
-	}
+	if (!is_null($cycle["comment"])) $file_cycle["comment"] = $cycle["comment"];
 	if ($paused) $file_cycle["endOfCycleFollowUp"] = NFP_END_OF_CYCLE_PAUSED;
 	return $file_cycle + ["days" => $days];
 }
 
 // What nfp_export_cycle() writes of the cycle a row starts (its cycle_* columns).
 function nfp_export_cycle_of_row(array $row): array {
-	return ["method" => user_account_method_name(intval($row["cycle_nfp_method"])), "title" => $row["cycle_title"], "comment" => $row["cycle_comment"]];
+	return ["method" => user_account_method_name(intval($row["cycle_nfp_method"])), "comment" => $row["cycle_comment"]];
 }
 
-// The cycles of a period, split at each cycle's first day, each with its own type, title and comment; the days before the account's first
+// The cycles of a period, split at each cycle's first day, each with its own type and comment; the days before the account's first
 // cycle are one cycle of the account's method. The period is widened back to the first day of the cycle $start_date is in, so that no cycle
 // is cut in half, and never runs past today. Three queries. $rows_read: the day rows read (a gap is none).
 function nfp_export_cycles($db, string $start_date, string $end_date, array $user_account, ?int &$rows_read = null): array {
 	$no_user_account = intval($user_account["no_user_account"]);
-	$cycle = ["method" => user_account_method_name(intval($user_account["nfp_method"])), "title" => null, "comment" => null];
+	$cycle = ["method" => user_account_method_name(intval($user_account["nfp_method"])), "comment" => null];
 	$cycle_start_date = db_querie_select_cycle_of_date($db, $start_date, $no_user_account)["start_date"] ?? null;
 
 	$rows = db_querie_select_day_timelines_range($db, $cycle_start_date ?? $start_date, date_next_day($end_date), $no_user_account);
