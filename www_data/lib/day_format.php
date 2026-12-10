@@ -22,17 +22,11 @@ declare(strict_types=1);
 require_once __DIR__ . "/http.php";
 require_once __DIR__ . "/input.php";
 
-// The code as the notation writes it, whatever its case; null when it is not one of the field's codes.
-function day_format_fc_code(string $field, string $value): ?string {
-	$code = strtoupper(trim($value));
-	return in_array($code, DAY_FORMAT_FC_CODES[$field], true) ? $code : null;
-}
-
-// The letters in the order they are stored, each once. Null when one is not a letter of the notation.
-function day_format_fc_mucus_letters(array $letters): ?array {
-	$letters = array_map(fn($letter) => is_string($letter) ? strtoupper(trim($letter)) : null, $letters);
-	if (!empty(array_diff($letters, DAY_FORMAT_FC_MUCUS_LETTERS))) return null;
-	return array_values(array_intersect(DAY_FORMAT_FC_MUCUS_LETTERS, $letters));
+// The codes of a FertilityCare field in the order they are stored, each once, whatever their case. Null when one is not a code of the field.
+function day_format_fc_codes(string $field, array $codes): ?array {
+	$codes = array_map(fn($code) => is_string($code) ? strtoupper(trim($code)) : null, $codes);
+	if (!empty(array_diff($codes, DAY_FORMAT_FC_CODES[$field]))) return null;
+	return array_values(array_intersect(DAY_FORMAT_FC_CODES[$field], $codes));
 }
 
 // Line endings as "\n", the control characters (Cc: NUL, BEL, ESC...; they make the CSV unreadable) out but line breaks and tabs (a
@@ -97,23 +91,13 @@ function day_format_validate(array $day, array &$issues): array {
 		elseif (!in_array($day[$field], $vocabulary, true)) $issues[] = input_issue($field, "invalid_value", "'$field' must be one of " . implode(", ", $vocabulary) . ", or null.");
 	}
 
-	foreach (DAY_FORMAT_FC_CODES as $field => $codes) {
-		if (!array_key_exists($field, $day)) continue;
-		if (!is_string($day[$field])) input_wrong_type($issues, $field, $day[$field], "a string (one FertilityCare code) or null");
-		elseif (day_format_filled($day, $field)) {
-			$code = day_format_fc_code($field, $day[$field]);
-			if (is_null($code)) $issues[] = input_issue($field, "invalid_value", "'$field' must be one of " . implode(", ", $codes) . ", or null.");
-			else $day[$field] = $code;
-		}
-	}
-
-	if (array_key_exists('codifiedMucusObservation', $day)) {
-		$letters = $day['codifiedMucusObservation'];
-		if (!is_array($letters) || !array_is_list($letters)) input_wrong_type($issues, 'codifiedMucusObservation', $letters, "a list of strings");
+	foreach (DAY_FORMAT_FC_CODES as $field => $vocabulary) {
+		if (!array_key_exists($field, $day) || is_null($day[$field])) continue;
+		if (!is_array($day[$field]) || !array_is_list($day[$field])) input_wrong_type($issues, $field, $day[$field], "a list of strings");
 		else {
-			$letters = day_format_fc_mucus_letters($letters);
-			if (is_null($letters)) $issues[] = input_issue('codifiedMucusObservation', "invalid_value", "'codifiedMucusObservation' is a list of " . implode(", ", DAY_FORMAT_FC_MUCUS_LETTERS) . ".");
-			else $day['codifiedMucusObservation'] = $letters;
+			$codes = day_format_fc_codes($field, $day[$field]);
+			if (is_null($codes)) $issues[] = input_issue($field, "invalid_value", "'$field' is a list of " . implode(", ", $vocabulary) . ".");
+			else $day[$field] = $codes;
 		}
 	}
 
@@ -175,8 +159,10 @@ function day_format_to_json(array $day): array {
 	foreach ($day['description'] ?? [] as $description) $descriptions[intval($description['type'])][] = $description['name'];
 
 	$fc_codes = [];
-	foreach (DAY_FORMAT_FC_COLUMNS as $field => $column) $fc_codes[$field] = day_format_filled($day, $column) ? $day[$column] : null;
-	$mucus_letters = $day['fc_mucus_observation'] ?? '';   // a SET column reads as "C,K"
+	foreach (DAY_FORMAT_FC_COLUMNS as $field => $column) {
+		$codes = (string) ($day[$column] ?? '');   // a SET column reads as "C,K"
+		$fc_codes[$field] = $codes !== '' ? explode(',', $codes) : [];
+	}
 
 	return array_merge([
 		'date' => $day['date_obs'],
@@ -201,7 +187,6 @@ function day_format_to_json(array $day): array {
 		'lastWriteDb' => http_iso8601($day['last_write_db'] ?? null),
 		'revision' => intval($day['revision'] ?? 0),   // 0: a date with no row
 		'codifiedBleedingBrown' => boolval($day['fc_bleeding_brown'] ?? false),
-		'codifiedMucusObservation' => $mucus_letters !== '' ? explode(',', $mucus_letters) : [],
 	], $fc_codes);
 }
 
@@ -214,14 +199,15 @@ function day_format_stamp_encode(?string $color, bool $baby): string {
 // are names, resolved to ids by lib/data.php; cycleFirstDay is a row of cycle, written by lib/data.php through lib/cycle.php.
 function day_format_from_json(array $json): array {
 	$fc_codes = [];
-	foreach (DAY_FORMAT_FC_COLUMNS as $field => $column) $fc_codes[$column] = day_format_filled($json, $field) ? $json[$field] : null;
-	$mucus_letters = implode(',', $json['codifiedMucusObservation'] ?? []);
+	foreach (DAY_FORMAT_FC_COLUMNS as $field => $column) {
+		$codes = implode(',', $json[$field] ?? []);
+		$fc_codes[$column] = $codes !== '' ? $codes : null;
+	}
 	$has_temperature = isset($json['temperature']) && floatval($json['temperature']) > 0;
 
 	return $fc_codes + [
 		'stamp' => day_format_stamp_encode($json['stampColor'] ?? null, boolval($json['stampBaby'] ?? false)),
 		'fc_bleeding_brown' => boolval($json['codifiedBleedingBrown'] ?? false),
-		'fc_mucus_observation' => $mucus_letters !== '' ? $mucus_letters : null,
 		'fc_arrow' => DAY_ARROW_GLYPHS[$json['codifiedArrow'] ?? ''] ?? null,
 		'temperature' => $has_temperature ? floatval($json['temperature']) : null,
 		'time_temp_taken' =>$has_temperature && !empty($json['temperatureTime']) ? trim($json['temperatureTime']) : null,

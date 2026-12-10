@@ -101,8 +101,11 @@ Also:
   `\n`, the controls (`\p{Cc}`) out but `\n` and `\t`, trimmed; nothing else (format characters such as the emoji joiner U+200D, private use and
   unassigned code points are text; no normalisation), as "Texts you send" in the YAML says. The only file that knows the packed
   `stamp` and the `fc_*` columns: the FertilityCare note is never one string in the database or the API (`fc_bleeding`, `fc_bleeding_brown`,
-  `fc_mucus_sensation`, `fc_mucus_observation`, `fc_number_observations`, `fc_pain`). The NFP file is where the parts of bleeding and the
-  mucus letters are written together, and nowhere else (`nfp_format_bleeding_note`, `nfp_format_note_to_day`); the CSV and the PDF read that.
+  `fc_mucus_sensation`, `fc_mucus_observation`, `fc_number_observations`, `fc_pain`). Each part but brown is a list of codes (a SET column, a JSON
+  array): any number, even where the notation wants one, because a user's note is theirs and a wrong one is stored all the same
+  (`day_format_fc_codes`, `DAY_FORMAT_FC_CODES`; only a code outside the notation is refused). The NFP file is where the parts of bleeding and
+  the codes of a part are written together, one string each, and nowhere else (`nfp_format_bleeding_note`, `nfp_format_join_codes`,
+  `nfp_format_split_codes`, `nfp_format_note_to_day`); the CSV and the PDF read that.
   It knows nothing of cycles but the read `cycleFirstDay` (the row's `no_cycle`); writing one is `lib/cycle.php`'s.
 - **`nfp_format.php`, `nfp_export.php`, `nfp_import.php`** the NFP interchange format (vocabulary helpers, the JSON Schema
   `NFP_FILE_SCHEMA`, normalising of older variants), the file out, and the four-stage import (parse, schema, plan, write; the plan is

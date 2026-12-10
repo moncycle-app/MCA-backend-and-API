@@ -50,10 +50,10 @@ function nfp_export_day(array $day): array {
 	if (!empty($day['stampBaby'])) $nfp['stampBaby'] = true;
 	$notes = [
 		'codifiedBleedingObservation' => nfp_format_bleeding_note($day),
-		'codifiedMucusSensation' => $day['codifiedMucusSensation'] ?? null,
-		'codifiedMucusObservation' => implode('', $day['codifiedMucusObservation'] ?? []),
-		'codifiedNumberObservations' => $day['codifiedNumberObservations'] ?? null,
-		'codifiedPainObservations' => $day['codifiedPainObservations'] ?? null,
+		'codifiedMucusSensation' => nfp_format_join_codes($day['codifiedMucusSensation'] ?? []),
+		'codifiedMucusObservation' => nfp_format_join_codes($day['codifiedMucusObservation'] ?? []),
+		'codifiedNumberObservations' => nfp_format_join_codes($day['codifiedNumberObservations'] ?? []),
+		'codifiedPainObservations' => nfp_format_join_codes($day['codifiedPainObservations'] ?? []),
 		'codifiedArrow' => $day['codifiedArrow'] ?? null,
 	];
 	foreach ($notes as $field => $note) {

@@ -541,6 +541,16 @@ function db_querie_update_day_timeline_fc_parts($db, int $no_day, array $parts):
 	);
 }
 
+// Text added under the comment of a day (after a line break; alone when there is none), the day stamped so that a sync sends it. Only for
+// the migration from v15 to v16: the comment is 256 characters there, widened to 512 before, so what is added always fits.
+function db_querie_update_day_timeline_comment_append($db, int $no_day, string $text): int {
+	return db_ops_exec($db,
+		"UPDATE day_timeline SET comment = CONCAT_WS('\n', NULLIF(comment, ''), :text), last_write_db = CURRENT_TIMESTAMP
+		WHERE no_day = :no_day",
+		["text" => $text, "no_day" => $no_day]
+	);
+}
+
 // Cycles: a row of cycle on the day_timeline row of its first day; a cycle runs to the day before the next one. An account has about 13 a
 // year: its cycles are read by the key user_account, each joined to its first day by the primary key of day_timeline.
 

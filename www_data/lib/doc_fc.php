@@ -323,11 +323,16 @@ function doc_fc_draw_cell(DocPdf $pdf, ?array $cell, array $grid, float $x, floa
 
 	// bleeding, then mucus: codifiedMucusSensation, codifiedMucusObservation and the recurrence
 	// count, "X" written "*"
+	// a note holds as many codes as its author wrote: a long one is made smaller to stay in its cell, never cut
+	$bleeding = $day["codifiedBleedingObservation"] ?? '';
 	$pdf->UseStyle('fc.cell', $text_color);
+	$pdf->ShrinkToFit($bleeding, $w);
 	$pdf->SetXY($x, $row_y(3));
-	$pdf->Cell($w, $line_h, $day["codifiedBleedingObservation"] ?? '', 'B', 0, 'C');
+	$pdf->Cell($w, $line_h, $bleeding, 'B', 0, 'C');
 	$mucus = ($day["codifiedMucusSensation"] ?? '') . ($day["codifiedMucusObservation"] ?? '')
 		. str_ireplace('X', '*', $day["codifiedNumberObservations"] ?? '');
+	$pdf->UseStyle('fc.cell', $text_color);
+	$pdf->ShrinkToFit($mucus, $w);
 	$pdf->SetXY($x, $row_y(4));
 	$pdf->Cell($w, $line_h, $mucus, 'B', 0, 'C');
 
@@ -340,13 +345,18 @@ function doc_fc_draw_cell(DocPdf $pdf, ?array $cell, array $grid, float $x, floa
 		$pdf->UseStyle('fc.arrow', $text_color);
 		$pdf->Cell($w / 4, $line_h, $arrow, 'B', 0, 'R');
 		$pdf->UseStyle('fc.cell', $text_color);
+		$pdf->ShrinkToFit($other, $w / 4 * 3);
 		$pdf->Cell($w / 4 * 3, $line_h, $other, 'B', 0, 'L');
 	}
 	elseif ($arrow !== '') {
 		$pdf->UseStyle('fc.arrow', $text_color);
 		$pdf->Cell($w, $line_h, $arrow, 'B', 0, 'C');
 	}
-	else $pdf->Cell($w, $line_h, $other, 'B', 0, 'C');
+	else {
+		$pdf->UseStyle('fc.cell', $text_color);
+		$pdf->ShrinkToFit($other, $w);
+		$pdf->Cell($w, $line_h, $other, 'B', 0, 'C');
+	}
 
 	if ($grid["temperature"]) {
 		$temperature = '';

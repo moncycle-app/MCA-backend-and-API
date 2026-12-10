@@ -142,30 +142,51 @@ JSON;
 // set" as null.
 
 // A file holds the flow and the brown bleeding in one field, the way every earlier export wrote them: "VLB", "MB", "B", and "BL" for a
-// light brown bleeding.
+// light brown bleeding. Several flows are written one after the other ("HMB"), as the other parts' codes are (nfp_format_join_codes()).
 function nfp_format_bleeding_note(array $day): string {
-	$flow = $day['codifiedBleedingObservation'] ?? '';
+	$flows = $day['codifiedBleedingObservation'] ?? [];
 	$brown = !empty($day['codifiedBleedingBrown']) ? 'B' : '';
-	return $flow === 'L' ? $brown . 'L' : $flow . $brown;
+	return $flows === ['L'] ? $brown . 'L' : implode('', $flows) . $brown;
 }
 
-// A FertilityCare note of a file as the fields of the JSON day it fills; null when it is outside the notation. The spec's spellings are
-// read too: "Br" for B, "C/K" for C and K, lower case.
+// The codes of a part written one after the other, as a file says them: "10DL", "X1X2", "APLAP".
+function nfp_format_join_codes(array $codes): string {
+	return implode('', $codes);
+}
+
+// A file's string as the codes of the field it holds, in the order they are stored; null when something in it is no code of the field.
+// Longest code first at each place: the codes of one field never make another when written one after the other. Spaces, "/" and ","
+// between the codes are read as nothing ("C/K" is C and K).
+function nfp_format_split_codes(string $field, string $value, array $extra = []): ?array {
+	$vocabulary = [...DAY_FORMAT_FC_CODES[$field], ...$extra];
+	usort($vocabulary, fn($a, $b) => strlen($b) <=> strlen($a));
+	$rest = preg_replace('/[\s\/,]+/', '', strtoupper($value));
+	$found = [];
+	while ($rest !== '') {
+		$code = null;
+		foreach ($vocabulary as $candidate) {
+			if (str_starts_with($rest, $candidate)) {
+				$code = $candidate;
+				break;
+			}
+		}
+		if (is_null($code)) return null;
+		$found[] = $code;
+		$rest = substr($rest, strlen($code));
+	}
+	return $found;
+}
+
+// A FertilityCare note of a file as the fields of the JSON day it fills; null when something in it is outside the notation. The spec's
+// spellings are read too: "Br" for B, "C/K" for C and K, lower case. Any number of codes, in any order.
 function nfp_format_note_to_day(string $field, string $value): ?array {
-	$note = strtoupper(trim($value));
-	if ($field === 'codifiedMucusObservation') {
-		$letters = day_format_fc_mucus_letters(str_split(str_replace('/', '', $note)));
-		return is_null($letters) ? null : [$field => $letters];
-	}
-	if ($field === 'codifiedBleedingObservation') {
-		if (!preg_match('/^(VH|VL|H|M|L)?(BR?)?$/', $note === 'BL' ? 'LB' : $note, $parts)) return null;
-		$fields = [];
-		if (($parts[1] ?? '') !== '') $fields[$field] = $parts[1];
-		if (($parts[2] ?? '') !== '') $fields['codifiedBleedingBrown'] = true;
-		return $fields;
-	}
-	$code = day_format_fc_code($field, $note);
-	return is_null($code) ? null : [$field => $code];
+	$codes = nfp_format_split_codes($field, $value, $field === 'codifiedBleedingObservation' ? ['BR', 'B'] : []);
+	if (is_null($codes)) return null;
+	if ($field !== 'codifiedBleedingObservation') return [$field => day_format_fc_codes($field, $codes)];
+
+	$fields = [$field => day_format_fc_codes($field, array_diff($codes, ['BR', 'B']))];
+	if (!empty(array_intersect($codes, ['BR', 'B']))) $fields['codifiedBleedingBrown'] = true;
+	return $fields;
 }
 
 function nfp_format_get(mixed $holder, string $key): mixed {

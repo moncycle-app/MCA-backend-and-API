@@ -2069,12 +2069,12 @@ paths:
         | `freeOther` | array of string (max 256 each) | **Deprecated.** Cervical mucus: older labels with no type, existing names only. Encourage the user to migrate them to `sensation` or `observation`. |
         | `temperature` | number or null (0 to 99.99) | Basal body temperature. `0` means none. |
         | `temperatureTime` | string or null (`hh:mm:ss`) | When it was taken. Ignored without a `temperature`. |
-        | `codifiedBleedingObservation` | string or null | FertilityCare, the flow: `VH`, `H`, `M`, `L`, `VL`. |
+        | `codifiedBleedingObservation` | array of string | FertilityCare, the flows of the day, among `VH`, `H`, `M`, `L`, `VL`: any number, even where the notation wants one. |
         | `codifiedBleedingBrown` | boolean | FertilityCare: brown or black bleeding (`B`), with a flow or without one. |
-        | `codifiedMucusSensation` | string or null | FertilityCare: `0`, `2`, `2W`, `4`, `6`, `8`, `10`, `10DL`, `10SL`, `10WL`. |
+        | `codifiedMucusSensation` | array of string | FertilityCare, among `0`, `2`, `2W`, `4`, `6`, `8`, `10`, `10DL`, `10SL`, `10WL`: any number. |
         | `codifiedMucusObservation` | array of string | FertilityCare: the letters of the day, among `B`, `C`, `G`, `K`, `P`, `Y`, `R`, `L` (`C/K` is `C` and `K`). |
-        | `codifiedNumberObservations` | string or null | FertilityCare: `X1`, `X2`, `X3`, `AD`. |
-        | `codifiedPainObservations` | string or null | FertilityCare: `AP`, `RAP`, `LAP`. |
+        | `codifiedNumberObservations` | array of string | FertilityCare, among `X1`, `X2`, `X3`, `AD`: any number. |
+        | `codifiedPainObservations` | array of string | FertilityCare, among `AP`, `RAP`, `LAP`: any number. |
         | `codifiedArrow` | `Up`, `Down`, `Right` or null | FertilityCare: the arrow drawn on the chart. |
         | `comment` | string (max 512) | Free note, cleaned ("Texts you send"). |
         | `lastWriteClientUtc` | string or null (RFC 3339) | Your clock; decides which of two writes is the latest (when no `If-Match` is sent). |
@@ -2110,7 +2110,7 @@ paths:
                 summary: FertilityCare — codes (POST /day/2026-03-12)
                 value:
                   stampColor: Green
-                  codifiedMucusSensation: "10WL"
+                  codifiedMucusSensation: ["10WL"]
                   codifiedMucusObservation: [C, K]
                   codifiedArrow: Up
       responses:
@@ -2828,7 +2828,7 @@ paths:
         `NfpCycle`). Re-importing an exported file reproduces the account, with these normalisations of the FertilityCare
         notation: `Br` becomes `B`, `x1`/`x2`/`x3` become uppercase, `C/K` becomes `CK`. The file holds the flow and the brown
         bleeding in its one field `codifiedBleedingObservation` (`VLB`, `MB`, `B`, and `BL` for `L` with brown), the mucus letters
-        as one string (`CK`). The CSV and the PDF write them the same way. The labels with no type yet
+        as one string (`CK`), and the codes of any other part one after the other (`HMB`, `21010DL`, `X1AD`, `APLAP`). The CSV and the PDF write them the same way. The labels with no type yet
         (`freeOther`) have no field in the file: they are written in the day's `comments` and come back as part of the comment.
       parameters:
         - name: format
@@ -3292,10 +3292,10 @@ components:
                   revision: 5
                   codifiedBleedingBrown: false
                   codifiedMucusObservation: []
-                  codifiedBleedingObservation: null
-                  codifiedMucusSensation: null
-                  codifiedNumberObservations: null
-                  codifiedPainObservations: null
+                  codifiedBleedingObservation: []
+                  codifiedMucusSensation: []
+                  codifiedNumberObservations: []
+                  codifiedPainObservations: []
 
     CycleRevisionMismatch:
       description: |-
@@ -3862,25 +3862,29 @@ components:
           example: "06:45:00"
 
         codifiedBleedingObservation:
-          type: string
-          nullable: true
-          enum: [VH, H, M, L, VL]
+          type: array
+          items:
+            type: string
+            enum: [VH, H, M, L, VL]
           description: |-
-            **FertilityCare only.** The flow: `VH` very heavy, `H` heavy, `M` moderate, `L` light, `VL` very light (spotting).
-            Brown bleeding is `codifiedBleedingBrown`.
-          example: VL
+            **FertilityCare only.** The flows of the day: `VH` very heavy, `H` heavy, `M` moderate, `L` light, `VL` very light (spotting).
+            Any number, each once, always answered in this order, even where the notation wants a single one: the note is the user's, and a
+            note that breaks the notation is stored all the same. Empty when there is none. Brown bleeding is `codifiedBleedingBrown`.
+          example: [VL]
         codifiedBleedingBrown:
           type: boolean
           description: "**FertilityCare only.** Brown or black bleeding (`B`), with a flow (`VLB` on a chart) or without one."
           example: true
         codifiedMucusSensation:
-          type: string
-          nullable: true
-          enum: ["0", "2", "2W", "4", "6", "8", "10", "10DL", "10SL", "10WL"]
+          type: array
+          items:
+            type: string
+            enum: ["0", "2", "2W", "4", "6", "8", "10", "10DL", "10SL", "10WL"]
           description: |-
-            **FertilityCare only.** The appearance and stretch of the discharge, one code: `0` dry, `2` damp, `2W` wet, `4` shiny (all
-            without lubrication), `6`, `8`, `10` the stretch, `10DL`, `10SL`, `10WL` damp, shiny, wet with lubrication.
-          example: "10"
+            **FertilityCare only.** The appearance and stretch of the discharge: `0` dry, `2` damp, `2W` wet, `4` shiny (all
+            without lubrication), `6`, `8`, `10` the stretch, `10DL`, `10SL`, `10WL` damp, shiny, wet with lubrication. Any number, each
+            once, always answered in this order. Empty when there is none.
+          example: ["10"]
         codifiedMucusObservation:
           type: array
           items:
@@ -3891,17 +3895,19 @@ components:
             (white), `G` gummy, `K` clear, `P` pasty, `Y` yellow, `R` red, `L` lubricative. `C/K` is `C` and `K`. Empty when there is none.
           example: [K, L]
         codifiedNumberObservations:
-          type: string
-          nullable: true
-          enum: [X1, X2, X3, AD]
-          description: "**FertilityCare only.** How often the day's most fertile sign was seen: once, twice, three times, all day."
-          example: X2
+          type: array
+          items:
+            type: string
+            enum: [X1, X2, X3, AD]
+          description: "**FertilityCare only.** How often the day's most fertile sign was seen: once, twice, three times, all day. Any number, each once, always answered in this order. Empty when there is none."
+          example: [X2]
         codifiedPainObservations:
-          type: string
-          nullable: true
-          enum: [AP, RAP, LAP]
-          description: "**FertilityCare only.** One of `AP`, `RAP`, `LAP`."
-          example: AP
+          type: array
+          items:
+            type: string
+            enum: [AP, RAP, LAP]
+          description: "**FertilityCare only.** `AP`, `RAP`, `LAP`: any number, each once, always answered in this order. Empty when there is none."
+          example: [AP]
         codifiedArrow:
           type: string
           nullable: true
@@ -4340,7 +4346,8 @@ components:
           type: string
           maxLength: 32
           description: |-
-            **FertilityCare:** `VH`, `H`, `M`, `L`, `VL`, `Br` (stored as `B`). A flow and brown come together (`VLB`, `MB`, `LB` or `BL`).
+            **FertilityCare:** `VH`, `H`, `M`, `L`, `VL`, `Br` (stored as `B`). A flow and brown come together (`VLB`, `MB`, `LB` or `BL`);
+            several flows are written one after the other (`HMB`).
 
             **Other methods:** *narrowed.* A value becomes a **Red stamp** when the day has no `stampColor`, and is
             reported otherwise (how a `symptothermic_fr` `Traces`/`Medium`/`Heavy` is kept).
@@ -4349,7 +4356,7 @@ components:
           type: string
           maxLength: 32
           description: |-
-            **FertilityCare:** `0`, `2`, `2W`, `4`, `6`, `8`, `10`, `10DL`, `10SL`, `10WL`. A number is read as the string of the same number.
+            **FertilityCare:** `0`, `2`, `2W`, `4`, `6`, `8`, `10`, `10DL`, `10SL`, `10WL`, several one after the other (`210DL`). A number is read as the string of the same number.
             *Not stored for other methods.*
           example: "10DL"
         codifiedMucusObservation:
@@ -4362,12 +4369,12 @@ components:
         codifiedNumberObservations:
           type: string
           maxLength: 16
-          description: '**FertilityCare:** `x1`, `x2`, `x3`, `AD`, exported uppercase. The numbers `1`, `2`, `3` are read as `x1`, `x2`, `x3`.'
+          description: '**FertilityCare:** `x1`, `x2`, `x3`, `AD`, exported uppercase, several one after the other (`X1AD`). The numbers `1`, `2`, `3` are read as `x1`, `x2`, `x3`.'
           example: X2
         codifiedPainObservations:
           type: string
           maxLength: 16
-          description: "**FertilityCare:** `AP`, `RAP`, `LAP`."
+          description: "**FertilityCare:** `AP`, `RAP`, `LAP`, several one after the other (`APLAP`)."
           example: AP
         codifiedArrow:
           type: string

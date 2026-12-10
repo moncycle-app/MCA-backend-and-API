@@ -104,8 +104,8 @@ class Import(ApiTest):
 
     def test_a_file_writes_the_parts_of_a_fertilitycare_note_as_the_format_has_them(self):
         a = Account(method=3)
-        a.post("day/2026-09-20", {"cycleFirstDay": True, "codifiedBleedingObservation": "VL", "codifiedBleedingBrown": True, "codifiedMucusSensation": "0"})
-        a.post("day/2026-09-21", {"codifiedBleedingObservation": "L", "codifiedBleedingBrown": True, "codifiedMucusObservation": ["K", "C"]})
+        a.post("day/2026-09-20", {"cycleFirstDay": True, "codifiedBleedingObservation": ["VL"], "codifiedBleedingBrown": True, "codifiedMucusSensation": ["0"]})
+        a.post("day/2026-09-21", {"codifiedBleedingObservation": ["L"], "codifiedBleedingBrown": True, "codifiedMucusObservation": ["K", "C"]})
         a.post("day/2026-09-22", {"codifiedBleedingBrown": True})
         days = a.get("export/nfp" + FROM_TO).json["cycles"][0]["days"]
         self.assertEqual((days[0]["codifiedBleedingObservation"], days[0]["codifiedMucusSensation"]), ("VLB", "0"))
@@ -117,8 +117,22 @@ class Import(ApiTest):
 
     def test_a_file_this_app_exports_gives_back_each_part_of_a_fertilitycare_note(self):
         src = Account(method=3)
-        src.post("day/2026-09-20", {"cycleFirstDay": True, "codifiedBleedingObservation": "L", "codifiedBleedingBrown": True, "codifiedMucusSensation": "10WL",
-                                    "codifiedMucusObservation": ["K", "L"], "codifiedNumberObservations": "AD", "codifiedPainObservations": "LAP"})
+        src.post("day/2026-09-20", {"cycleFirstDay": True, "codifiedBleedingObservation": ["L"], "codifiedBleedingBrown": True, "codifiedMucusSensation": ["10WL"],
+                                    "codifiedMucusObservation": ["K", "L"], "codifiedNumberObservations": ["AD"], "codifiedPainObservations": ["LAP"]})
+
+    def test_a_file_carries_several_codes_of_a_part_one_after_the_other_and_an_import_splits_them_again(self):
+        src = Account(method=3)
+        src.post("day/2026-09-20", {"cycleFirstDay": True, "codifiedBleedingObservation": ["VH", "M"], "codifiedBleedingBrown": True, "codifiedMucusSensation": ["2", "10DL", "10"],
+                                    "codifiedNumberObservations": ["X1", "AD"], "codifiedPainObservations": ["AP", "LAP"]})
+        file = src.get("export/nfp" + FROM_TO).json
+        day = file["cycles"][0]["days"][0]
+        self.assertEqual((day["codifiedBleedingObservation"], day["codifiedMucusSensation"], day["codifiedNumberObservations"], day["codifiedPainObservations"]),
+                         ("VHMB", "210" + "10DL", "X1AD", "APLAP"))
+        dst = Account(method=3)
+        self.assertStatus(dst.post("import", file), 200)
+        want, got = src.get("day/2026-09-20").data, dst.get("day/2026-09-20").data
+        for key in ("codifiedBleedingObservation", "codifiedBleedingBrown", "codifiedMucusSensation", "codifiedNumberObservations", "codifiedPainObservations"):
+            self.assertEqual(got[key], want[key], key)
         dst = Account(method=3)
         self.assertStatus(dst.post("import", src.get("export/nfp" + FROM_TO).json), 200)
         want, got = src.get("day/2026-09-20").data, dst.get("day/2026-09-20").data
@@ -129,26 +143,26 @@ class Import(ApiTest):
         f = Account(method=3)
         f.post("day/2026-09-20", {"cycleFirstDay": True, "stampColor": "Red"})
         file = f.get("export/nfp" + FROM_TO).json
-        for note, flow, brown in (("VLB", "VL", True), ("BL", "L", True), ("LB", "L", True), ("Br", None, True), ("vl", "VL", False)):
+        for note, flow, brown in (("VLB", ["VL"], True), ("BL", ["L"], True), ("LB", ["L"], True), ("Br", [], True), ("vl", ["VL"], False), ("m h", ["H", "M"], False)):
             with self.subTest(note=note):
                 file["cycles"][0]["days"][0].update({"codifiedBleedingObservation": note, "codifiedMucusObservation": "C/K", "codifiedNumberObservations": "x2"})
                 dst = Account(method=3)
                 self.assertStatus(dst.post("import", file), 200)
                 d = dst.get("day/2026-09-20").data
                 self.assertEqual((d["codifiedBleedingObservation"], d["codifiedBleedingBrown"]), (flow, brown))
-                self.assertEqual((d["codifiedMucusObservation"], d["codifiedNumberObservations"]), (["C", "K"], "X2"))
+                self.assertEqual((d["codifiedMucusObservation"], d["codifiedNumberObservations"]), (["C", "K"], ["X2"]))
 
     def test_a_note_of_a_file_outside_the_notation_is_reported_and_the_day_is_kept(self):
         f = Account(method=3)
         f.post("day/2026-09-20", {"cycleFirstDay": True, "stampColor": "Red"})
         file = f.get("export/nfp" + FROM_TO).json
-        file["cycles"][0]["days"][0]["codifiedBleedingObservation"] = "HM"
+        file["cycles"][0]["days"][0]["codifiedBleedingObservation"] = "HQ"
         dst = Account(method=3)
         r = dst.post("import", file)
         self.assertStatus(r, 200)
-        self.assertIn("codifiedBleedingObservation 'HM'", json.dumps(r.data))
+        self.assertIn("codifiedBleedingObservation 'HQ'", json.dumps(r.data))
         d = dst.get("day/2026-09-20").data
-        self.assertEqual((d["stampColor"], d["codifiedBleedingObservation"]), ("Red", None))
+        self.assertEqual((d["stampColor"], d["codifiedBleedingObservation"]), ("Red", []))
 
     def test_a_dry_run_writes_nothing(self):
         f = account_with_a_cycle().get("export/nfp" + FROM_TO).json
@@ -202,8 +216,8 @@ def account_with_two_types():
     a = Account(method=1)
     a.post("day/2026-09-01", {"cycleFirstDay": True, "stampColor": "Red", "freeMucusSensation": ["dry"], "temperature": 36.4})
     a.post("day/2026-09-02", {"stampColor": "Green", "temperature": 36.5})
-    a.post("day/2026-09-20", {"cycleFirstDay": True, "stampColor": "Red", "codifiedBleedingObservation": "M"})
-    a.post("day/2026-09-21", {"stampColor": "Green", "codifiedMucusSensation": "10", "codifiedMucusObservation": ["K", "L"]})
+    a.post("day/2026-09-20", {"cycleFirstDay": True, "stampColor": "Red", "codifiedBleedingObservation": ["M"]})
+    a.post("day/2026-09-21", {"stampColor": "Green", "codifiedMucusSensation": ["10"], "codifiedMucusObservation": ["K", "L"]})
     a.post("account", {"method": "fertilityCare", "temperatureTracking": False})
     first, second = sorted(a.get("cycle").data, key=lambda c: c["startDate"])
     a.post("cycle/%d" % first["id"], {"comment": "=summer"})
@@ -223,6 +237,14 @@ class CyclesInFiles(ApiTest):
         self.assertStatus(r, 200)
         self.assertIn(b"0 0 595.28 841.89", r.body)    # A4 portrait: the cervical mucus chart, the first page...
         self.assertIn(b"1190.55 841.89", r.body)       # ... then A3 landscape: the FertilityCare grid
+
+    def test_a_pdf_and_a_csv_hold_a_note_with_many_codes_in_each_part(self):
+        a = Account(method=3)
+        a.post("day/2026-09-20", {"cycleFirstDay": True, "codifiedBleedingObservation": ["VH", "H", "M", "L", "VL"], "codifiedBleedingBrown": True,
+                                  "codifiedMucusSensation": ["0", "10WL", "10SL", "10DL"], "codifiedNumberObservations": ["X1", "X2", "X3", "AD"],
+                                  "codifiedPainObservations": ["AP", "RAP", "LAP"]})
+        self.assertStatus(a.get("export/pdf" + FROM_TO), 200)
+        self.assertIn(";0" + "10DL10SL10WL;", a.get("export/csv" + FROM_TO).body.decode())
 
     def test_a_pdf_of_one_type_is_the_chart_of_that_type_alone(self):
         r = account_with_a_cycle(method=3).get("export/pdf" + FROM_TO)

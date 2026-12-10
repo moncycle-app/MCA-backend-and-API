@@ -30,8 +30,8 @@ require_once __DIR__ . "/nfp_format.php";
 require_once __DIR__ . "/res.php";
 require_once __DIR__ . "/user_account.php";
 
-// The days of [$start_date, $end_date], oldest first, each day_format_to_json()'s with the NFP names and shapes of four fields
-// (mucusNotObserved; comments, codifiedBleedingObservation and codifiedMucusObservation: one string each), isGap false, and of its cycle:
+// The days of [$start_date, $end_date], oldest first, each day_format_to_json()'s with the NFP names and shapes of some fields
+// (mucusNotObserved; comments and the five codified* lists of codes: one string each, the codes one after the other), isGap false, and of its cycle:
 // cycleNfpMethod (the type, an nfp_method id, on every day), cycleComment (on its first day; null elsewhere). A date with no
 // row between two recorded days is a gap: the same keys, empty, isGap true; gaps, and the days after the last row, never run past today. The
 // period is exactly the one asked for (not widened to a cycle start, unlike the NFP export): cycleDay counts from the latest cycleFirstDay
@@ -82,7 +82,10 @@ function doc_export_day(array $day, int $nfp_method, array $row = []): array {
 	$day["mucusNotObserved"] = $day["dayNotObserved"];
 	$day["comments"] = $day["comment"];
 	$day["codifiedBleedingObservation"] = nfp_format_bleeding_note($day) ?: null;
-	$day["codifiedMucusObservation"] = implode('', $day["codifiedMucusObservation"]) ?: null;
+	foreach (["codifiedMucusSensation", "codifiedMucusObservation", "codifiedNumberObservations", "codifiedPainObservations"] as $field) {
+		$codes = nfp_format_join_codes($day[$field]);
+		$day[$field] = $codes !== '' ? $codes : null;   // "0" (dry) is a code, not an empty value
+	}
 	unset($day["dayNotObserved"], $day["comment"], $day["codifiedBleedingBrown"], $day["lastWriteClientUtc"], $day["lastWriteDb"], $day["revision"]);   // sync metadata, not content
 	$day["isGap"] = false;
 	return $day;

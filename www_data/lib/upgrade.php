@@ -101,9 +101,9 @@ function upgrade_drop_foreign_keys($db): int {
 }
 
 // The note v15 kept in one string (day_timeline.fc_score) as the columns of v16, the way v15 read it. The tables are written out here and
-// not taken from constants.php: what a v15 string means does not change with the notation of later versions. 'approximated' tells
-// that the string said more than the columns hold: two codes where one fits (the strongest stays: the handbook notes the most fertile
-// sign of the day), or characters no code explains ("12KL" is 2KL, as v15 showed it).
+// not taken from constants.php: what a v15 string means does not change with the notation of later versions. Every code found is kept
+// (a part holds several codes, in the order of the notation). 'unexplained' tells that the string held characters no code explains ("12KL"
+// is 2KL, the 1 is no code): the caller keeps the whole string where the user will read it (the day's comment), nothing is lost.
 function upgrade_fc_score_parts(string $fc_score): array {
 	$rest = strtoupper(trim($fc_score));
 
@@ -121,39 +121,47 @@ function upgrade_fc_score_parts(string $fc_score): array {
 		$rest = str_replace($code, '', $rest);
 	}
 
-	// the lists run from the strongest to the weakest
-	$flows = array_values(array_filter(['VH', 'H', 'M', 'L', 'VL'], fn($code) => $code === 'L' ? $light : isset($found[$code])));
-	$sensations = array_values(array_filter(['10WL', '10SL', '10DL', '10', '8', '6', '4', '2W', '2', '0'], fn($code) => isset($found[$code])));
-	$numbers = array_values(array_filter(['AD', 'X3', 'X2', 'X1'], fn($code) => isset($found[$code])));
-	$pains = array_values(array_filter(['LAP', 'RAP', 'AP'], fn($code) => isset($found[$code])));
-	$letters = array_filter(['C', 'G', 'K', 'P', 'Y', 'R', 'L'], fn($code) => isset($found[$code]));
+	$codes = fn(array $vocabulary, callable $kept) => array_values(array_filter($vocabulary, $kept));
+	$present = fn($code) => isset($found[$code]);
+	$flows = $codes(['VH', 'H', 'M', 'L', 'VL'], fn($code) => $code === 'L' ? $light : $present($code));
+	$sensations = $codes(['0', '2', '2W', '4', '6', '8', '10', '10DL', '10SL', '10WL'], $present);
+	$numbers = $codes(['X1', 'X2', 'X3', 'AD'], $present);
+	$pains = $codes(['AP', 'RAP', 'LAP'], $present);
+	$letters = $codes(['C', 'G', 'K', 'P', 'Y', 'R', 'L'], $present);
 	if (isset($found['B']) && !$brown) array_unshift($letters, 'B');
 
+	$list = fn(array $codes) => !empty($codes) ? implode(',', $codes) : null;
 	return [
-		'fc_bleeding' => $flows[0] ?? null,
+		'fc_bleeding' => $list($flows),
 		'fc_bleeding_brown' => $brown ? 1 : null,
-		'fc_mucus_sensation' => $sensations[0] ?? null,
-		'fc_mucus_observation' => !empty($letters) ? implode(',', $letters) : null,
-		'fc_number_observations' => $numbers[0] ?? null,
-		'fc_pain' => $pains[0] ?? null,
-		'approximated' => max(count($flows), count($sensations), count($numbers), count($pains)) > 1 || trim($rest, " /") !== '',   // the / of a C/K says nothing more
+		'fc_mucus_sensation' => $list($sensations),
+		'fc_mucus_observation' => $list($letters),
+		'fc_number_observations' => $list($numbers),
+		'fc_pain' => $list($pains),
+		'unexplained' => trim($rest, " /") !== '',   // the / of a C/K says nothing more
 	];
 }
 
-// Fills the columns of v16 from fc_score, page by page on the primary key. Answers the days read and the no_day of those approximated.
+// Fills the columns of v16 from fc_score, page by page on the primary key. Answers the days read and the no_day of those with a part no
+// code explains: their original note is added to the day's comment (the user's own words, read as before the migration) and the day is
+// stamped, so that every client reads the new comment.
 function upgrade_split_fc_score($db): array {
 	$read = 0;
-	$approximated = [];
+	$unexplained = [];
 	$after_no_day = 0;
 	while ($rows = db_querie_select_day_timeline_fc_scores($db, $after_no_day, 5000)) {
 		foreach ($rows as $row) {
 			$after_no_day = intval($row["no_day"]);
 			$parts = upgrade_fc_score_parts($row["fc_score"]);
-			if ($parts["approximated"]) $approximated[] = $after_no_day;
-			unset($parts["approximated"]);
+			$is_unexplained = $parts["unexplained"];
+			unset($parts["unexplained"]);
 			db_querie_update_day_timeline_fc_parts($db, $after_no_day, $parts);
+			if ($is_unexplained) {
+				$unexplained[] = $after_no_day;
+				db_querie_update_day_timeline_comment_append($db, $after_no_day, UPGRADE_FC_SCORE_COMMENT . trim($row["fc_score"]));
+			}
 			$read++;
 		}
 	}
-	return ["read" => $read, "approximated" => $approximated];
+	return ["read" => $read, "unexplained" => $unexplained];
 }

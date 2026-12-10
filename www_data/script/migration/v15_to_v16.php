@@ -60,13 +60,16 @@ try {
     $has_fc_score = db_querie_select_column_exists($db, "day_timeline", "fc_score");
     if ($has_fc_score) {
         $db->exec("ALTER TABLE `day_timeline`
-            ADD IF NOT EXISTS `fc_bleeding` varchar(2) COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_score`,
+            ADD IF NOT EXISTS `fc_bleeding` set('VH','H','M','L','VL') COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_score`,
             ADD IF NOT EXISTS `fc_bleeding_brown` tinyint(1) unsigned DEFAULT NULL AFTER `fc_bleeding`,
-            ADD IF NOT EXISTS `fc_mucus_sensation` varchar(4) COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_bleeding_brown`,
+            ADD IF NOT EXISTS `fc_mucus_sensation` set('0','2','2W','4','6','8','10','10DL','10SL','10WL') COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_bleeding_brown`,
             ADD IF NOT EXISTS `fc_mucus_observation` set('B','C','G','K','P','Y','R','L') COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_mucus_sensation`,
-            ADD IF NOT EXISTS `fc_number_observations` varchar(2) COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_mucus_observation`,
-            ADD IF NOT EXISTS `fc_pain` varchar(3) COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_number_observations`,
+            ADD IF NOT EXISTS `fc_number_observations` set('X1','X2','X3','AD') COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_mucus_observation`,
+            ADD IF NOT EXISTS `fc_pain` set('AP','RAP','LAP') COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_number_observations`,
             ALGORITHM=INSTANT");
+        // The note of a day: 512 characters instead of 256, now and not in the .sql: a FertilityCare note that no code explains is added to
+        // the comment below (a varchar that grows within the same length prefix, so INSTANT is not available but INPLACE does not copy the table).
+        $db->exec("ALTER TABLE `day_timeline` MODIFY `comment` varchar(512) COLLATE utf8mb4_bin DEFAULT NULL, ALGORITHM=INPLACE, LOCK=NONE");
     }
 
     // `description` is the label of a day (a sensation, an observation): the tables say so. Here and not in the .sql, because the rows
@@ -97,8 +100,8 @@ try {
         $fc_split = upgrade_split_fc_score($db);
         print($fc_split["read"] . " FertilityCare notes split in columns");
         print(PHP_EOL);
-        foreach ($fc_split["approximated"] as $no_day) {
-            print("day " . $no_day . ": its FertilityCare note said more than the columns hold, the strongest codes were kept");
+        foreach ($fc_split["unexplained"] as $no_day) {
+            print("day " . $no_day . ": its FertilityCare note held a part that is no code, the whole note was added to the day's comment");
             print(PHP_EOL);
         }
     }

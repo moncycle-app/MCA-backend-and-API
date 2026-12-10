@@ -255,9 +255,9 @@ function mail_lifetime(int $minutes): string {
 	};
 }
 
-// The URL of a page of the app with the address filled in.
+// The URL of a screen of the web app (a route of its hash: it has no other page than index.html) with the address filled in.
 function mail_page(string $email, string $page): string {
-	return rtrim(APP_URL, "/") . "/" . $page . "?login_email=" . urlencode($email);
+	return rtrim(APP_URL, "/") . "/#/" . $page . "?login_email=" . urlencode($email);
 }
 
 // A link to that page.
@@ -463,7 +463,7 @@ function mail_send_cycle(array $account, string $first_day, string $last_day, in
 	mail_language($account["language"]);
 	$about = ["pdf" => mail_t("cycle.about_pdf"), "csv" => mail_t("cycle.about_csv"), "nfp" => mail_t("cycle.about_nfp")];
 	$opt_out = mail_t("cycle.opt_out");
-	$settings_url = APP_URL . "settings#notifications";
+	$settings_url = rtrim(APP_URL, "/") . "/#/settings/notifications";
 	$marks = ["first" => $first_day, "last" => $last_day, "n" => $nb_days];
 	$files_html = mail_cycle_file("PDF", "#b03a2e", "#fbeceb", $about["pdf"])
 		. mail_cycle_file("CSV", "#1e824c", "#e4f0ea", $about["csv"])

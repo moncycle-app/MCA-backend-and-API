@@ -126,11 +126,7 @@ ALTER TABLE `user_account`
 DROP IF EXISTS `notification_emails`, DROP IF EXISTS `totp_state`, DROP IF EXISTS `totp_secret`, DROP IF EXISTS `timeline_asc`, DROP IF EXISTS `sponsor`, DROP IF EXISTS `auto_mail_export`,
 ALGORITHM=INPLACE, LOCK=NONE;
 
--- The note of a day: 512 characters instead of 256 (a varchar that grows within the same length prefix, so INSTANT is not available
--- but INPLACE does not copy the table: 512 x 4 bytes needs a 2-byte length prefix, like 256 x 4).
-ALTER TABLE `day_timeline`
-MODIFY `comment` varchar(512) COLLATE utf8mb4_bin DEFAULT NULL,
-ALGORITHM=INPLACE, LOCK=NONE;
+-- (The comment of a day, 512 characters instead of 256, is widened by v15_to_v16.php, before the data steps: they may add to it.)
 
 -- The FertilityCare note was one string that every read had to parse. v15_to_v16.php has added a column per part and filled them.
 ALTER TABLE `day_timeline`

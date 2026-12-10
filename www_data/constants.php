@@ -238,6 +238,8 @@ const UPGRADE_UNVERSIONED_VERSION = 14;
 // Name of the server lock that lets one instance at a time upgrade the database, and how long another waits for it.
 const UPGRADE_LOCK_NAME = "moncycle_upgrade";
 const UPGRADE_LOCK_WAIT_SECONDS = 600;
+// What the migration from v15 puts before a FertilityCare note it could not read whole, in the day's comment (what a user reads: French).
+const UPGRADE_FC_SCORE_COMMENT = "Note FC d'origine : ";
 
 // The names a POST /api/v3/account body may use, and the ones of GET /api/v3/account that the server alone writes (refused if sent).
 // The settings of USER_SETTINGS are accepted by their JSON name too (user_setting_names()).
@@ -489,23 +491,23 @@ const DAY_STAMP_COLOR_CODES = ['Red' => 'R', 'Green' => 'G', 'Yellow' => 'Y'];
 const DAY_ARROW_GLYPHS = ['Up' => "\u{2191}", 'Down' => "\u{2193}", 'Right' => "\u{2192}"];
 
 // The FertilityCare notation (the handbook's table of vaginal discharge recording, plus VH and the pain codes), each part in a column of
-// its own. A field with one code at most => its codes, in the order of the notation.
+// its own. Every part is a list: any number of its codes, even where the notation allows one (a note is the user's, a wrong one is stored
+// all the same), in the order below, which is the order of the SET of its column: changing it needs a migration.
 const DAY_FORMAT_FC_CODES = [
 	'codifiedBleedingObservation' => ['VH', 'H', 'M', 'L', 'VL'],   // the flow; brown (B) is codifiedBleedingBrown, with or without a flow
 	'codifiedMucusSensation' => ['0', '2', '2W', '4', '6', '8', '10', '10DL', '10SL', '10WL'],   // "10DL" is one code of the table, not "10" and letters
+	'codifiedMucusObservation' => ['B', 'C', 'G', 'K', 'P', 'Y', 'R', 'L'],   // colour, consistency, lubrication ("C/K" is C and K)
 	'codifiedNumberObservations' => ['X1', 'X2', 'X3', 'AD'],
 	'codifiedPainObservations' => ['AP', 'RAP', 'LAP'],
 ];
-// The day field of a code above => its column of day_timeline.
+// The day field of a list above => its column of day_timeline (a SET: read as "H,M").
 const DAY_FORMAT_FC_COLUMNS = [
 	'codifiedBleedingObservation' => 'fc_bleeding',
 	'codifiedMucusSensation' => 'fc_mucus_sensation',
+	'codifiedMucusObservation' => 'fc_mucus_observation',
 	'codifiedNumberObservations' => 'fc_number_observations',
 	'codifiedPainObservations' => 'fc_pain',
 ];
-// The letters of codifiedMucusObservation (colour, consistency, lubrication: several on a day; C/K is C and K), in the order they are
-// written: the order of the SET of day_timeline.fc_mucus_observation, so changing it needs a migration.
-const DAY_FORMAT_FC_MUCUS_LETTERS = ['B', 'C', 'G', 'K', 'P', 'Y', 'R', 'L'];
 
 // How many days one GET /api/v3/day reads ("dates=a,b,c", or "from" to "to" both counted).
 const DAY_LIMIT_QUERY_DAYS = 100;
