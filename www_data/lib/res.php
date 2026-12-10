@@ -18,7 +18,6 @@ declare(strict_types=1);
 // The words a user reads, whatever says them (a mail, a PDF): res/lang/<language>/<domain>.php returns [key => string, or a list]. A
 // language is an ACCOUNT_LANGUAGES code; one the app does not have is the default language.
 
-// Every word of one domain in one language.
 function res_words(string $domain, string $language): array {
 	static $words = [];
 	$language = in_array($language, ACCOUNT_LANGUAGES, true) ? $language : ACCOUNT_DEFAULT_LANGUAGE;

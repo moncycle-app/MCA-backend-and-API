@@ -101,10 +101,6 @@ function sec_obfuscate_columns(array $row, array $columns): array {
 	return $row;
 }
 
-// ---------------------------------------------------------------------------
-// Where a write comes from (CSRF)
-// ---------------------------------------------------------------------------
-
 // The request's own host (any scheme: behind a TLS proxy the app sees http), the web app (APP_URL) and WEB_APP_ORIGINS.
 function sec_origin_allowed(string $origin): bool {
 	$origin = strtolower($origin);
@@ -130,10 +126,6 @@ function sec_exit_if_cross_origin(): void {
 
 	if ($refused) http_error(403, "cross_origin_refused", "This request comes from a page that is not allowed to write to this API.");
 }
-
-// ---------------------------------------------------------------------------
-// Two-factor authentication
-// ---------------------------------------------------------------------------
 
 function sec_totp_state_name(mixed $state): string {
 	return is_int($state) ? TOTP_STATE_NAMES[$state] ?? "unknown" : "unknown";
@@ -163,10 +155,6 @@ function sec_totp_code_valid(array $user_account, mixed $code): bool {
 	$totp = TOTP::createFromSecret($user_account["totp_secret"]);
 	return $number > 0 && $totp->verify(str_pad((string) $number, $totp->getDigits(), "0", STR_PAD_LEFT));
 }
-
-// ---------------------------------------------------------------------------
-// Client addresses
-// ---------------------------------------------------------------------------
 
 // The 4 or 16 bytes of an address, an IPv4-mapped IPv6 one ("::ffff:10.0.0.1", from a dual-stack socket) read as IPv4; null if none.
 function sec_ip_packed(?string $ip): ?string {
@@ -220,10 +208,6 @@ function sec_client_ip(): string {
 	}
 	return $peer;
 }
-
-// ---------------------------------------------------------------------------
-// Login throttling by address
-// ---------------------------------------------------------------------------
 
 // Reserves one attempt against the address. Counting then acting lets a burst through, so the row is written first and the count
 // then says whether it fits: of the requests that write, the k-th to commit finds at least k rows. An address already at

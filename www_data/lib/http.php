@@ -92,6 +92,19 @@ function http_error(int $status, string $code, string $message, array $details =
 	http_respond($status, ["error" => $error]);
 }
 
+// The refusal of a guarded write of a day or a cycle (data_day_for_write(), cycle_for_write()): $thing "day" or "cycle", $done "saved",
+// "cleared" or "deleted". One wording for every endpoint, as the contract gives it.
+function http_exit_if_write_refused(array $result, string $thing, string $done): void {
+	$write = $done === "saved" ? "change" : "deletion";
+	if ($result["outcome"] === "revision_mismatch") {
+		http_error(412, "revision_mismatch", "This $thing is no longer the version named by If-Match: it was not $done. details.current is the $thing as it is now.", ["current" => $result["current"]]);
+	}
+	if ($result["outcome"] === "stale_write") http_error(409, "stale_write", "This $thing was written more recently than this $write: it was not $done.");
+	if ($result["outcome"] === "cycle_has_content") {
+		http_error(409, "cycle_has_content", "This day starts a cycle that has a comment: it was not $done. Delete the cycle (DELETE /cycle/{id}) or empty its comment first; details.cycle is the cycle.", ["cycle" => $result["current"]]);
+	}
+}
+
 // HEAD is read as GET by the endpoints, so it is not listed.
 function http_exit_method_not_allowed(array $allowed): never {
 	header("Allow: " . implode(", ", $allowed));

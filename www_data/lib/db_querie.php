@@ -15,21 +15,12 @@
 
 declare(strict_types=1);
 
-// Every SQL statement of the app, one function each: its SQL and its parameters, no business logic. Reads answer a list of rows, one
-// row or null, a column or a value; writes the number of rows changed, inserts the new id. MariaDB, utf8mb4_bin: "=" is exact.
+// MariaDB, utf8mb4_bin: "=" is exact.
 
 require_once __DIR__ . "/db_ops.php";
 
-// ---------------------------------------------------------------------------
-// Schema and locks
-// ---------------------------------------------------------------------------
-
 function db_querie_count_tables($db): int {
 	return intval(db_ops_value($db, "SELECT COUNT(T.TABLE_NAME) FROM information_schema.TABLES AS T WHERE T.TABLE_SCHEMA = DATABASE()"));
-}
-
-function db_querie_exists_table($db, string $table): bool {
-	return intval(db_ops_value($db, "SELECT COUNT(T.TABLE_NAME) FROM information_schema.TABLES AS T WHERE T.TABLE_SCHEMA = DATABASE() AND T.TABLE_NAME = :table", ["table" => $table])) === 1;
 }
 
 // A named lock of the server, held by this connection until db_querie_release_lock() or the end of the connection. DDL does not release it.
@@ -52,7 +43,6 @@ function db_querie_drop_foreign_key($db, string $table, string $name): void {
 	db_ops_exec($db, "ALTER TABLE `$table` DROP FOREIGN KEY `$name`");
 }
 
-// What a migration that can be run again asks before it acts: does this table, this column of the database in use exist?
 function db_querie_select_table_exists($db, string $table): bool {
 	return db_ops_value($db, "SELECT 1 FROM information_schema.TABLES AS t WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_NAME = :table_name", ["table_name" => $table]) !== false;
 }
@@ -64,18 +54,15 @@ function db_querie_select_column_exists($db, string $table, string $column): boo
 	) !== false;
 }
 
-// The rows the v16 foreign keys would refuse, deleted (what ON DELETE CASCADE would have done had the key been there). Each answers a row count.
-// An account that does not exist, or none for a row that needs one:
+// The rows the v16 foreign keys would refuse, deleted (what ON DELETE CASCADE would have done had the key been there). $table and the
+// columns are the migration's literals, never a client's text.
 function db_querie_delete_without_account($db, string $table): int {
-	if (!in_array($table, ["day_timeline", "auth_token", "day_description"], true)) throw new InvalidArgumentException("db_querie_delete_without_account: unknown table");
 	return db_ops_exec($db, "DELETE x FROM `$table` AS x LEFT JOIN user_account AS u ON u.no_user_account = x.no_user_account WHERE u.no_user_account IS NULL");
 }
 
 // A link whose day or label does not exist. The id of a label is no_description (v15) or no_day_description (v16), in each of the two tables
 // on its own: the migration renames them one table at a time and may find either in either.
 function db_querie_delete_link_day_timeline_day_description_orphans($db, string $link_column, string $label_column): int {
-	$names = ["no_description", "no_day_description"];
-	if (!in_array($link_column, $names, true) || !in_array($label_column, $names, true)) throw new InvalidArgumentException("unknown label column");
 	return db_ops_exec($db,
 		"DELETE l FROM link_day_timeline_day_description AS l
 		LEFT JOIN day_timeline AS t ON t.no_day = l.no_day
@@ -83,10 +70,6 @@ function db_querie_delete_link_day_timeline_day_description_orphans($db, string 
 		WHERE t.no_day IS NULL OR d.$label_column IS NULL"
 	);
 }
-
-// ---------------------------------------------------------------------------
-// Accounts
-// ---------------------------------------------------------------------------
 
 // The row of user_account, and from user_setting the two-factor state and secret and the notification addresses (the keys of the row of
 // a session): the sign-in and the mails read them with the account.
@@ -183,7 +166,6 @@ function db_querie_select_user_account_unverified_old($db, int $days): array {
 	);
 }
 
-// $fields: name, nfp_method, age, research, language
 function db_querie_update_user_account_settings($db, $no_user_account, array $fields, string $last_write_client_UTC): int {
 	return db_ops_exec($db,
 		"UPDATE user_account SET `name` = :name, nfp_method = :nfp_method, age = :age, research = :research, `language` = :language, last_write_client_UTC = :last_write_client_UTC
@@ -191,10 +173,6 @@ function db_querie_update_user_account_settings($db, $no_user_account, array $fi
 		$fields + ["last_write_client_UTC" => $last_write_client_UTC, "no_user_account" => $no_user_account]
 	);
 }
-
-// ---------------------------------------------------------------------------
-// Settings (user_setting)
-// ---------------------------------------------------------------------------
 
 function db_querie_select_user_settings($db, int $no_user_account): array {
 	return db_ops_rows($db,
@@ -242,11 +220,6 @@ function db_querie_update_is_inactive($db, $no_user_account, int $is_inactive): 
 	return db_ops_exec($db, "UPDATE user_account SET is_inactive = :is_inactive WHERE no_user_account = :no_user_account", ["is_inactive" => $is_inactive, "no_user_account" => $no_user_account]);
 }
 
-// ---------------------------------------------------------------------------
-// Tokens, login attempts
-// ---------------------------------------------------------------------------
-
-// The account behind a token (its SHA-256), with the token's own columns.
 function db_querie_select_user_account_auth_token($db, string $auth_token_str): ?array {
 	return db_ops_row($db,
 		"SELECT J.no_user_account, J.no_auth_token, J.auth_token_prefix AS prefix_auth_token, C.name AS name_user_account,
@@ -325,7 +298,6 @@ function db_querie_sql_old_auth_token(string $alias = ""): string {
 		. " DAY OR {$alias}date_use < CURDATE() - INTERVAL " . AUTH_TOKEN_IDLE_DAYS . " DAY)), 0)";
 }
 
-// Deletes them, or with $dry_run counts them. Answers how many.
 function db_querie_purge_auth_token($db, bool $dry_run): int {
 	return $dry_run ? intval(db_ops_value($db, "SELECT COUNT(*) FROM auth_token WHERE " . db_querie_sql_old_auth_token())) : db_ops_exec($db, "DELETE FROM auth_token WHERE " . db_querie_sql_old_auth_token());
 }
@@ -357,33 +329,25 @@ function db_querie_delete_login_attempt_ip($db, int $no_login_attempt_ip): int {
 	return db_ops_exec($db, "DELETE FROM login_attempt_ip WHERE no_login_attempt_ip = :no_login_attempt_ip", ["no_login_attempt_ip" => $no_login_attempt_ip]);
 }
 
-// the attempts from this address in the last 15 minutes, whatever the account
 function db_querie_count_login_attempt_ip($db, string $ip_address): int {
 	return intval(db_ops_value($db, "SELECT COUNT(*) FROM login_attempt_ip WHERE ip_address = :ip_address AND date_attempt > NOW() - INTERVAL 15 MINUTE", ["ip_address" => $ip_address]));
 }
 
-// The attempts older than a day: deleted, or with $dry_run counted. Answers how many.
 function db_querie_purge_login_attempt_ip($db, bool $dry_run): int {
 	$where = "date_attempt < NOW() - INTERVAL 1 DAY";
 	return $dry_run ? intval(db_ops_value($db, "SELECT COUNT(*) FROM login_attempt_ip WHERE $where")) : db_ops_exec($db, "DELETE FROM login_attempt_ip WHERE $where");
 }
-
-// ---------------------------------------------------------------------------
-// Descriptions: the free-text labels of a day, and their links to the days
-// ---------------------------------------------------------------------------
 
 function db_querie_select_day_description($db, $no_day_description, $no_user_account): ?array {
 	return db_ops_row($db, "SELECT no_day_description, name, type FROM day_description WHERE no_day_description = :no_day_description AND no_user_account = :no_user_account",
 		["no_day_description" => $no_day_description, "no_user_account" => $no_user_account]);
 }
 
-// is the name taken by another description of the account?
 function db_querie_select_day_description_name_exists($db, string $name, $no_user_account, $no_day_description): bool {
 	return boolval(db_ops_value($db, "SELECT EXISTS (SELECT 1 FROM day_description AS d WHERE d.name = :name AND d.no_user_account = :no_user_account AND d.no_day_description <> :no_day_description)",
 		["name" => $name, "no_user_account" => $no_user_account, "no_day_description" => $no_day_description]));
 }
 
-// The labels with the number of days each is on.
 function db_querie_select_day_description_with_count($db, $no_user_account): array {
 	return db_ops_rows($db,
 		"SELECT d.no_day_description, d.name, d.type, COUNT(ld.no_day) AS use_count
@@ -466,12 +430,10 @@ function db_querie_update_day_timeline_touch_day_description($db, $no_user_accou
 	);
 }
 
-// ---------------------------------------------------------------------------
 // Days. date_obs is unique per account: equality on the account then a range on the date is a range scan of that index, in order. A sync
 // asks two more things of an account, each from an index of its own without reading a row: the dates written since (last_write_db) and
 // the pauses (observation_paused). A day read for the API or an export carries the cycle it starts, if any (no_cycle, null otherwise),
 // by a join on the unique key of cycle.no_day.
-// ---------------------------------------------------------------------------
 
 function db_querie_select_all_day_timeline($db, $no_user_account): array {
 	return db_ops_rows($db, "SELECT * FROM day_timeline WHERE no_user_account = :no_user_account ORDER BY date_obs ASC", ["no_user_account" => $no_user_account]);
@@ -515,7 +477,6 @@ function db_querie_select_day_timelines_range($db, string $start_date, ?string $
 	);
 }
 
-// The date of the account's oldest day, null when it has none.
 function db_querie_select_day_timeline_oldest_date($db, $no_user_account): ?string {
 	return db_ops_value($db, "SELECT MIN(date_obs) FROM day_timeline WHERE no_user_account = :no_user_account", ["no_user_account" => $no_user_account]);
 }
@@ -580,17 +541,14 @@ function db_querie_update_day_timeline_fc_parts($db, int $no_day, array $parts):
 	);
 }
 
-// ---------------------------------------------------------------------------
 // Cycles: a row of cycle on the day_timeline row of its first day; a cycle runs to the day before the next one. An account has about 13 a
 // year: its cycles are read by the key user_account, each joined to its first day by the primary key of day_timeline.
-// ---------------------------------------------------------------------------
 
 // The columns of a cycle as lib/cycle.php reads it, from cycle AS cy joined to its first day, day_timeline AS dt: start_date is its date.
 function db_querie_sql_cycle_columns(): string {
 	return "cy.no_cycle, cy.no_day, dt.date_obs AS start_date, cy.nfp_method, cy.comment, cy.last_write_client_UTC, cy.last_write_db, cy.revision";
 }
 
-// The account's cycles, latest first.
 function db_querie_select_cycles($db, $no_user_account): array {
 	return db_ops_rows($db,
 		"SELECT " . db_querie_sql_cycle_columns() . " FROM cycle AS cy JOIN day_timeline AS dt ON dt.no_day = cy.no_day
@@ -625,7 +583,6 @@ function db_querie_select_observation_paused_dates($db, $no_user_account): array
 	return db_ops_column($db, "SELECT date_obs FROM day_timeline WHERE no_user_account = :no_user_account AND observation_paused = 1 ORDER BY date_obs DESC", ["no_user_account" => $no_user_account]);
 }
 
-// The new id. $no_day is a day of $no_user_account: the caller read or made it in this transaction, under the account's lock.
 function db_querie_insert_cycle($db, int $no_user_account, int $no_day, int $nfp_method, ?string $comment, string $last_write_client_UTC): int {
 	return intval(db_ops_insert($db,
 		"INSERT INTO cycle (no_user_account, no_day, nfp_method, comment, last_write_client_UTC)
@@ -654,10 +611,6 @@ function db_querie_select_user_account_nfp_method($db, int $no_user_account): ?i
 	$nfp_method = db_ops_value($db, "SELECT u.nfp_method FROM user_account AS u WHERE u.no_user_account = :no_user_account", ["no_user_account" => $no_user_account]);
 	return $nfp_method === false ? null : intval($nfp_method);
 }
-
-// ---------------------------------------------------------------------------
-// The cron
-// ---------------------------------------------------------------------------
 
 // the accounts whose cycle began, or whose observations were paused, two days ago (so the cycle before is finished) and that receive
 // their cycles (auto_mail_export)
@@ -697,7 +650,6 @@ const DB_SQL_USER_ACCOUNT_LAST_ACTIVITY =
 	LEFT JOIN (SELECT no_user_account, MAX(date_use) AS last_activity FROM auth_token GROUP BY no_user_account) at ON at.no_user_account = u.no_user_account
 	WHERE u.no_user_account NOT IN (" . ACCOUNT_DEMO_IDS_SQL . ")";
 
-// the accounts that will be erased in $warning_days_before days: the ones to warn today
 function db_querie_select_user_account_to_warn_before_deletion($db, int $years, int $warning_days_before): array {
 	return db_ops_rows($db,
 		"SELECT * FROM (" . DB_SQL_USER_ACCOUNT_LAST_ACTIVITY . ") AS activity
@@ -711,15 +663,10 @@ function db_querie_select_user_account_to_delete($db, int $years): array {
 	return db_ops_rows($db, "SELECT * FROM (" . DB_SQL_USER_ACCOUNT_LAST_ACTIVITY . ") AS activity WHERE last_activity < NOW() - INTERVAL :years YEAR", ["years" => $years]);
 }
 
-// ---------------------------------------------------------------------------
-// Statistics (most leave the demo accounts out), and the counters of key_value
-// ---------------------------------------------------------------------------
-
 function db_querie_count_user_accounts($db): int {
 	return intval(db_ops_value($db, "SELECT COUNT(no_user_account) FROM user_account WHERE email_verified_at IS NOT NULL"));
 }
 
-// accounts with a day in the last 35 days
 function db_querie_count_user_accounts_active($db): int {
 	return intval(db_ops_value($db, "SELECT COUNT(DISTINCT no_user_account) FROM day_timeline WHERE date_obs >= DATE(NOW()) - INTERVAL 35 DAY"));
 }
@@ -732,7 +679,6 @@ function db_querie_count_user_accounts_active_by_method($db, int $nfp_method): i
 	));
 }
 
-// accounts registered in the last 15 days that have logged in
 function db_querie_count_user_accounts_recent($db): int {
 	return intval(db_ops_value($db, "SELECT COUNT(no_user_account) FROM user_account WHERE inscription_date >= DATE(NOW()) - INTERVAL 15 DAY AND last_auth_date IS NOT NULL"));
 }
@@ -759,7 +705,6 @@ function db_querie_select_max_connections($db): int {
 	return intval(db_ops_value($db, "SELECT @@max_connections"));
 }
 
-// Rows (an estimate, InnoDB) and bytes (data + indexes) of each table of the database in use.
 function db_querie_select_tables_size($db): array {
 	return db_ops_rows($db, "SELECT table_name AS name, table_rows AS nb, data_length + index_length AS bytes FROM information_schema.tables WHERE table_schema = DATABASE() ORDER BY table_name");
 }
@@ -772,7 +717,6 @@ function db_querie_count_cycles($db): int {
 	return intval(db_ops_value($db, "SELECT COUNT(cy.no_cycle) FROM cycle AS cy WHERE cy.no_user_account NOT IN (" . ACCOUNT_DEMO_IDS_SQL . ")"));
 }
 
-// the cycles that started in the last 30 days
 function db_querie_count_cycles_recent($db): int {
 	return intval(db_ops_value($db,
 		"SELECT COUNT(cy.no_cycle) FROM day_timeline AS dt JOIN cycle AS cy ON cy.no_day = dt.no_day
@@ -789,11 +733,6 @@ function db_querie_select_average_age($db, bool $recent = false): ?float {
 
 function db_querie_count_days($db): int {
 	return intval(db_ops_value($db, "SELECT COUNT(no_day) FROM day_timeline WHERE no_user_account NOT IN (" . ACCOUNT_DEMO_IDS_SQL . ")"));
-}
-
-// How many days each account holds, the biggest first (script/db_perf.php).
-function db_querie_select_day_counts_by_account($db): array {
-	return db_ops_rows($db, "SELECT dt.no_user_account, COUNT(dt.no_day) AS nb_days FROM day_timeline AS dt GROUP BY dt.no_user_account ORDER BY nb_days DESC, dt.no_user_account");
 }
 
 function db_querie_count_days_today($db): int {

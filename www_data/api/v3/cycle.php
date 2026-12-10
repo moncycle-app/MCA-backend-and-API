@@ -70,10 +70,7 @@ elseif ($method === "DELETE") {
 
 	$deleted = cycle_delete($db, $no_user_account, $id, $last_write_client_UTC, $if_match);
 	if ($deleted["outcome"] === "not_found") http_error(404, "not_found", "No cycle of this account has this id.");
-	if ($deleted["outcome"] === "revision_mismatch") {
-		http_error(412, "revision_mismatch", "This cycle is no longer the version named by If-Match: it was not deleted. details.current is the cycle as it is now.", ["current" => $deleted["current"]]);
-	}
-	if ($deleted["outcome"] === "stale_write") http_error(409, "stale_write", "This cycle was written more recently than this deletion: it was not deleted.");
+	http_exit_if_write_refused($deleted, "cycle", "deleted");
 
 	http_no_content();
 }
@@ -111,10 +108,7 @@ else {
 
 	$saved = cycle_save($db, $no_user_account, $id, $changes, $last_write_client_UTC, $if_match);
 	if ($saved["outcome"] === "not_found") http_error(404, "not_found", "No cycle of this account has this id.");
-	if ($saved["outcome"] === "revision_mismatch") {
-		http_error(412, "revision_mismatch", "This cycle is no longer the version named by If-Match: it was not saved. details.current is the cycle as it is now.", ["current" => $saved["current"]]);
-	}
-	if ($saved["outcome"] === "stale_write") http_error(409, "stale_write", "This cycle was written more recently than this change: it was not saved.");
+	http_exit_if_write_refused($saved, "cycle", "saved");
 	if ($saved["outcome"] === "cycle_exists") {
 		http_error(409, "cycle_exists", "Another cycle of this account starts on this date: nothing was saved. details.id is its id.", ["id" => $saved["id"]]);
 	}

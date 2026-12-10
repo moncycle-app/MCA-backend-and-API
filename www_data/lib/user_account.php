@@ -31,9 +31,7 @@ require_once __DIR__ . "/sec_captcha.php";
 require_once __DIR__ . "/sec_token.php";
 require_once __DIR__ . "/user_setting.php";
 
-// ---------------------------------------------------------------------------
-// nfp_method: one 1-4 int in the DB, a method name and a temperature flag everywhere else (NFP_METHOD_BY_ID)
-// ---------------------------------------------------------------------------
+// nfp_method: one 1-4 int in the DB, a method name and a temperature flag everywhere else (NFP_METHOD_BY_ID).
 
 // Anything unknown reads as cervical mucus self-observation.
 function user_account_method_name(int $nfp_method): string {
@@ -102,10 +100,6 @@ function user_account_notification_emails_parse(mixed $value): ?string {
 	return strlen($joined) <= ACCOUNT_LIMIT_NOTIFICATION_EMAILS_CHARS ? $joined : null;
 }
 
-// ---------------------------------------------------------------------------
-// POST /api/v3/register, POST /api/v3/recover_password
-// ---------------------------------------------------------------------------
-
 // A new address gets an account that cannot be used until the address is proved, and the link that proves it. An address that has an
 // account (proved or not) is left exactly as it is, and its owner gets a link to choose a new password: nothing a stranger types reaches
 // an account, and the answer is the same either way. $new: nickname, email, password, birth_year, nfp_method, comment, research, language.
@@ -170,10 +164,6 @@ function user_account_recover_password($db, string $email, mixed $token, mixed $
 		return ["captcha" => $verdict, "account" => $account, "token" => email_token_issue($db, intval($account["no_user_account"]), EMAIL_TOKEN_PURPOSE_RESET_PASSWORD)];
 	});
 }
-
-// ---------------------------------------------------------------------------
-// GET /api/v3/account, POST /api/v3/account
-// ---------------------------------------------------------------------------
 
 // The mandatory settings (the columns of user_account) of a POST /api/v3/account body that need no password: [the values
 // db_querie_update_user_account_settings() takes, the JSON names of those that change]. A field absent keeps its value.

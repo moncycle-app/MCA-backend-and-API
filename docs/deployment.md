@@ -57,8 +57,7 @@ Set in `server_conf/` (in MCA-Docker-image); they are part of the image.
   same at the edge (nginx: `if ($content_type ~* "^(multipart/|application/x-www-form-urlencoded)") { return 415; }`), and set `file_uploads = Off`,
   `enable_post_data_reading = Off`, `session.upload_progress.enabled = Off`.
 - **Database connections:** one per Apache worker (30 per container), kept open between requests. MariaDB's `max_connections`
-  (151 by default) must cover the workers of every container plus the cron. `php www_data/script/db_perf.php` (command line,
-  read-only) checks it.
+  (151 by default) must cover the workers of every container plus the cron.
 
 ## Web app and API on one origin, or two
 

@@ -322,7 +322,7 @@ class DocPdf extends tFPDF {
 	// as the page is white.
 	public function Logo(float $x, float $y, float $size): void {
 		$half = $size / 2;
-		$path = $this->RoundedPath($x, $y, $size, $size, $size * DOC_LOGO_RADIUS);
+		$path = $this->RoundedPath($x, $y, $size, $size, $size * 0.22);
 		$this->_out('q ' . $path . ' W n');   // the squares are cut to the rounded shape
 		foreach (DOC_LOGO_SQUARES as $index => $color) {
 			$this->SetFillColor(...$color);

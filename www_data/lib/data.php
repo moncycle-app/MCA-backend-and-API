@@ -27,10 +27,6 @@ require_once __DIR__ . "/http.php";
 require_once __DIR__ . "/input.php";
 require_once __DIR__ . "/log.php";
 
-// ---------------------------------------------------------------------------
-// Reading days
-// ---------------------------------------------------------------------------
-
 // A day as lib/day_format.php reads it: the row (or just ["date_obs" => ...] for a date never written), the first day of its cycle
 // and its position in it, and its descriptions (none for a date never written).
 function data_day(array $row, ?string $cycle, ?array $descriptions = null): array {
@@ -39,7 +35,6 @@ function data_day(array $row, ?string $cycle, ?array $descriptions = null): arra
 	return is_null($descriptions) ? $day + $row : array_merge($day, $row, ["description" => $descriptions]);
 }
 
-// One day read from the database.
 function data_construct_day($db, string $date, $no_user_account): array {
 	return data_day_of_row($db, $date, db_querie_select_day_timeline($db, $date, $no_user_account), $no_user_account);
 }
@@ -84,9 +79,7 @@ function data_description_to_json(array $row): array {
 	];
 }
 
-// ---------------------------------------------------------------------------
-// Writing days: the API (one day) and the NFP import (many) write through these
-// ---------------------------------------------------------------------------
+// Writing days: the API (one day) and the NFP import (many) write through these.
 
 // The description of a name, found or created with $type. $known keeps the answers between calls (a file repeats a few names on every
 // day). A name is one row whatever type it is asked as: "type" is the one it has, "created" whether this call made it.
@@ -222,10 +215,6 @@ function data_delete_account($db, array $account, string $why): void {
 	log_event("account.deleted", ["uid" => $no_user_account, "why" => $why, "ndy" => $days, "nds" => $descriptions]);
 }
 
-// ---------------------------------------------------------------------------
-// Descriptions
-// ---------------------------------------------------------------------------
-
 // Creates one ($no_day_description null) or renames and / or retypes one ($name or $type null stay as they are). A day shows its labels by
 // name and type, so the days that carry it are stamped for the sync. Answers ["outcome" => "created" | "updated" | "duplicate_name" |
 // "not_found", "description" => [no_day_description, name, type] or null, "touched" => days stamped]. The log says how many days, not which.
@@ -266,10 +255,6 @@ function data_delete_description($db, int $no_user_account, int $no_day_descript
 	});
 	log_event("data.description_deleted", ["tch" => $touched]);
 }
-
-// ---------------------------------------------------------------------------
-// GET /api/v3/timeline_sync
-// ---------------------------------------------------------------------------
 
 // The ranges a set of written days changes: a day's cycleStartDate and cycleDay come from the first day of its cycle, which the write may
 // have set or cleared, so a written day changes every day up to the next first day. $starts: the first days, oldest first. A range is
@@ -331,10 +316,7 @@ function data_sync($db, array $user_account, string $from_timestamp): array {
 	];
 }
 
-// ---------------------------------------------------------------------------
-// GET /api/v3/pub_stat: counting walks day_timeline, so the cron counts once a day and stores
-// ---------------------------------------------------------------------------
-
+// GET /api/v3/pub_stat: counting walks day_timeline, so the cron counts once a day and stores the counts.
 function data_public_stats_count($db): array {
 	$counts = ["accounts" => db_querie_count_user_accounts($db), "cycles" => db_querie_count_cycles($db), "observations" => db_querie_count_days($db)];
 	foreach ($counts as $name => $count) $counts[$name] = round($count, PUB_STAT_KEYS[$name][1]);
@@ -355,10 +337,6 @@ function data_public_stats($db): array {
 	}
 	return $stats;
 }
-
-// ---------------------------------------------------------------------------
-// The SQL files of script/db/
-// ---------------------------------------------------------------------------
 
 function data_read_sql_file(string $path): string {
 	$sql = is_readable($path) ? file_get_contents($path) : false;

@@ -52,21 +52,7 @@ if ($skip_if_maintenance && MAINTENANCE_MODE) {
 	exit(0);
 }
 
-$deadline = time() + $wait;
-$db = null;
-while (is_null($db)) {
-	try {
-		$db = db_ops_open();
-	}
-	catch (\PDOException $e) {
-		if (time() >= $deadline) {
-			fwrite(STDERR, "auto_upgrade: the database does not answer: " . $e->getMessage() . PHP_EOL);
-			exit(1);
-		}
-		echo "auto_upgrade: waiting for the database..." . PHP_EOL;
-		sleep(2);
-	}
-}
+$db = db_ops_open_waiting("auto_upgrade", $wait);
 $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
 if (db_querie_count_tables($db) === 0) {

@@ -85,9 +85,7 @@ function mail_send(string $kind, array $to, string $subject, array|string $body,
 	}
 }
 
-// ---------------------------------------------------------------------------
 // The words (res/lang/<language>/mail.php, one file per language of an account) and the template (MAIL_LAYOUT, MAIL_LAYOUT_TEXT)
-// ---------------------------------------------------------------------------
 
 // The language of the mails being made, an ACCOUNT_LANGUAGES code. Every mail_send_*() sets it from the language of the account it is for
 // (user_account.language) before it says a word; a code that is not a language of the app is the default one.
@@ -165,12 +163,10 @@ function mail_a(string $url, string $html): string {
 	return "<a class=\"mc-link\" href=\"{$url}\" style=\"color:#1e824c;text-decoration:underline;\">{$html}</a>";
 }
 
-// The team's address, as a link.
 function mail_contact(): string {
 	return mail_a("mailto:" . MAIL_REPLY_TO, MAIL_REPLY_TO);
 }
 
-// A short code, a token prefix (escaped here).
 function mail_code(string $text): string {
 	$text = htmlspecialchars($text);
 	return "<code class=\"mc-code\" style=\"background:#e9ebe9;color:#141414;border-radius:6px;padding:2px 6px;font-family:Menlo,Consolas,monospace;font-size:13px;\">{$text}</code>";
@@ -212,10 +208,6 @@ function mail_not_you_password(string $email, string $more = ""): string {
 function mail_forgot_password(string $email): string {
 	return mail_t("forgot.password", ["reset" => mail_link($email, "register", mail_t("forgot.reset_link"))]);
 }
-
-// ---------------------------------------------------------------------------
-// What every mail shares
-// ---------------------------------------------------------------------------
 
 // Who gets the export of a finished cycle: the login address and the notification list, once each. Every other mail (reminder, warning
 // before an erasure, terms) is the owner's alone and goes to the login address only: the listed addresses are for the export.
@@ -273,10 +265,6 @@ function mail_link(string $email, string $page, string $text): string {
 	return mail_a(mail_page($email, $page), $text);
 }
 
-// ---------------------------------------------------------------------------
-// The mails
-// ---------------------------------------------------------------------------
-
 // The mail of a link (lib/email_token.php), $kind: "verify_email" (a new account; it is erased after ACCOUNT_UNVERIFIED_DELETE_DAYS
 // unproved), "account_exists" (a sign-up with an address that has an account: a new password may be chosen), "reset_password", or
 // "confirm_email" (to the new address of a change). The template shows the link in full under the button, so that any mail reader lets
@@ -325,75 +313,51 @@ function mail_send_link(string $kind, string $email, string $name, string $token
 	return mail_send($kind, [$email], mail_subject(mail_t("{$kind}.title")), $slots);
 }
 
+// A notice of a change of the account to $email alone: its words are the keys "$kind.*" of the language file.
+function mail_send_notice(string $kind, string $email, string $eyebrow, ?string $name, string $content, string $why = "why.account"): bool {
+	return mail_send($kind, [$email], mail_subject(mail_t("$kind.title")), [
+		"preheader" => mail_t("$kind.preheader"),
+		"eyebrow" => mail_t($eyebrow),
+		"title" => mail_t("$kind.title"),
+		"greeting" => mail_greeting($name),
+		"content" => $content,
+		"why" => mail_why($why),
+	]);
+}
+
 // A password replaced by a link: the sessions already open stay open, so this mail is how the owner learns of it.
 function mail_send_password_changed(string $email, string $name, string $language): bool {
 	mail_language($language);
-	return mail_send('password_changed', [$email], mail_subject(mail_t("password_changed.title")), [
-		"preheader" => mail_t("password_changed.preheader"),
-		"eyebrow" => mail_t("eyebrow.security"),
-		"title" => mail_t("password_changed.title"),
-		"greeting" => mail_greeting($name),
-		"content" => mail_p(mail_t("password_changed.intro")) . mail_not_you_password($email),
-		"why" => mail_why(),
-	]);
+	return mail_send_notice("password_changed", $email, "eyebrow.security", $name, mail_p(mail_t("password_changed.intro")) . mail_not_you_password($email));
 }
 
 // To the current address: a change to $new_email was asked for, and happens once the new address is confirmed.
 function mail_send_email_change_requested(string $email, string $new_email, string $name, string $language): bool {
 	mail_language($language);
-	return mail_send('email_change_requested', [$email], mail_subject(mail_t("email_change_requested.title")), [
-		"preheader" => mail_t("email_change_requested.preheader"),
-		"eyebrow" => mail_t("eyebrow.security"),
-		"title" => mail_t("email_change_requested.title"),
-		"greeting" => mail_greeting($name),
-		"content" => mail_p(mail_t("email_change_requested.intro", ["new" => htmlspecialchars($new_email)]))
-			. mail_not_you(mail_t("email_change_requested.not_you")),
-		"why" => mail_why(),
-	]);
+	return mail_send_notice("email_change_requested", $email, "eyebrow.security", $name,
+		mail_p(mail_t("email_change_requested.intro", ["new" => htmlspecialchars($new_email)])) . mail_not_you(mail_t("email_change_requested.not_you")));
 }
 
 // To an address that has an account, asked for another one: nothing changes, and nobody is told which.
 function mail_send_email_change_taken(string $email, string $language): bool {
 	mail_language($language);
-	return mail_send('email_change_taken', [$email], mail_subject(mail_t("email_change_taken.title")), [
-		"preheader" => mail_t("email_change_taken.preheader"),
-		"eyebrow" => mail_t("eyebrow.email"),
-		"title" => mail_t("email_change_taken.title"),
-		"greeting" => mail_greeting(null),
-		"content" => mail_p(mail_t("email_change_taken.intro")) . mail_p(mail_t("email_change_taken.nothing")),
-		"why" => mail_why(),
-	]);
+	return mail_send_notice("email_change_taken", $email, "eyebrow.email", null, mail_p(mail_t("email_change_taken.intro")) . mail_p(mail_t("email_change_taken.nothing")));
 }
 
 // To the address the account just left.
 function mail_send_email_changed(string $email, string $new_email, string $name, string $language): bool {
 	mail_language($language);
-	return mail_send('email_changed', [$email], mail_subject(mail_t("email_changed.title")), [
-		"preheader" => mail_t("email_changed.preheader"),
-		"eyebrow" => mail_t("eyebrow.security"),
-		"title" => mail_t("email_changed.title"),
-		"greeting" => mail_greeting($name),
-		"content" => mail_p(mail_t("email_changed.intro", ["new" => htmlspecialchars($new_email)]))
-			. mail_not_you(mail_t("email_changed.not_you", ["contact" => mail_contact()])),
-		"why" => mail_why("why.account_left"),
-	]);
+	return mail_send_notice("email_changed", $email, "eyebrow.security", $name, mail_p(mail_t("email_changed.intro", ["new" => htmlspecialchars($new_email)]))
+		. mail_not_you(mail_t("email_changed.not_you", ["contact" => mail_contact()])), "why.account_left");
 }
 
 // To the login address: the addresses that receive every cycle changed ("" = emptied), which whoever holds the account must see.
 function mail_send_notification_emails_changed(string $email, string $new_list, string $language): bool {
 	mail_language($language);
-	$listed = str_replace(ACCOUNT_NOTIFICATION_EMAILS_SEPARATOR, ", ", $new_list);
 	$what = $new_list === ""
 		? mail_t("notification_emails.emptied")
-		: mail_t("notification_emails.listed", ["list" => htmlspecialchars($listed)]);
-	return mail_send('notification_emails', [$email], mail_subject(mail_t("notification_emails.title")), [
-		"preheader" => mail_t("notification_emails.preheader"),
-		"eyebrow" => mail_t("app.cycles_by_email"),
-		"title" => mail_t("notification_emails.title"),
-		"greeting" => mail_greeting(null),
-		"content" => mail_p($what) . mail_not_you_password($email),
-		"why" => mail_why(),
-	]);
+		: mail_t("notification_emails.listed", ["list" => htmlspecialchars(str_replace(ACCOUNT_NOTIFICATION_EMAILS_SEPARATOR, ", ", $new_list))]);
+	return mail_send_notice("notification_emails", $email, "app.cycles_by_email", null, mail_p($what) . mail_not_you_password($email));
 }
 
 // To the account's own address at every sign-in, a browser's or a custom token's: a custom token outlives the session it is made from,
@@ -478,10 +442,8 @@ function mail_send_terms_update(array $account, string $url, string $effective_d
 	]);
 }
 
-// ---------------------------------------------------------------------------
 // The mail of a finished cycle: the cycle in figures, a row per attachment, and no "mails are needed" footer, since the user can turn
 // this one off.
-// ---------------------------------------------------------------------------
 
 // One attachment: a badge with its format, and what it is for ($about is plain text).
 function mail_cycle_file(string $format, string $color, string $tint, string $about): string {

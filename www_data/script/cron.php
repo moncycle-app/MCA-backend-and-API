@@ -127,56 +127,38 @@ foreach (db_querie_select_user_account_to_warn_before_deletion($db, ACCOUNT_INAC
 }
 log_cron_step("deletion_warnings", $handled, $failed);
 
-$handled = 0;
-foreach (db_querie_select_user_account_to_delete($db, ACCOUNT_INACTIVITY_DELETE_YEARS) as $account) {
-	log_context(["uid" => intval($account["no_user_account"])]);
-	$handled++;
-	if ($dry_run) {
-		echo "[dry run] would delete account {$account["login_email"]} (" . ACCOUNT_INACTIVITY_DELETE_YEARS . " years without activity, RGPD)" . PHP_EOL;
-		continue;
+// and THE ACCOUNTS WHOSE ADDRESS WAS NEVER PROVED: nobody could sign in to them, and the address is held until they go. Each list is read
+// after the deletions before it.
+foreach ([
+	"account_deletions" => [fn() => db_querie_select_user_account_to_delete($db, ACCOUNT_INACTIVITY_DELETE_YEARS), "inactivity", ACCOUNT_INACTIVITY_DELETE_YEARS . " years without activity, RGPD"],
+	"unverified_deletions" => [fn() => db_querie_select_user_account_unverified_old($db, ACCOUNT_UNVERIFIED_DELETE_DAYS), "unverified", "address not verified after " . ACCOUNT_UNVERIFIED_DELETE_DAYS . " days"],
+] as $step => [$select, $why, $reason]) {
+	$handled = 0;
+	foreach ($select() as $account) {
+		log_context(["uid" => intval($account["no_user_account"])]);
+		$handled++;
+		if ($dry_run) {
+			echo "[dry run] would delete account {$account["login_email"]} ($reason)" . PHP_EOL;
+			continue;
+		}
+		data_delete_account($db, $account, $why);
+		log_cron_count("del");
+		echo "account {$account["login_email"]} deleted ($reason)" . PHP_EOL;
 	}
-	data_delete_account($db, $account, "inactivity");
-	log_cron_count("del");
-	echo "account {$account["login_email"]} deleted (" . ACCOUNT_INACTIVITY_DELETE_YEARS . " years without activity, RGPD)" . PHP_EOL;
+	log_cron_step($step, $handled);
 }
-log_cron_step("account_deletions", $handled);
-
-// THE ACCOUNTS WHOSE ADDRESS WAS NEVER PROVED: nobody could sign in to them, and the address is held until they go
-
-$handled = 0;
-foreach (db_querie_select_user_account_unverified_old($db, ACCOUNT_UNVERIFIED_DELETE_DAYS) as $account) {
-	log_context(["uid" => intval($account["no_user_account"])]);
-	$handled++;
-	if ($dry_run) {
-		echo "[dry run] would delete account {$account["login_email"]} (address not verified after " . ACCOUNT_UNVERIFIED_DELETE_DAYS . " days)" . PHP_EOL;
-		continue;
-	}
-	data_delete_account($db, $account, "unverified");
-	log_cron_count("del");
-	echo "account {$account["login_email"]} deleted (address not verified after " . ACCOUNT_UNVERIFIED_DELETE_DAYS . " days)" . PHP_EOL;
-}
-log_cron_step("unverified_deletions", $handled);
 
 // EXPIRED TOKENS
 
 log_context(["uid" => null]);
-if ($dry_run) {
-	$count = db_querie_purge_auth_token($db, true);
-	echo "[dry run] $count old tokens would be deleted" . PHP_EOL;
-	log_cron_step("tokens", $count);
-	$count = db_querie_purge_login_attempt_ip($db, true);
-	echo "[dry run] $count old login attempts (IP) would be deleted" . PHP_EOL;
-	log_cron_step("login_attempts", $count);
-}
-else {
-	$deleted = db_querie_purge_auth_token($db, false);
-	log_cron_count("tok", $deleted);
-	echo $deleted . " old tokens deleted" . PHP_EOL;
-	log_cron_step("tokens", $deleted);
-	$deleted = db_querie_purge_login_attempt_ip($db, false);
-	log_cron_count("ipa", $deleted);
-	echo $deleted . " old login attempts (IP) deleted" . PHP_EOL;
-	log_cron_step("login_attempts", $deleted);
+foreach (["tokens" => ["db_querie_purge_auth_token", "tok", "old tokens"], "login_attempts" => ["db_querie_purge_login_attempt_ip", "ipa", "old login attempts (IP)"]] as $step => [$purge, $counter, $what]) {
+	$count = $purge($db, $dry_run);
+	if ($dry_run) echo "[dry run] $count $what would be deleted" . PHP_EOL;
+	else {
+		log_cron_count($counter, $count);
+		echo "$count $what deleted" . PHP_EOL;
+	}
+	log_cron_step($step, $count);
 }
 
 // THE PUBLIC NUMBERS OF /api/v3/pub_stat: counted here, once a day, and not on every visit

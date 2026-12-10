@@ -659,7 +659,6 @@ const DOC_PDF_FONTS = [
 // The logo of the app drawn on a page: its four squares in reading order (as the favicon), and the outline that keeps the white one visible.
 const DOC_LOGO_SQUARES = [[172, 35, 51], [251, 202, 11], [30, 130, 76], [255, 255, 255]];
 const DOC_LOGO_OUTLINE = [200, 200, 200];
-const DOC_LOGO_RADIUS = 0.22;   // corner radius of the logo, as a share of its side
 
 // The page title of both charts (DocPdf::PageTitle()), from the top margin: the baselines of its two lines, the chip of the second one, and the
 // logo that spans both on the right.
@@ -724,9 +723,7 @@ const DOC_MUCUS_PAGE = ['P', 'A4'];      // orientation and size of its pages (D
 const DOC_MUCUS_TABLE_TOP = 25;          // where the table starts, under the page title: with DOC_MUCUS_BOTTOM, 40 days fit a page
 const DOC_MUCUS_NOTE_MAX_LINES = 4;      // a cycle's comment, above the table of its first page: lines at most, the last cut with an ellipsis...
 const DOC_MUCUS_NOTE_GAP = 1.5;          // ... the room between it and the table...
-const DOC_MUCUS_NOTE_INDENT = 2;         // ... where its lines start, after...
-const DOC_MUCUS_NOTE_BAR_W = 0.6;        // ... a bar this wide...
-const DOC_MUCUS_NOTE_BAR_INSET = 0.6;    // ... a little shorter than the lines at both ends
+const DOC_MUCUS_NOTE_INDENT = 2;         // ... and where its lines start, after a thin bar
 const DOC_MUCUS_BOTTOM = 14;             // what the page keeps free under the table, for the legend and what the export covers
 const DOC_MUCUS_HEAD_H = 6;              // height of the column headers band
 const DOC_MUCUS_LINE_H = 3.5;            // a line of text in a cell
@@ -739,10 +736,7 @@ const DOC_MUCUS_TEMPERATURE_W = 17;      // the temperature column: the reading 
 const DOC_MUCUS_CURVE_W = 30;            // the curve column
 const DOC_MUCUS_CURVE_PAD = 2.5;         // kept free at each end of the curve's width
 const DOC_MUCUS_CURVE_STEPS = [0.1, 0.2, 0.5, 1.0, 2.0];   // the curve's grid goes by the smallest of these that draws at most 8 lines
-const DOC_MUCUS_CURVE_MAX_LINES = 8;
-const DOC_MUCUS_CURVE_LINE_W = 0.3;      // thickness of the curve
-const DOC_MUCUS_DOT_R = 0.8;             // radius of a reading's dot...
-const DOC_MUCUS_DOT_RING = 0.3;          // ... and of the white ring around it, that keeps it apart from the line
+const DOC_MUCUS_DOT_R = 0.8;             // radius of a reading's dot
 const DOC_MUCUS_GRID_COLOR = [232, 226, 238];   // r, g, b of the curve's grid lines
 // The thermal average line, over the grid and under the curve: lighter and thinner than the curve, and dashed, so that it stays apart from it in
 // black and white too. Its value is written above the curve's header, after a piece of the line.
@@ -750,14 +744,12 @@ const DOC_MUCUS_THERMAL_AVERAGE_COLOR = [184, 148, 208];
 const DOC_MUCUS_THERMAL_AVERAGE_LINE_W = 0.2;
 const DOC_MUCUS_THERMAL_AVERAGE_DASH = [0.8, 0.6];       // mm drawn, mm left
 const DOC_MUCUS_THERMAL_AVERAGE_SAMPLE_W = 3.5;          // the piece of the line before the value, with the gap after it
-const DOC_MUCUS_THERMAL_AVERAGE_BASELINE = 1.1;          // the value's baseline, above the top of the table
 const DOC_MUCUS_TEXT_MIN_W = 16;         // a description column is never narrower than this...
 const DOC_MUCUS_COMMENT_MIN_W = 30;      // ... nor the comment column
-const DOC_MUCUS_WIDTH_STEP = 1.0;        // the search of the text columns' widths goes by this step
 
 const DOC_MUCUS_HEAD_FILL = [244, 244, 244];     // r, g, b of the column headers band
 const DOC_MUCUS_STRIPE_FILL = [248, 248, 248];   // r, g, b of every other day, when borders are off
-const DOC_MUCUS_BORDER_COLOR = [222, 222, 222];  // r, g, b of the table's lines and of a white stamp's outline
+const DOC_MUCUS_BORDER_COLOR = [222, 222, 222];  // r, g, b of the table's lines
 const DOC_MUCUS_PAUSE_OUTLINE = [243, 196, 203];  // r, g, b of the outline of the pause chip
 const DOC_MUCUS_PAUSE_BAR = [0.15, 0.5, 0.14];     // the pause bars as shares of the stamp's side: width, height, gap between them
 const DOC_MUCUS_STAMP_OUTLINE = [190, 190, 190];  // r, g, b of the outline of a white stamp
@@ -808,7 +800,6 @@ const DOC_MUCUS_COUNTER_COLORS = [[226, 226, 226], [120, 120, 120]];   // r, g, 
 const DOC_MUCUS_MARK_W = 4.6;                 // width of a peak / counter box
 const DOC_MUCUS_MARK_H = 3.4;                 // height of a peak / counter box
 const DOC_MUCUS_MARK_GAP = 0.7;               // between the two boxes of a day, and kept free at each end of the column
-const DOC_MUCUS_MARK_RADIUS = 0.3;            // corner radius of a box, as a share of its height
 const DOC_MUCUS_UNION_COLOR = [172, 36, 51];   // r, g, b of the union's heart
 
 // ===========================================================================
@@ -833,7 +824,6 @@ const DOC_FC_LINE_COLOR = DOC_MUCUS_BORDER_COLOR;   // r, g, b of the lines betw
 const DOC_FC_LINE_W = 0.1;                      // thickness of the grid's lines
 const DOC_FC_HEAD_FILL = DOC_MUCUS_HEAD_FILL;   // r, g, b of the day numbers band...
 const DOC_FC_LEGEND_FILL = DOC_MUCUS_STRIPE_FILL;   // ... and of the legend column
-const DOC_FC_COLOR_COEF = 1.1;                  // a cell's border is its stamp colour divided by this, a slightly darker shade
 const DOC_FC_LINES_PER_PAGE = 8;                // rows of the grid on a page...
 const DOC_FC_LINES_PER_PAGE_TEMPERATURE = 7;    // ... and when the temperature row takes room
 
@@ -860,7 +850,6 @@ const DOC_FC_STAMPS = [
 	"White" => ['fc.stamp.white', [30, 30, 30]],
 ];
 const DOC_FC_BABY_TINT = 0.35;                                // the share of white mixed into a stamp's colour when it has a baby
-const DOC_FC_BABY_SHARE = 0.8;                                // the baby's square as a share of the stamp cell's height, as on the mucus chart
 const DOC_FC_STAMP_NONE = [255, 255, 255];                    // no stamp, and the padding after a cycle's last day
 // doc_day_stamp_state() => [what the stamp says, r, g, b of the stamp, r, g, b of its text]: the mucus chart's "?", "!" and pause. The page
 // title explains the ones a page holds (DOC_FC_LEGEND).

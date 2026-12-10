@@ -72,7 +72,7 @@ function doc_mucus_pages(DocPdf $pdf, array $days, int $nfp_method, string $name
 	}
 	doc_mucus_fit_rows($pdf, $rows, $layouts);
 	$notes = doc_mucus_notes($pdf, $cycles, $layouts);
-	$pages = doc_mucus_paginate($pdf, $rows, array_map(fn($lines) => doc_mucus_note_height(count($lines)), $notes));
+	$pages = doc_mucus_paginate($pdf, $rows, array_map(fn($lines) => count($lines) * DOC_MUCUS_LINE_H + DOC_MUCUS_NOTE_GAP, $notes));
 
 	foreach ($pages as $page_index => [$first, $count, $top]) {
 		$pdf->AddPage();
@@ -197,19 +197,17 @@ function doc_mucus_temperature_scale(array $readings): array {
 		$low = floor(round(min($readings) / $step, 6)) * $step;
 		$high = ceil(round(max($readings) / $step, 6)) * $step;
 		if ($high - $low < $step / 2) [$low, $high] = [$low - $step, $high + $step];
-		if (round(($high - $low) / $step) <= DOC_MUCUS_CURVE_MAX_LINES) break;
+		if (round(($high - $low) / $step) <= 8) break;
 	}
 	return [$low, $high, $step];
 }
 
-// The x of a temperature on the curve column.
 function doc_mucus_curve_x(array $layout, float $temperature): float {
 	$curve = $layout["columns"]["curve"];
 	$share = ($temperature - $layout["temperature_min"]) / ($layout["temperature_max"] - $layout["temperature_min"]);
 	return $curve["x"] + DOC_MUCUS_CURVE_PAD + $share * ($curve["w"] - 2 * DOC_MUCUS_CURVE_PAD);
 }
 
-// The temperatures of the curve's grid lines, lowest first.
 function doc_mucus_curve_grid(array $layout): array {
 	$count = (int) round(($layout["temperature_max"] - $layout["temperature_min"]) / $layout["temperature_step"]);
 	return array_map(fn(int $i): float => $layout["temperature_min"] + $i * $layout["temperature_step"], range(0, $count));
@@ -309,12 +307,10 @@ function doc_mucus_layout(DocPdf $pdf, array $rows, ?array $scale, string $langu
 	return $layout;
 }
 
-// The width of a column that holds up to $boxes peak / counter boxes side by side.
 function doc_mucus_marks_width(int $boxes): float {
 	return $boxes * DOC_MUCUS_MARK_W + ($boxes + 1) * DOC_MUCUS_MARK_GAP;
 }
 
-// The height of a day's line that takes $lines lines of text.
 function doc_mucus_row_height(int $lines): float {
 	return max(DOC_MUCUS_MIN_ROW_H, 2 * DOC_MUCUS_PAD + $lines * DOC_MUCUS_LINE_H);
 }
@@ -360,7 +356,7 @@ function doc_mucus_text_widths(DocPdf $pdf, array $rows, float $room, string $la
 		$most = $room - array_sum($min_w) + $min_w[$field];
 		$top = max($min_w[$field], min($natural_w[$field], $most));
 		$candidates[$field] = [];
-		for ($w = $min_w[$field]; $w < $top; $w += DOC_MUCUS_WIDTH_STEP) $candidates[$field][] = $w;
+		for ($w = $min_w[$field]; $w < $top; $w += 1.0) $candidates[$field][] = $w;
 		$candidates[$field][] = $top;
 	}
 
@@ -499,16 +495,11 @@ function doc_mucus_notes(DocPdf $pdf, array $cycles, array $layouts): array {
 	return $notes;
 }
 
-// How much lower a table starts under a comment of $lines lines.
-function doc_mucus_note_height(int $lines): float {
-	return $lines * DOC_MUCUS_LINE_H + DOC_MUCUS_NOTE_GAP;
-}
-
 // A cycle's comment, under the page title: its lines, after a thin bar in the colour of the headers' rule.
 function doc_mucus_draw_note(DocPdf $pdf, array $lines, float $width): void {
 	$y = DOC_MUCUS_TABLE_TOP;
 	$pdf->SetFillColor(...DOC_MUCUS_HEAD_RULE_COLOR);
-	$pdf->Rect(DOC_PDF_MARGIN, $y + DOC_MUCUS_NOTE_BAR_INSET, DOC_MUCUS_NOTE_BAR_W, count($lines) * DOC_MUCUS_LINE_H - 2 * DOC_MUCUS_NOTE_BAR_INSET, 'F');
+	$pdf->Rect(DOC_PDF_MARGIN, $y + 0.6, 0.6, count($lines) * DOC_MUCUS_LINE_H - 2 * 0.6, 'F');
 	$pdf->UseStyle('mucus.cycle_comment');
 	foreach ($lines as $line) {
 		$pdf->SetXY(DOC_PDF_MARGIN + DOC_MUCUS_NOTE_INDENT, $y);
@@ -517,7 +508,6 @@ function doc_mucus_draw_note(DocPdf $pdf, array $lines, float $width): void {
 	}
 }
 
-// A rule across the table at $y.
 function doc_mucus_draw_rule(DocPdf $pdf, array $layout, float $y, ?array $color = null, float $weight = DOC_MUCUS_BORDER_W): void {
 	$pdf->SetDrawColor(...($color ?? DOC_MUCUS_BORDER_COLOR));
 	$pdf->SetLineWidth($weight);
@@ -526,7 +516,6 @@ function doc_mucus_draw_rule(DocPdf $pdf, array $layout, float $y, ?array $color
 
 // The column headers at $y, the top of the table, on a light band over a darker rule. The curve's header gives its scale.
 function doc_mucus_draw_head(DocPdf $pdf, array $layout, float $y): void {
-
 	$pdf->SetFillColor(...DOC_MUCUS_HEAD_FILL);
 	$pdf->Rect(DOC_PDF_MARGIN, $y, $layout["width"], DOC_MUCUS_HEAD_H, 'F');
 
@@ -562,7 +551,7 @@ function doc_mucus_draw_head(DocPdf $pdf, array $layout, float $y): void {
 		$pdf->ShrinkToFit($label, $curve["w"] - DOC_MUCUS_THERMAL_AVERAGE_SAMPLE_W);
 		$w = $pdf->GetStringWidth($label);
 		$right = $curve["x"] + $curve["w"];
-		$baseline = $y - DOC_MUCUS_THERMAL_AVERAGE_BASELINE;
+		$baseline = $y - 1.1;
 		$pdf->Text($right - $w, $baseline, $label);
 
 		$sample_y = $baseline - DOC_PDF_STYLES['mucus.thermal_average'][2] * 25.4 / 72 * 0.35;   // about half the height of a digit (pt to mm)
@@ -658,7 +647,7 @@ function doc_mucus_draw_row(DocPdf $pdf, array $row, array $layout, float $y, bo
 		$point = [doc_mucus_curve_x($layout, $row["temperature"]), $middle];
 		if (!is_null($previous_point)) {
 			$pdf->SetDrawColor(...DOC_MUCUS_TEMPERATURE_COLOR);
-			$pdf->SetLineWidth(DOC_MUCUS_CURVE_LINE_W);
+			$pdf->SetLineWidth(0.3);
 			$pdf->Line($previous_point[0], $previous_point[1], $point[0], $point[1]);
 			doc_mucus_draw_dot($pdf, $previous_point);
 		}
@@ -670,10 +659,9 @@ function doc_mucus_draw_row(DocPdf $pdf, array $row, array $layout, float $y, bo
 	if (PDF_CERVICAL_MUCUS_BORDERS) doc_mucus_draw_rule($pdf, $layout, $y + $h);
 }
 
-// A reading's dot on the curve, in a white ring.
 function doc_mucus_draw_dot(DocPdf $pdf, array $point): void {
 	$pdf->SetFillColor(255, 255, 255);
-	$pdf->Circle($point[0], $point[1], DOC_MUCUS_DOT_R + DOC_MUCUS_DOT_RING);
+	$pdf->Circle($point[0], $point[1], DOC_MUCUS_DOT_R + 0.3);   // a white ring keeps the dot apart from the line
 	$pdf->SetFillColor(...DOC_MUCUS_TEMPERATURE_COLOR);
 	$pdf->Circle($point[0], $point[1], DOC_MUCUS_DOT_R);
 }
@@ -682,7 +670,7 @@ function doc_mucus_draw_dot(DocPdf $pdf, array $point): void {
 function doc_mucus_draw_mark(DocPdf $pdf, array $colors, ?string $text, float $x, float $y): void {
 	[$fill, $ink] = $colors;
 	$pdf->SetFillColor(...$fill);
-	$pdf->RoundedRect($x, $y, DOC_MUCUS_MARK_W, DOC_MUCUS_MARK_H, DOC_MUCUS_MARK_H * DOC_MUCUS_MARK_RADIUS);
+	$pdf->RoundedRect($x, $y, DOC_MUCUS_MARK_W, DOC_MUCUS_MARK_H, DOC_MUCUS_MARK_H * 0.3);
 	if (is_null($text)) {
 		$pdf->Triangle($x + DOC_MUCUS_MARK_W / 2, $y + DOC_MUCUS_MARK_H / 2, DOC_MUCUS_MARK_H * 0.6, $ink);
 		return;
@@ -703,18 +691,16 @@ function doc_mucus_draw_stamp(DocPdf $pdf, ?string $kind, bool $baby, float $x, 
 
 	$pdf->SetFillColor(...$fill);
 	$pdf->RoundedRect($x, $y, $size, $size, $size * DOC_MUCUS_STAMP_RADIUS);
-	// a white stamp would float without an outline
-	if ($kind === "White") {
-		$pdf->SetDrawColor(...DOC_MUCUS_STAMP_OUTLINE);
+	// a white stamp would float without an outline; the pause is a tinted, outlined chip
+	$outline = ["White" => DOC_MUCUS_STAMP_OUTLINE, "paused" => DOC_MUCUS_PAUSE_OUTLINE][$kind] ?? null;
+	if (!is_null($outline)) {
+		$pdf->SetDrawColor(...$outline);
 		$pdf->SetLineWidth(0.15);
 		$pdf->RoundedRect($x, $y, $size, $size, $size * DOC_MUCUS_STAMP_RADIUS, 'D');
 	}
 
-	// a chip: the pause is two rounded bars on a tinted, outlined square, not a text
+	// the pause: two rounded bars, not a text
 	if ($kind === "paused") {
-		$pdf->SetDrawColor(...DOC_MUCUS_PAUSE_OUTLINE);
-		$pdf->SetLineWidth(0.15);
-		$pdf->RoundedRect($x, $y, $size, $size, $size * DOC_MUCUS_STAMP_RADIUS, 'D');
 		[$bar_w, $bar_h, $bar_gap] = array_map(fn($share) => $share * $size, DOC_MUCUS_PAUSE_BAR);
 		$pdf->SetFillColor(...$glyph_color);
 		$left = $x + ($size - 2 * $bar_w - $bar_gap) / 2;

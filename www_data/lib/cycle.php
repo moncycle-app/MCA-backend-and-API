@@ -29,10 +29,6 @@ require_once __DIR__ . "/http.php";
 require_once __DIR__ . "/input.php";
 require_once __DIR__ . "/log.php";
 
-// ---------------------------------------------------------------------------
-// Reading
-// ---------------------------------------------------------------------------
-
 // A cycle (a row of db_querie_select_cycles()) as the API shows it. An empty comment is stored null, and shown so.
 function cycle_to_json(array $row, bool $finished): array {
 	[$method, $temperature_tracking] = NFP_METHOD_BY_ID[intval($row["nfp_method"])] ?? [NFP_METHOD_CERVICAL_MUCUS, false];
@@ -69,7 +65,6 @@ function cycle_list_json(array $cycles, array $paused_dates): array {
 	return array_map(fn($cycle) => cycle_to_json($cycle, $finished[intval($cycle["no_cycle"])]), $cycles);
 }
 
-// Every cycle of the account, latest first. Two queries.
 function cycle_list($db, int $no_user_account): array {
 	return cycle_list_json(db_querie_select_cycles($db, $no_user_account), db_querie_select_observation_paused_dates($db, $no_user_account));
 }
@@ -82,10 +77,6 @@ function cycle_get($db, int $no_user_account, int $no_cycle): ?array {
 	}
 	return null;
 }
-
-// ---------------------------------------------------------------------------
-// Writing: POST and DELETE /api/v3/cycle
-// ---------------------------------------------------------------------------
 
 // Inside a write's transaction: the account held, then the cycle ("cycle", null when the account has none of this id) and whether the write is
 // refused ("refused": null, "not_found", "stale_write" or "revision_mismatch"), as data_day_for_write() for a day:
@@ -202,9 +193,7 @@ function cycle_delete($db, int $no_user_account, int $no_cycle, string $last_wri
 	return $deleted;
 }
 
-// ---------------------------------------------------------------------------
-// A cycle as a day, the NFP import and the account see it: inside their transactions, under the account's lock
-// ---------------------------------------------------------------------------
+// A cycle as a day, the NFP import and the account see it: inside their transactions, under the account's lock.
 
 // A write of a day that would stop it starting a cycle that holds a comment is refused ($day: the stored row, with no_cycle, or
 // null; $first_day: does the day still start one after the write). Answers null, or ["outcome" => "cycle_has_content", "current" => the

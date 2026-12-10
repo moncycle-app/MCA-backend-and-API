@@ -22,10 +22,6 @@ declare(strict_types=1);
 require_once __DIR__ . "/http.php";
 require_once __DIR__ . "/input.php";
 
-// ---------------------------------------------------------------------------
-// The FertilityCare notation
-// ---------------------------------------------------------------------------
-
 // The code as the notation writes it, whatever its case; null when it is not one of the field's codes.
 function day_format_fc_code(string $field, string $value): ?string {
 	$code = strtoupper(trim($value));
@@ -38,10 +34,6 @@ function day_format_fc_mucus_letters(array $letters): ?array {
 	if (!empty(array_diff($letters, DAY_FORMAT_FC_MUCUS_LETTERS))) return null;
 	return array_values(array_intersect(DAY_FORMAT_FC_MUCUS_LETTERS, $letters));
 }
-
-// ---------------------------------------------------------------------------
-// What a stored value has to follow
-// ---------------------------------------------------------------------------
 
 // Line endings as "\n", the control characters (Cc: NUL, BEL, ESC...; they make the CSV unreadable) out but line breaks and tabs (a
 // comment has them), trimmed. Only Cc: the rest of category C is text, a joiner inside an emoji sequence (U+200D), a direction mark, a
@@ -91,10 +83,6 @@ function day_format_body_text(array $body, string $field, int $max_chars, array 
 function day_format_filled(array $day, string $field): bool {
 	return isset($day[$field]) && (!is_scalar($day[$field]) || (string) $day[$field] !== '');
 }
-
-// ---------------------------------------------------------------------------
-// A day sent by a client (POST /api/v3/day/{date})
-// ---------------------------------------------------------------------------
 
 // The day checked against what can be stored and cleaned for day_format_from_json(), its problems added to $issues. A day is its full
 // state: a field left out is empty, not a problem. The types are JSON's: a flag is true or false, a count a whole number.
@@ -170,10 +158,6 @@ function day_format_validate(array $day, array &$issues): array {
 
 	return $day;
 }
-
-// ---------------------------------------------------------------------------
-// The whole day: data_day() (lib/data.php) <-> the JSON day
-// ---------------------------------------------------------------------------
 
 function day_format_to_json(array $day): array {
 	// the stamp is "" | R | G | Y, then "BB" with the baby; White has no letter: the baby on no colour

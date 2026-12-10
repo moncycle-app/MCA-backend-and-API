@@ -113,10 +113,6 @@ function sec_token_create($db, array $user_account, array $options): array {
 	return ["token" => $token, "prefix" => $prefix];
 }
 
-// ---------------------------------------------------------------------------
-// The sign-in: POST /api/v3/token
-// ---------------------------------------------------------------------------
-
 // The options of a new token from the body: [name, scope, expires_in_days, cookie]; a wrong field is an issue. expires_in_days null is
 // the cron's rule (AUTH_TOKEN_IDLE_DAYS unused, or AUTH_TOKEN_DEFAULT_LIFETIME_DAYS old).
 function sec_token_parse_options(array $body, array &$issues): array {
@@ -289,10 +285,6 @@ function sec_token_login_outcome($db, array $body, array $token_options): array 
 		return $verdict === "ok" ? $check_credentials() : $captcha_refused($verdict);
 	});
 }
-
-// ---------------------------------------------------------------------------
-// The list and the revocation: GET and DELETE /api/v3/token
-// ---------------------------------------------------------------------------
 
 // The address as the list shows it: cut to AUTH_TOKEN_IP_PREFIX_V4 / _V6 bits. The database keeps it whole.
 function sec_token_ip_network(?string $ip): ?string {

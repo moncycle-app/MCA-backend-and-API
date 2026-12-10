@@ -146,7 +146,6 @@ function nfp_export_file($db, string $start_date, string $end_date, array $user_
 	return $file;
 }
 
-// The file as text (NFP_JSON_FLAGS).
 function nfp_export_json($db, string $start_date, string $end_date, array $user_account, bool $anonymous, ?int &$rows_read = null): string {
 	$file = nfp_export_file($db, $start_date, $end_date, $user_account, $anonymous, $rows_read);
 	return json_encode($file, NFP_JSON_FLAGS);

@@ -28,11 +28,11 @@ function upgrade_schema_version(): int {
 // The version the database is at: the row schema_version of key_value, or UPGRADE_UNVERSIONED_VERSION for a v14 database (no row, the table
 // still called cle_valeur). null: no version and not a v14 database, which no migration knows.
 function upgrade_database_version($db): ?int {
-	if (db_querie_exists_table($db, "key_value")) {
+	if (db_querie_select_table_exists($db, "key_value")) {
 		$value = db_querie_select_key_value($db, SCHEMA_VERSION_KEY);
 		if ($value !== false && !is_null($value)) return intval($value);
 	}
-	return db_querie_exists_table($db, "cle_valeur") ? UPGRADE_UNVERSIONED_VERSION : null;
+	return db_querie_select_table_exists($db, "cle_valeur") ? UPGRADE_UNVERSIONED_VERSION : null;
 }
 
 // A migration runner in a scope of its own: it sets variables ($db) that must not reach the caller's.

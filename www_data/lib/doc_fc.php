@@ -108,7 +108,7 @@ function doc_fc_draw_legend(DocPdf $pdf, array $states, float $end, string $lang
 	}
 }
 
-// The measures of the grid, and the legend column (row => [label, height]).
+// The legend column is row => [label, height].
 function doc_fc_layout(DocPdf $pdf, bool $with_temperature, bool $anonymous, string $language): array {
 	$legend = [];
 	foreach (DOC_FC_ROW_LABELS as $row => $label_key) {
@@ -118,17 +118,10 @@ function doc_fc_layout(DocPdf $pdf, bool $with_temperature, bool $anonymous, str
 
 	return [
 		"cell_w" => ($pdf->GetPageWidth() - DOC_FC_FIRST_COL_W - 2 * DOC_PDF_MARGIN) / DOC_FC_DAYS_PER_ROW,
-		"line_h" => DOC_FC_LINE_H,
-		"stamp_h" => DOC_FC_STAMP_H,
-		"color_coef" => DOC_FC_COLOR_COEF,
 		"temperature" => $with_temperature,
 		"anonymous" => $anonymous,
 		"language" => $language,
-		"left" => DOC_PDF_MARGIN,
-		"top" => DOC_FC_TOP,
-		"first_col_w" => DOC_FC_FIRST_COL_W,
 		"full_w" => $pdf->GetPageWidth() - 2 * DOC_PDF_MARGIN,
-		"separator_h" => DOC_FC_SEPARATOR_H,
 		"row_h" => DOC_FC_LINE_H * ($with_temperature ? 8 : 7) + DOC_FC_STAMP_H,
 		"legend" => $legend,
 	];
@@ -136,34 +129,34 @@ function doc_fc_layout(DocPdf $pdf, bool $with_temperature, bool $anonymous, str
 
 // the day numbers across the top, on a light band; returns where the first row of the grid starts
 function doc_fc_draw_day_numbers(DocPdf $pdf, array $grid): float {
-	$x = $grid["left"] + $grid["first_col_w"];
+	$x = DOC_PDF_MARGIN + DOC_FC_FIRST_COL_W;
 	$pdf->SetFillColor(...DOC_FC_HEAD_FILL);
-	$pdf->Rect($x, $grid["top"], $grid["full_w"] - $grid["first_col_w"], $grid["line_h"], 'F');
+	$pdf->Rect($x, DOC_FC_TOP, $grid["full_w"] - DOC_FC_FIRST_COL_W, DOC_FC_LINE_H, 'F');
 	$pdf->UseStyle('fc.day_numbers');
 	for ($day = 1; $day <= DOC_FC_DAYS_PER_ROW; $day++) {
-		$pdf->SetXY($x + $grid["cell_w"] * ($day - 1), $grid["top"]);
-		$pdf->Cell($grid["cell_w"], $grid["line_h"], (string) $day, 0, 0, 'C');
+		$pdf->SetXY($x + $grid["cell_w"] * ($day - 1), DOC_FC_TOP);
+		$pdf->Cell($grid["cell_w"], DOC_FC_LINE_H, (string) $day, 0, 0, 'C');
 	}
-	doc_fc_draw_columns($pdf, $grid, $grid["top"], $grid["line_h"], false);
+	doc_fc_draw_columns($pdf, $grid, DOC_FC_TOP, DOC_FC_LINE_H, false);
 	$pdf->SetDrawColor(...DOC_FC_SEPARATOR_COLOR);
-	$pdf->Line($x, $grid["top"], $grid["left"] + $grid["full_w"], $grid["top"]);   // the top of the grid, as its sides
-	return $grid["top"] + $grid["line_h"];
+	$pdf->Line($x, DOC_FC_TOP, DOC_PDF_MARGIN + $grid["full_w"], DOC_FC_TOP);   // the top of the grid, as its sides
+	return DOC_FC_TOP + DOC_FC_LINE_H;
 }
 
 // the bar between two rows of the grid, and under the last
 function doc_fc_draw_bar(DocPdf $pdf, array $grid, float $y): void {
 	$pdf->SetFillColor(...DOC_FC_SEPARATOR_COLOR);
-	$pdf->Rect($grid["left"], $y, $grid["full_w"], $grid["separator_h"], 'F');
+	$pdf->Rect(DOC_PDF_MARGIN, $y, $grid["full_w"], DOC_FC_SEPARATOR_H, 'F');
 }
 
 // The vertical lines of the grid from $y, $h high: between the days, and the outline (with the legend's edge when $legend).
 function doc_fc_draw_columns(DocPdf $pdf, array $grid, float $y, float $h, bool $legend): void {
-	$x = $grid["left"] + $grid["first_col_w"];
+	$x = DOC_PDF_MARGIN + DOC_FC_FIRST_COL_W;
 	$pdf->SetLineWidth(DOC_FC_LINE_W);
 	$pdf->SetDrawColor(...DOC_FC_COLUMN_COLOR);
 	for ($day = 1; $day < DOC_FC_DAYS_PER_ROW; $day++) $pdf->Line($x + $grid["cell_w"] * $day, $y, $x + $grid["cell_w"] * $day, $y + $h);
 	$pdf->SetDrawColor(...DOC_FC_SEPARATOR_COLOR);
-	foreach ($legend ? [$grid["left"], $x, $grid["left"] + $grid["full_w"]] : [$x, $grid["left"] + $grid["full_w"]] as $line_x) {
+	foreach ($legend ? [DOC_PDF_MARGIN, $x, DOC_PDF_MARGIN + $grid["full_w"]] : [$x, DOC_PDF_MARGIN + $grid["full_w"]] as $line_x) {
 		$pdf->Line($line_x, $y, $line_x, $y + $h);
 	}
 }
@@ -172,23 +165,23 @@ function doc_fc_draw_columns(DocPdf $pdf, array $grid, float $y, float $h, bool 
 // $note of its cycle (doc_fc_note()) after its last day. Returns the y under it.
 function doc_fc_draw_row(DocPdf $pdf, array $cells, array $grid, float $y, ?string $note = null): float {
 	doc_fc_draw_bar($pdf, $grid, $y);
-	$y += $grid["separator_h"];
+	$y += DOC_FC_SEPARATOR_H;
 
 	// the legend column, on a light band
 	$pdf->SetFillColor(...DOC_FC_LEGEND_FILL);
-	$pdf->Rect($grid["left"], $y, $grid["first_col_w"], $grid["row_h"], 'F');
+	$pdf->Rect(DOC_PDF_MARGIN, $y, DOC_FC_FIRST_COL_W, $grid["row_h"], 'F');
 	$pdf->SetLineWidth(DOC_FC_LINE_W);
 	$pdf->SetDrawColor(...DOC_FC_LINE_COLOR);
 	$legend_y = $y;
 	foreach ($grid["legend"] as $row => [$text, $height]) {
 		$pdf->UseStyle('fc.legend');
-		$pdf->ShrinkToFit($text, $grid["first_col_w"]);   // a long word in some languages
-		$pdf->SetXY($grid["left"], $legend_y);
-		$pdf->Cell($grid["first_col_w"], $height, $text, $row === "comment" ? "" : "B", 0, 'R');
+		$pdf->ShrinkToFit($text, DOC_FC_FIRST_COL_W);   // a long word in some languages
+		$pdf->SetXY(DOC_PDF_MARGIN, $legend_y);
+		$pdf->Cell(DOC_FC_FIRST_COL_W, $height, $text, $row === "comment" ? "" : "B", 0, 'R');
 		$legend_y += $height;
 	}
 
-	$x = $grid["left"] + $grid["first_col_w"];
+	$x = DOC_PDF_MARGIN + DOC_FC_FIRST_COL_W;
 	for ($day = 0; $day < DOC_FC_DAYS_PER_ROW; $day++) {
 		doc_fc_draw_cell($pdf, $cells[$day] ?? null, $grid, $x + $grid["cell_w"] * $day, $y);
 	}
@@ -224,7 +217,6 @@ function doc_fc_draw_note(DocPdf $pdf, string $comment, array $grid, float $x, f
 	}
 }
 
-// The comment of the cycle a day starts, or null when it has none (or the day starts none).
 function doc_fc_note(array $day): ?string {
 	return empty($day["cycleFirstDay"]) ? null : $day["cycleComment"] ?? null;
 }
@@ -286,15 +278,14 @@ function doc_fc_stamp(?array $day, string $language): array {
 function doc_fc_draw_cell(DocPdf $pdf, ?array $cell, array $grid, float $x, float $y): void {
 	$day = $cell["day"] ?? null;
 	$w = $grid["cell_w"];
-	$line_h = $grid["line_h"];
-	$stamp_h = $grid["stamp_h"];
-	$coef = $grid["color_coef"];
+	$line_h = DOC_FC_LINE_H;
+	$stamp_h = DOC_FC_STAMP_H;
 	$paused = !empty($day["observationPaused"]);
 	$text_color = $paused ? DOC_PAUSE_COLOR : DOC_PDF_STYLES['fc.cell'][3];
 
 	// the stamp, the baby and the peak, in the stamp's colour
 	[$symbol, [$r, $g, $b], $stamp_text] = doc_fc_stamp($day, $grid["language"]);
-	$pdf->SetDrawColor($r / $coef, $g / $coef, $b / $coef);
+	$pdf->SetDrawColor($r / 1.1, $g / 1.1, $b / 1.1);   // a slightly darker shade of the stamp
 	$pdf->SetFillColor($r, $g, $b);
 	$pdf->UseStyle('fc.stamp', $stamp_text);
 	$pdf->SetXY($x, $y);
@@ -303,7 +294,7 @@ function doc_fc_draw_cell(DocPdf $pdf, ?array $cell, array $grid, float $x, floa
 	$pdf->UseStyle('fc.baby', $text_color);
 	$pdf->SetXY($x, $y + $line_h);
 	$pdf->Cell($w, $stamp_h, $paused ? res_t("pdf", $grid["language"], "fc.pause") : "", 'B', 0, 'C', true);
-	$image_size = min($w, $stamp_h) * DOC_FC_BABY_SHARE;
+	$image_size = min($w, $stamp_h) * 0.8;   // as on the mucus chart
 	// a paused or unobserved day shows its state, not the stamp it may still hold
 	if (!empty($day["stampBaby"]) && !is_null($day["stampColor"]) && is_null(doc_day_stamp_state($day))) {
 		$pdf->Baby($x + ($w - $image_size) / 2, $y + $line_h + ($stamp_h - $image_size) / 2, $image_size, [$r, $g, $b], DOC_MUCUS_BABY_INK[$day["stampColor"]] ?? null);
@@ -316,7 +307,6 @@ function doc_fc_draw_cell(DocPdf $pdf, ?array $cell, array $grid, float $x, floa
 	$pdf->SetDrawColor(...DOC_FC_LINE_COLOR);
 	$row_y = fn(int $index) => $y + $line_h * $index + $stamp_h;
 
-	// the date
 	$date_text = '';
 	$date_style = 'fc.date';
 	if (!is_null($day)) {
@@ -384,16 +374,12 @@ function doc_fc_draw_comment(DocPdf $pdf, string $comment, float $x, float $y, f
 	$room = $w - 2 * $pdf->GetCellMargin();
 	$pdf->SetXY($x, $y);
 
-	$pdf->UseStyle('fc.cell', $color);
-	if ($pdf->GetStringWidth($comment) <= $room) {
-		$pdf->Cell($w, $h, $comment, 0, 0, 'L');
-		return;
-	}
-
-	$pdf->UseStyle('fc.comment.small', $color);
-	if ($pdf->GetStringWidth($comment) <= $room) {
-		$pdf->Cell($w, $h, $comment, 0, 0, 'L');
-		return;
+	foreach (['fc.cell', 'fc.comment.small'] as $style) {
+		$pdf->UseStyle($style, $color);
+		if ($pdf->GetStringWidth($comment) <= $room) {
+			$pdf->Cell($w, $h, $comment, 0, 0, 'L');
+			return;
+		}
 	}
 
 	$lines = $pdf->PackLines(explode(" ", $comment), $room, 5);

@@ -52,10 +52,6 @@ function log_settings(): array {
 	];
 }
 
-// ---------------------------------------------------------------------------
-// A web request
-// ---------------------------------------------------------------------------
-
 // First thing in a web request: its id (sent back as X-Request-Id) and its `http.request` line at the end. $client_ip is sec_client_ip(),
 // passed in so that this file knows nothing of sec.php.
 function log_start(string $client_ip = ""): void {
@@ -142,10 +138,6 @@ function log_ip(string $ip): ?string {
 	return implode(":", array_map(fn($group) => ltrim($group, "0") ?: "0", $groups)) . "::";
 }
 
-// ---------------------------------------------------------------------------
-// Writing an event
-// ---------------------------------------------------------------------------
-
 // An event of LOG_EVENTS with its own keys (the glossary of docs/logs.md). $level overrides the event's, for one whose outcome decides it.
 function log_event(string $event, array $fields = [], ?string $level = null): void {
 	try {
@@ -208,7 +200,6 @@ function log_value(mixed $value, bool $in_list = false): mixed {
 	return array_values(array_filter($items, fn($item) => $item !== null));
 }
 
-// the values of log_value(), without the nulls
 function log_clean(array $fields): array {
 	$clean = [];
 	foreach ($fields as $key => $value) {
@@ -243,10 +234,6 @@ function log_render(array $pairs): string {
 	}
 	return implode(" ", $parts);
 }
-
-// ---------------------------------------------------------------------------
-// The sink: stdout, stderr or a file
-// ---------------------------------------------------------------------------
 
 // [kind, path]: stdout, stderr, or a file for a value that starts with "/"; anything else is stdout, so a typo never turns the log off.
 function log_sink(): array {
@@ -306,10 +293,6 @@ function log_write(string $line): void {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// script/cron.php
-// ---------------------------------------------------------------------------
-
 // First thing in a cron run: one id for the run, `system.cron_started`, and `system.cron_ended` with ok:false if the run dies before
 // log_cron_end(). A dry run says so (`dry`) on both lines.
 function log_cron_start(bool $dry_run = false): void {
@@ -333,7 +316,6 @@ function log_cron_step(string $step, ?int $handled = null, ?int $failed = null):
 	log_event("system.cron_step", ["step" => $step, "dry" => $state["cron"]["dry"] ?? null, "n" => $handled, "ko" => $failed]);
 }
 
-// The run reached its end.
 function log_cron_end(): void {
 	log_cron_finish(true, null);
 }

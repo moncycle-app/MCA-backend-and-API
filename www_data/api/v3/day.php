@@ -124,15 +124,7 @@ elseif ($method === "POST") {
 	if ($saved["outcome"] === "unknown_label") {
 		input_exit_if_issues([input_issue($saved["field"], "invalid_value", "'{$saved["field"]}' only holds labels that exist already: a new label is a sensation or an observation.")]);
 	}
-	if ($saved["outcome"] === "revision_mismatch") {
-		http_error(412, "revision_mismatch", "This day is no longer the version named by If-Match: it was not saved. details.current is the day as it is now.", ["current" => $saved["current"]]);
-	}
-	if ($saved["outcome"] === "stale_write") {
-		http_error(409, "stale_write", "This day was written more recently than this change: it was not saved.");
-	}
-	if ($saved["outcome"] === "cycle_has_content") {
-		http_error(409, "cycle_has_content", "This day starts a cycle that has a comment: it was not saved. Delete the cycle (DELETE /cycle/{id}) or empty its comment first; details.cycle is the cycle.", ["cycle" => $saved["current"]]);
-	}
+	http_exit_if_write_refused($saved, "day", "saved");
 
 	$is_new = $saved["outcome"] === "created";
 	if ($is_new) http_location("day/$date");
@@ -150,15 +142,7 @@ else {
 	input_exit_if_issues($issues);
 
 	$cleared = data_clear_day($db, $no_user_account, $date, $last_write_client_UTC, $if_match);
-	if ($cleared["outcome"] === "revision_mismatch") {
-		http_error(412, "revision_mismatch", "This day is no longer the version named by If-Match: it was not cleared. details.current is the day as it is now.", ["current" => $cleared["current"]]);
-	}
-	if ($cleared["outcome"] === "stale_write") {
-		http_error(409, "stale_write", "This day was written more recently than this deletion: it was not cleared.");
-	}
-	if ($cleared["outcome"] === "cycle_has_content") {
-		http_error(409, "cycle_has_content", "This day starts a cycle that has a comment: it was not cleared. Delete the cycle (DELETE /cycle/{id}) or empty its comment first; details.cycle is the cycle.", ["cycle" => $cleared["current"]]);
-	}
+	http_exit_if_write_refused($cleared, "day", "cleared");
 
 	http_etag($cleared["revision"]);
 	http_no_content();

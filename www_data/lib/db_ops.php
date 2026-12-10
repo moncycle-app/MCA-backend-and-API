@@ -25,25 +25,39 @@ function db_ops_dsn(): string {
 	return rtrim(DB_DSN, ";") . ";charset=utf8mb4";
 }
 
-// A connection to the database of the settings. The login is in the DSN; a password in DB_PASSWORD wins over one in the DSN. $dsn: another
-// way to reach it (script/db_perf.php).
-function db_ops_connect(array $options = [], ?string $dsn = null): PDO {
-	return new PDO($dsn ?? db_ops_dsn(), null, DB_PASSWORD === "" ? null : DB_PASSWORD, $options);
+// The login is in the DSN; a password in DB_PASSWORD wins over one in the DSN.
+function db_ops_connect(array $options = []): PDO {
+	return new PDO(db_ops_dsn(), null, DB_PASSWORD === "" ? null : DB_PASSWORD, $options);
 }
 
 // Persistent in a web request: the worker keeps the connection for its next request, which saves the connect and the login (about 250
-// of 650 us, script/db_perf.php). Safe because nothing leaves a state on a connection (no SET, GET_LOCK, temporary table or autocommit
-// change: db_perf.php scans for them), PDO replaces a dead one, and a transaction left open by a request that died is rolled back here.
-// Each worker holds one: max_connections must cover the workers of every app container plus the cron.
-function db_ops_open(?bool $persistent = null): PDO {
-	$db = db_ops_connect([PDO::ATTR_PERSISTENT => $persistent ?? PHP_SAPI !== "cli"]);
+// of 650 us). Safe because nothing leaves a state on a connection (no SET, GET_LOCK, temporary table or autocommit change), PDO replaces
+// a dead one, and a transaction left open by a request that died is rolled back here. Each worker holds one: max_connections must cover
+// the workers of every app container plus the cron.
+function db_ops_open(): PDO {
+	$db = db_ops_connect([PDO::ATTR_PERSISTENT => PHP_SAPI !== "cli"]);
 	if ($db->inTransaction()) $db->exec("ROLLBACK");
 	return $db;
 }
 
-// ---------------------------------------------------------------------------
-// Running a statement
-// ---------------------------------------------------------------------------
+// For a script that may start before the database (the Docker entrypoint): tries again every 2 seconds for $wait seconds, then exits 1.
+// $script names it in what it prints.
+function db_ops_open_waiting(string $script, int $wait): PDO {
+	$deadline = time() + $wait;
+	while (true) {
+		try {
+			return db_ops_open();
+		}
+		catch (\PDOException $e) {
+			if (time() >= $deadline) {
+				fwrite(STDERR, "$script: the database does not answer: " . $e->getMessage() . PHP_EOL);
+				exit(1);
+			}
+			echo "$script: waiting for the database..." . PHP_EOL;
+			sleep(2);
+		}
+	}
+}
 
 // $sql with ":name" parameters, prepared once per connection. An int or a bool binds as an integer, null as NULL, the rest as a string.
 function db_ops_run($db, string $sql, array $params = []): PDOStatement {

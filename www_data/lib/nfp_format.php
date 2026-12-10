@@ -138,10 +138,8 @@ const NFP_FILE_SCHEMA = <<<'JSON'
 }
 JSON;
 
-// ---------------------------------------------------------------------------
 // Reading a decoded file. A null is a field not set: the format marks almost everything optional, and most serialisers write "not
 // set" as null.
-// ---------------------------------------------------------------------------
 
 // A file holds the flow and the brown bleeding in one field, the way every earlier export wrote them: "VLB", "MB", "B", and "BL" for a
 // light brown bleeding.
@@ -195,14 +193,11 @@ function nfp_format_is_whole_number(mixed $value): bool {
 	return (is_int($value) || is_float($value)) && $value == floor($value) && abs($value) < 1000000;
 }
 
-// ---------------------------------------------------------------------------
 // The variants of schema 1.0 -> the canonical shape. Users hold files of three: the structure document's (nested fileInformation and
 // userInformation, "preferredMethod", per-day "comments"); an early draft (flat "source_app" / "source_app_version" /
 // "file_creation_timestamp", a positional "userInformation", "preferedMethod", per-day "comment" and "dayNotObserved"); and the draft
 // with freeMucus* as comma-joined strings and sexUnion as a boolean. Values are only moved and re-typed, never validated: what cannot be
 // made sense of is left for the schema to refuse with a clear message.
-// ---------------------------------------------------------------------------
-
 function nfp_format_normalize(object $raw): object {
 	$file = clone $raw;
 

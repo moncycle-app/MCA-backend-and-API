@@ -29,10 +29,6 @@ require_once __DIR__ . "/db_ops.php";
 require_once __DIR__ . "/db_querie.php";
 require_once __DIR__ . "/nfp_format.php";
 
-// ---------------------------------------------------------------------------
-// Stage 1: the body
-// ---------------------------------------------------------------------------
-
 // ["ok" => true, "file" => object, "warnings" => [its nulls, for stage 3's report]] or ["ok" => false, "code", "message", "details"]:
 // too big, not UTF-8, not JSON, or a schema version this build does not implement.
 function nfp_import_parse(string $raw, ?int $content_length = null): array {
@@ -93,7 +89,6 @@ function nfp_import_parse(string $raw, ?int $content_length = null): array {
 	return ["ok" => true, "file" => $file, "warnings" => nfp_import_null_warnings($nulls)];
 }
 
-// The nulls nfp_format_drop_nulls() took out of the file -> one warning per field.
 function nfp_import_null_warnings(array $nulls): array {
 	$warnings = [];
 	foreach ($nulls as $where => $count) {
@@ -104,10 +99,6 @@ function nfp_import_null_warnings(array $nulls): array {
 	}
 	return $warnings;
 }
-
-// ---------------------------------------------------------------------------
-// Stage 2: structure and types
-// ---------------------------------------------------------------------------
 
 // Errors "[where] what is wrong" ("cycles[0].days[7].temperature"). A wrong value in a field this app never stores breaks nothing: it is
 // a warning, and stage 3 reports the field as ignored.
@@ -146,10 +137,6 @@ function nfp_import_is_unstored_field(string $where): bool {
 	if (preg_match('/^cycles\[\d+\]\.(\w+)(?:[.\[]|$)/', $where, $m)) return isset(NFP_CYCLE_FIELDS_NOT_STORED[$m[1]]);
 	return false;
 }
-
-// ---------------------------------------------------------------------------
-// Stage 3: meaning, consistency, and the days to write
-// ---------------------------------------------------------------------------
 
 // The file read into a report, every message starting with where it is ("[cycles[0]] ...", "[2026-04-01] ..."): issues (any one refuses
 // the file), warnings (accepted, but say so), ignored (a field this app has nowhere to store), mapped (stored narrower than the file
@@ -222,8 +209,8 @@ function nfp_import_date_limits(): array {
 	return [new DateTime(NFP_DATE_FLOOR), new DateTime('today +' . NFP_FUTURE_GRACE_DAYS . ' day')];
 }
 
-// What a cycle needs before its days are read: ["method", "start_date", "days", "paused", "cycle" => what lib/cycle.php stores of it:
-// "nfp_method", "comment"], or null when it is refused (an issue says why).
+// ["method", "start_date", "days", "paused", "cycle" => what lib/cycle.php stores of it: "nfp_method", "comment"], or null when it is
+// refused (an issue says why).
 function nfp_import_cycle(mixed $cycle, string $where, int $account_nfp_method, array &$report): ?array {
 	$account_method = user_account_method_name($account_nfp_method);
 	[$floor, $ceiling] = nfp_import_date_limits();
@@ -283,9 +270,11 @@ function nfp_import_cycle(mixed $cycle, string $where, int $account_nfp_method, 
 		$report["warnings"][] = sprintf("[%s] endOfCycleFollowUp '%s' stored as a pause of the observations, reason '%s': no reason is recorded here.", $where, $follow_up, NFP_END_OF_CYCLE_PAUSED);
 	}
 
+	$comment = nfp_format_get($cycle, "comment");
+	$comment = is_string($comment) ? day_format_clean_text($comment) : '';
 	return ["method" => $method, "start_date" => $start_date, "days" => $days, "paused" => $paused, "cycle" => [
 		"nfp_method" => nfp_import_cycle_type($method, $days, $account_nfp_method),
-		"comment" => nfp_import_cycle_text($cycle, "comment"),
+		"comment" => $comment === '' ? null : $comment,
 	]];
 }
 
@@ -300,14 +289,6 @@ function nfp_import_cycle_type(string $method, array $days, int $account_nfp_met
 		return (is_int($value) || is_float($value)) && $value > 0;
 	}));
 	return intval(array_search([$method, $temperature], NFP_METHOD_BY_ID, true));
-}
-
-// A text of the cycle (its "comment") as stored: cleaned (day_format_clean_text()), null when empty or absent. The schema has
-// held it to the column's length.
-function nfp_import_cycle_text(object $cycle, string $field): ?string {
-	$text = nfp_format_get($cycle, $field);
-	$text = is_string($text) ? day_format_clean_text($text) : '';
-	return $text === '' ? null : $text;
 }
 
 // Does an NFP day say that the observations are paused from it on: this app's event, or the format's older day flag.
@@ -460,7 +441,6 @@ function nfp_import_day_stamp(object $nfp_day, string $date, array &$day, array 
 	if ($baby) $day["stampBaby"] = true;
 }
 
-// The codified note groups and the arrow
 function nfp_import_day_notes(object $nfp_day, string $method, string $date, array &$day, array &$report): void {
 	if ($method === NFP_METHOD_FERTILITY_CARE) {
 		foreach (["codifiedBleedingObservation", "codifiedMucusSensation", "codifiedMucusObservation", "codifiedNumberObservations", "codifiedPainObservations"] as $field) {
@@ -504,7 +484,7 @@ function nfp_import_day_notes(object $nfp_day, string $method, string $date, arr
 	}
 }
 
-// The free-text sensations and observations of the day: [the sensations, the observations], as names.
+// [the sensations, the observations], as names.
 function nfp_import_day_labels(object $nfp_day, string $date, array &$report): array {
 	$names_by_field = ["freeMucusSensation" => [], "freeMucusObservation" => []];
 
@@ -541,7 +521,6 @@ function nfp_import_day_labels(object $nfp_day, string $date, array &$report): a
 	return array_values($names_by_field);
 }
 
-// isPeak, the pause of the observations, the union, the counter
 function nfp_import_day_flags(object $nfp_day, string $date, array &$day, array &$report): void {
 	if (nfp_format_get($nfp_day, "isPeak") === true) $day["isPeak"] = true;
 
@@ -608,7 +587,6 @@ function nfp_import_day_temperature(object $nfp_day, string $date, array &$day, 
 	}
 }
 
-// Everything this app cannot hold, and every key the schema does not know
 function nfp_import_day_unmapped(object $nfp_day, string $date, array &$report): void {
 	foreach (NFP_DAY_FIELDS_NOT_STORED as $field => $why) {
 		if (nfp_format_has($nfp_day, $field)) $report["ignored"][] = sprintf("[%s] %s: %s.", $date, $field, $why);
@@ -619,10 +597,6 @@ function nfp_import_day_unmapped(object $nfp_day, string $date, array &$report):
 		}
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Stage 3b: what stage 4 would do, read instead of written (the dry run)
-// ---------------------------------------------------------------------------
 
 // The answer of nfp_import_write_plan(), read: the question before an import is "what does this file touch that I already have?". The
 // dates the account has a day on (skipped, or with $override replaced; daysAlreadyInAccount lists them either way, to choose), the cycles
@@ -696,14 +670,10 @@ function nfp_import_cycle_deleted_note(string $date): string {
 	return sprintf("[%s] the cycle of the account that started on this day was deleted, with its comment: in the file this day is not the first day of a cycle.", $date);
 }
 
-// ---------------------------------------------------------------------------
-// Stage 4: the write
-// ---------------------------------------------------------------------------
-
 // A name the file uses under one type that the account records under the other: the label keeps its type. Shared by the dry run and the
 // write, which must say the same.
 function nfp_import_narrowed_note(string $date, string $name, int $recorded_type): string {
-	$type_name = $recorded_type === DESCRIPTION_TYPE_UNDEFINED ? "label" : (DESCRIPTION_TYPE_NAMES[$recorded_type] ?? "label");
+	$type_name = $recorded_type === DESCRIPTION_TYPE_UNDEFINED ? "label" : DESCRIPTION_TYPE_NAMES[$recorded_type];
 	return sprintf(
 		"[%s] '%s' is recorded as a %s on this account and stays one: a label carries a single type here.",
 		$date, $name, $type_name
@@ -749,7 +719,6 @@ function nfp_import_write_plan($db, int $no_user_account, array $plan, bool $ove
 						$descriptions_created += 1;
 						$created_descriptions[] = $description["id"];
 					}
-	
 					if ($description["type"] !== $type) $narrowed[] = nfp_import_narrowed_note($date, $name, $description["type"]);
 					$no_descriptions[] = $description["id"];
 				}

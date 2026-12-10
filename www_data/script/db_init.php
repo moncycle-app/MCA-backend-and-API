@@ -44,21 +44,7 @@ if (MAINTENANCE_MODE) {
 	exit(0);
 }
 
-$deadline = time() + $wait;
-$db = null;
-while (is_null($db)) {
-	try {
-		$db = db_ops_open();
-	}
-	catch (\PDOException $e) {
-		if (time() >= $deadline) {
-			fwrite(STDERR, "db_init: the database does not answer: " . $e->getMessage() . PHP_EOL);
-			exit(1);
-		}
-		echo "db_init: waiting for the database..." . PHP_EOL;
-		sleep(2);
-	}
-}
+$db = db_ops_open_waiting("db_init", $wait);
 
 try {
 	echo data_init_database($db)

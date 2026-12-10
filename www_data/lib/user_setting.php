@@ -26,10 +26,6 @@ require_once __DIR__ . "/db_ops.php";
 require_once __DIR__ . "/db_querie.php";
 require_once __DIR__ . "/input.php";
 
-// ---------------------------------------------------------------------------
-// Reading
-// ---------------------------------------------------------------------------
-
 // Every row of the account: name => ["int" => ?int, "str" => ?string]. Two-factor secrets included: it never reaches a client as is.
 function user_setting_load($db, int $no_user_account): array {
 	$rows = [];
@@ -83,10 +79,6 @@ function user_setting_display(array $rows): array {
 		"thermal_average" => user_setting_value($rows, "thermalAverage"),
 	];
 }
-
-// ---------------------------------------------------------------------------
-// Checking what a client sends
-// ---------------------------------------------------------------------------
 
 // The optional settings of a POST body, except the kinds another function checks (an address list wants the password). A value is
 // checked at once; null puts the setting back to its default. Answers ["write" => [name => ["int", "str"]], "reset" => [name],
@@ -173,10 +165,6 @@ function user_setting_check_custom(mixed $sent, array $rows, array &$issues): ar
 	}
 	return $check;
 }
-
-// ---------------------------------------------------------------------------
-// Writing
-// ---------------------------------------------------------------------------
 
 // What the checks answered, in the caller's transaction (the account is locked there).
 function user_setting_save($db, int $no_user_account, array $check): void {

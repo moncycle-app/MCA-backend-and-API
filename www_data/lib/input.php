@@ -23,10 +23,6 @@ declare(strict_types=1);
 require_once __DIR__ . "/date.php";
 require_once __DIR__ . "/http.php";
 
-// ---------------------------------------------------------------------------
-// The issues
-// ---------------------------------------------------------------------------
-
 function input_issue(string $field, string $code, string $message): array {
 	return ["field" => $field, "code" => in_array($code, INPUT_ISSUE_CODES, true) ? $code : "invalid_value", "message" => $message];
 }
@@ -52,10 +48,6 @@ function input_wrong_type(array &$issues, string $field, mixed $value, string $e
 	};
 	$issues[] = input_issue($field, "wrong_type", "'" . preg_replace('/^(query|path)\./', '', $field) . "' must be $expected, got $type.");
 }
-
-// ---------------------------------------------------------------------------
-// The names a request may use
-// ---------------------------------------------------------------------------
 
 // An unknown name, with the known one it is a typo of ("stampColour" -> "stampColor") when one is close enough. A long name is cut:
 // it is only there to be recognised.
@@ -83,10 +75,6 @@ function input_check_names(array $given, array $known, array &$issues, array $re
 		elseif (!in_array($name, $known, true)) $issues[] = input_unknown_issue($prefix, $name, $known);
 	}
 }
-
-// ---------------------------------------------------------------------------
-// The body
-// ---------------------------------------------------------------------------
 
 // The JSON body, its names checked. $ignored are accepted and dropped (the output-only fields of a day sent back as it was read),
 // $read_only refused with their own code. A field set to null is a field not sent: it is dropped too, except the $keep_null ones, where
@@ -222,10 +210,6 @@ function input_last_write(array $values, array &$issues, string $prefix = ""): s
 	return $utc && $utc >= TIMESTAMP_STORABLE_MIN && $utc <= TIMESTAMP_STORABLE_MAX ? $utc : date('Y-m-d H:i:s');
 }
 
-// ---------------------------------------------------------------------------
-// The headers
-// ---------------------------------------------------------------------------
-
 // The condition of a write, `If-Match`: null when absent, "*" (only if the row exists), or the revision the client saw ("0": only if there
 // is no row). One strong ETag only, as $read (the GET of the row: "GET /day/{date}", "GET /cycle/{id}") gives it: a weak one (W/"7"), a
 // list or a bare number is an issue, so that a client that means a condition never writes without one.
@@ -247,10 +231,6 @@ function input_if_match(array &$issues, string $read = "GET /day/{date}"): int|s
 function input_if_match_holds(int|string $if_match, ?int $revision): bool {
 	return $if_match === "*" ? !is_null($revision) : $if_match === ($revision ?? 0);
 }
-
-// ---------------------------------------------------------------------------
-// The query string
-// ---------------------------------------------------------------------------
 
 // [name => string]. An unknown name is an issue, and so is a value that is not a plain string (`?from[]=2026-01-01`).
 function input_query(array $known, array &$issues): array {
@@ -280,10 +260,6 @@ function input_query_date(array $query, string $name, array &$issues): ?string {
 	if (is_null($date)) $issues[] = input_issue("query.$name", "invalid_date", "'$name' must be a real date in YYYY-MM-DD format.");
 	return $date;
 }
-
-// ---------------------------------------------------------------------------
-// The path after the endpoint's name
-// ---------------------------------------------------------------------------
 
 // /api/v3/day/2026-03-10 -> ["2026-03-10"], empty segments dropped.
 function input_path(): array {
