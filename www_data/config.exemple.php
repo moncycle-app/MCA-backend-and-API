@@ -34,7 +34,7 @@ define("SMTP_PASSWORD", "");
 define("REGISTRATION_ENABLED", false);
 define("LOGIN_ENABLED", false);
 
-// The two public demo accounts (ids 2 and 3, script/db/demo.sql; the sign-in page has a button for each, and their
+// The two public demo accounts, one a language (ids 2 FR and 3 EN, script/db/demo.sql; the sign-in page has one button, which picks by language, and their
 // password is "demo"). On: they can sign in, and script/demo_reset.php loads demo.sql every hour, which puts them back
 // as it makes them (what a visitor wrote in them is lost). Off: nobody can sign in to them, their sessions stop
 // working, and the cron leaves them alone. Off by default: an instance that is not the public one has no use for

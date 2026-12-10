@@ -192,6 +192,31 @@ ALTER TABLE `day_timeline`
 DROP COLUMN IF EXISTS `cycle_1st_day`,
 ALGORITHM=INSTANT;
 
+-- The demo accounts (2 = FR, 3 = EN, script/db/demo.sql) are made again: one a language, 500 days each, with ids that are given, not
+-- counted. The first 10000 ids of day_timeline are theirs (the counter starts at 10000), so the days of real accounts that sit in that range
+-- move above every id in use (the cycles and the links that name them with them: ids are in no API, no client keeps one). The old demo
+-- rows go (every row of an account goes with it); the hourly script/demo_reset.php loads the new ones when DEMO_ENABLED. A second run
+-- moves nothing: no day of a real account is left under 10000.
+DELETE FROM `user_account` WHERE `no_user_account` IN (2, 3) AND `login_email` IN ('demo.bl@moncycle.app', 'demo.fc@moncycle.app');
+
+BEGIN NOT ATOMIC
+  DECLARE `id_shift` bigint(20) unsigned;
+  IF EXISTS (SELECT 1 FROM `day_timeline` WHERE `no_day` < 10000 AND `no_user_account` NOT IN (2, 3)) THEN
+    SET `id_shift` = GREATEST(10000, (SELECT MAX(`no_day`) FROM `day_timeline`) + 1);
+    SET foreign_key_checks = 0;
+    START TRANSACTION;
+    UPDATE `link_day_timeline_day_description` AS l JOIN `day_timeline` AS d ON d.`no_day` = l.`no_day`
+      SET l.`no_day` = l.`no_day` + `id_shift` WHERE d.`no_day` < 10000 AND d.`no_user_account` NOT IN (2, 3);
+    UPDATE `cycle` AS cy JOIN `day_timeline` AS d ON d.`no_day` = cy.`no_day`
+      SET cy.`no_day` = cy.`no_day` + `id_shift` WHERE d.`no_day` < 10000 AND d.`no_user_account` NOT IN (2, 3);
+    UPDATE `day_timeline` SET `no_day` = `no_day` + `id_shift` WHERE `no_day` < 10000 AND `no_user_account` NOT IN (2, 3);
+    COMMIT;
+    SET foreign_key_checks = 1;
+  END IF;
+END;
+
+ALTER TABLE `day_timeline` AUTO_INCREMENT = 10000, ALGORITHM=INPLACE, LOCK=NONE;
+
 -- The version of the schema, which the code checks at every request (APP_VERSION, constants.php): a database that says another
 -- number is not served (503 schema_mismatch). Every migration ends by setting it to its own number.
 INSERT INTO `key_value` (`key`, `value`) VALUES ('schema_version', 16) ON DUPLICATE KEY UPDATE `value` = 16;

@@ -130,7 +130,7 @@ class Sessions(ApiTest):
 
 class Demo(ApiTest):
     def test_the_two_public_demo_accounts_sign_in_and_keep_their_password(self):
-        for email in ("demo.bl@moncycle.app", "demo.fc@moncycle.app"):
+        for email in ("demo.fr@moncycle.app", "demo.en@moncycle.app"):
             with self.subTest(email=email):
                 r = request("POST", "token", {"email": email, "password": "demo"})
                 self.assertStatus(r, 201)
@@ -138,3 +138,14 @@ class Demo(ApiTest):
                 self.assertStatus(request("GET", "account", token=tok), 200)
                 r = request("POST", "account", {"password": "demo", "newPassword": "Another-passw0rd"}, token=tok)
                 self.assertError(r, 403, "demo_account")   # its password is public
+
+    def test_each_demo_account_has_500_days_and_cycles_of_the_three_types(self):
+        for email, language in (("demo.fr@moncycle.app", "FR"), ("demo.en@moncycle.app", "EN")):
+            with self.subTest(email=email):
+                tok = request("POST", "token", {"email": email, "password": "demo"}).data["token"]
+                self.assertEqual(request("GET", "account", token=tok).data["language"], language)
+                sync = request("GET", "timeline_sync", token=tok).data
+                self.assertEqual(len(sync["days"]), 500)
+                kinds = {(c["method"], c["temperatureTracking"]) for c in sync["cycles"]}
+                self.assertEqual(kinds, {("cervicalMucus", False), ("cervicalMucus", True), ("fertilityCare", False)})
+                self.assertEqual(len(sync["cycles"]), len(sync["allCyclesFirstDay"]))

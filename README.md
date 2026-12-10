@@ -78,7 +78,7 @@ is in [Without Docker, in production](docs/deployment.md#without-docker-in-produ
    | `REQUEST_BODY_MAX_BYTES` | `10485760` (10 MB) | The biggest request body, in bytes, 1024 at least. A bigger one gets `413 file_too_large`. 15 years of daily observations make an NFP file of up to about 7.7 MB. The Docker image applies it to Apache and `post_max_size` at start-up (restart the container to change it); keep `memory_limit` (64M) about 6 times above it, and the container's `mem_limit` above 30 workers x `memory_limit`. Without Docker, set `post_max_size` and your web server's own limit to the same number. |
 | `CAPTCHA_SECRET` | 32 characters or more, random (`openssl rand -base64 48`): without it sign-up and password recovery answer `503 captcha_unavailable` |
    | `SMTP_URL` (and `SMTP_PASSWORD`) | your mail server, as one URL, for sign-up and password links: `smtps://bonjour%40example.org@mail.example.org:465` |
-   | `DEMO_ENABLED` | `true` to sign in with the two demo buttons and no mail server (see [Demo accounts](#demo-accounts)) |
+   | `DEMO_ENABLED` | `true` to sign in with the demo button and no mail server (see [Demo accounts](#demo-accounts)) |
 
    `config.docker.php` is the same file driven by environment variables, with the names of [Settings](#settings): copy it to
    `config.php` instead if you prefer to export them.
@@ -221,9 +221,12 @@ not verified within 7 days (`ACCOUNT_INACTIVITY_DELETE_YEARS`, `ACCOUNT_UNVERIFI
 
 ### Demo accounts
 
-Accounts 2 (`demo.bl@moncycle.app`, cervical mucus self-observation) and 3 (`demo.fc@moncycle.app`, FertilityCare) are public: the password is `demo`, and
-the sign-in page has a button for each. They are made by [`demo.sql`](www_data/script/db/demo.sql). `DEMO_ENABLED` (off by default) is
-their switch:
+One public account a language: 2 (`demo.fr@moncycle.app`, French) and 3 (`demo.en@moncycle.app`, English). The password is `demo`, and the
+sign-in page has one demo button that picks the account of the page's language (English when there is none). Each holds 500 days
+(ending yesterday) in cycles of the three types: its three latest cycles are of three types (the one in progress symptomatic with the temperature, the one before symptomatic, the one before that FertilityCare), the older ones keep alternating the same three. They are
+made by [`demo.sql`](www_data/script/db/demo.sql), which `python3 tools/gen_demo.py > www_data/script/db/demo.sql` writes: the ids of its days
+are given (French 1-500, English 1001-1500), not counted, because the first 10000 ids of `day_timeline` are the demo's (`schema.sql` starts the
+counter at 10000; 2001-9999 wait for other languages). `DEMO_ENABLED` (off by default) is their switch:
 
 - **On.** They can sign in. Every hour `script/demo_reset.php` deletes and recreates both accounts, with days dated from the day of
   the run: whatever a visitor wrote is gone and **a visitor is signed out at the next hour**. The Docker image schedules it unless

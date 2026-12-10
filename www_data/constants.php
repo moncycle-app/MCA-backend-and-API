@@ -107,12 +107,13 @@ const CAPTCHA_PURPOSES = ["register", "recover", "login"];
 const ACCOUNT_LANGUAGES = ["EN", "FR", "ES", "DE", "IT", "PL", "PT"];   // user_account.language: the languages an account can choose
 const ACCOUNT_DEFAULT_LANGUAGE = "EN";   // user_account.language of an account that did not say
 const SERVER_MESSAGE_MAX_CHARS = 500;   // the longest "important information" of the server, per language (SERVER_MESSAGES of the config)
-// The two public demo accounts (script/db/demo.sql): never reminded, warned or erased, left out of the statistics. DEMO_ENABLED (config)
-// decides whether they can sign in and whether script/demo_reset.php puts them back every hour.
-const ACCOUNT_DEMO_ID_CERVICAL_MUCUS = 2;
-const ACCOUNT_DEMO_ID_FERTILITYCARE = 3;
-const ACCOUNT_DEMO_IDS = [ACCOUNT_DEMO_ID_CERVICAL_MUCUS, ACCOUNT_DEMO_ID_FERTILITYCARE];
-const ACCOUNT_DEMO_IDS_SQL = ACCOUNT_DEMO_ID_CERVICAL_MUCUS . ", " . ACCOUNT_DEMO_ID_FERTILITYCARE;   // for NOT IN (...): a constant expression cannot implode()
+// The public demo accounts, one a language (script/db/demo.sql): never reminded, warned or erased, left out of the statistics. DEMO_ENABLED
+// (config) decides whether they can sign in and whether script/demo_reset.php puts them back every hour. The first 10000 ids of day_timeline
+// are theirs too (a range of 1000 each: 1-1000 the French one, 1001-2000 the English one, the rest for other languages): schema.sql starts the counter at 10000.
+const ACCOUNT_DEMO_ID_FR = 2;
+const ACCOUNT_DEMO_ID_EN = 3;
+const ACCOUNT_DEMO_IDS = [ACCOUNT_DEMO_ID_FR, ACCOUNT_DEMO_ID_EN];
+const ACCOUNT_DEMO_IDS_SQL = ACCOUNT_DEMO_ID_FR . ", " . ACCOUNT_DEMO_ID_EN;   // for NOT IN (...): a constant expression cannot implode()
 
 // The widths of the columns of user_account, and the birth years a person can give.
 const ACCOUNT_LIMIT_NICKNAME_CHARS = 255;           // user_account.name varchar(255)

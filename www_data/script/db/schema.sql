@@ -74,7 +74,7 @@ CREATE TABLE `day_timeline` (
   KEY `user_account_paused_date` (`no_user_account`,`observation_paused`,`date_obs`),
   KEY `date_obs_user_account` (`date_obs`,`no_user_account`),
   CONSTRAINT `fk_day_timeline_user_account` FOREIGN KEY (`no_user_account`) REFERENCES `user_account` (`no_user_account`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=100 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+) ENGINE=InnoDB AUTO_INCREMENT=10000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 -- A cycle starts on the day_timeline row of its first day (no_day, of the same account). Its type is an nfp_method id, as user_account's.
 -- `no_day`: one cycle a day, and the join from a day to the cycle it starts. `user_account`: the cycles of an account (a sync, a list).
