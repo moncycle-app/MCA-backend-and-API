@@ -160,7 +160,7 @@ class Writing(ApiTest):
     def test_a_wrong_type_is_refused_with_the_issues_of_post_account(self):
         a = Account()
         cycle = a.post("cycle", {"startDate": "2026-09-20"}).data
-        self.assertIssues(a.post("cycle/%d" % cycle["id"], {"method": "billings", "temperatureTracking": "yes"}), "method", "temperatureTracking")
+        self.assertIssues(a.post("cycle/%d" % cycle["id"], {"method": "symptomatic", "temperatureTracking": "yes"}), "method", "temperatureTracking")
 
     def test_deleting_a_cycle_removes_it_whatever_it_holds_and_its_day_stays(self):
         a = Account()

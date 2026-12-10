@@ -119,11 +119,11 @@ Also:
   `DocPdf` whose page format changes with the run (`DocPdf::UseFormat()`, `DOC_MUCUS_PAGE`, `DOC_FC_PAGE`), and the CSV has the columns of the
   types present (`doc_csv_columns()`); the CSV and
   the raw data dump; `DocPdf` (a tFPDF: UTF-8 text, Noto Sans and DejaVu Sans Mono embedded as subsets; the page title of both charts, the logo, a heart, line packing); the
-  cervical mucus chart (the Billings method's; the text columns' widths are searched over the whole chart to spend the least height, keywords never split, a column no
+  cervical mucus chart (the symptomatic method's; the text columns' widths are searched over the whole chart to spend the least height, keywords never split, a column no
   day uses is not drawn); the FertilityCare chart (its grid of rows and cells was set with the FertilityCare organisation: restyle it, never
   reshape it). Both charts say their words through `res_t("pdf", $language, $key)`.
 
-  **A pause ends its cycle, on the Billings (cervical mucus) chart and the FertilityCare chart alike: a chart shows nothing of the days after a paused day until the next cycle start**, whatever the database holds for
+  **A pause ends its cycle, on the symptomatic (cervical mucus) chart and the FertilityCare chart alike: a chart shows nothing of the days after a paused day until the next cycle start**, whatever the database holds for
   them (stamps, codes, comments): no cell, no "!" for them, no count. The paused day itself stays, as the last day of its cycle. Every chart, and
   any new one, begins with `doc_days_without_paused()` (`doc.php`) on its days, before it counts, groups or paginates anything.
 
