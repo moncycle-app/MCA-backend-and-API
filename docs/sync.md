@@ -1,18 +1,18 @@
 # Sync
 
-How a day written on one device reaches the others, and why a day is never lost or silently overwritten along the way. This page
-is for anyone who works on the server or on a client (the web app, the iOS app, the Android app to come), and for anyone who wants
-to understand what happens between a tap on a phone and the same day appearing in a browser.
+How a day written on one device reaches the others, and why a day is never lost or silently overwritten on the way. For anyone
+who works on the server or on a client (the web app, the iOS app, the Android app), or who wants to know what happens between a tap
+on a phone and the same day appearing in a browser.
 
-The rules here come from the contract, [`moncycle_app_open_api.yaml`](../www_data/api/moncycle_app_open_api.yaml) (section 8,
-"Keeping a local copy in sync"). That file is authoritative. This page explains it, says how each client applies it, and lists what
-an audit of the four code bases found (December 2026).
+The rules come from the contract, [`moncycle_app_open_api.yaml`](../www_data/api/moncycle_app_open_api.yaml) (section 8, "Keeping a
+local copy in sync"), which is authoritative. This page explains it, says how each client applies it, and lists what an audit of
+the four code bases found (December 2026).
 
 - [In one minute](#in-one-minute)
 - [What is synced](#what-is-synced)
 - [The server side](#the-server-side)
 - [The loop a client runs](#the-loop-a-client-runs)
-- [Two devices, one day: revisions and conflicts](#two-devices-one-day-revisions-and-conflicts)
+- [Two devices, one day](#two-devices-one-day)
 - [The clients](#the-clients)
 - [Audit findings](#audit-findings)
 - [Changing the sync](#changing-the-sync)
@@ -20,298 +20,280 @@ an audit of the four code bases found (December 2026).
 
 ## In one minute
 
-- **The server is the meeting point, not the master of the device.** Each client keeps its own copy (localStorage on the web, a
-  SwiftData store on iOS, Room on Android) and works on it offline. Sync sends local changes to the server and pulls what other
-  devices wrote.
-- **One endpoint pulls everything:** `GET /api/v3/timeline_sync?since=<cursor>`. The cursor is a timestamp **from the server's
-  clock** that the client keeps and sends back unchanged. A device's own clock never decides what it receives.
-- **One endpoint writes a day:** `POST /api/v3/day/{date}` (the whole day) or `DELETE /api/v3/day/{date}` (clear it). The date is
-  the identity of a day: there are no client-side ids to reconcile.
-- **Every day has a `revision`**, a counter the server moves by one at every write. A client says which revision its change was
-  based on (`If-Match`). If someone else wrote the day in the meantime, the server refuses with `412` and returns its version, and
-  **the person chooses which version to keep**. No software picks a side for them.
-- **Deletions travel as data.** A cleared day stays as an empty row that comes back in the next sync. A deleted label is simply
-  missing from the full list of labels that every sync carries.
+- **The server is the meeting point, not the master of the device.** Each client keeps its own copy (localStorage on the web,
+  SwiftData on iOS, Room on Android) and works on it offline. A sync sends local changes and pulls what other devices wrote.
+- **One endpoint pulls everything:** `GET /api/v3/timeline_sync?since=<cursor>`. The cursor is a moment **of the server's clock**,
+  which the client hands back unchanged. A device's own clock never decides what it receives.
+- **A day is written whole:** `POST /api/v3/day/{date}`, or cleared with `DELETE /api/v3/day/{date}`. The date is the day's
+  identity: no client ids to reconcile.
+- **Every day and every cycle has a `revision`**, which the server moves by one at each write. A client says which revision its
+  change was based on (`If-Match`). If someone else wrote in the meantime, the server refuses (`412`) and sends its version, and
+  **the person chooses which one to keep**.
+- **Deletions travel as data.** A cleared day stays as an empty row and comes back in the next sync; a deleted label or cycle is
+  simply missing from the full lists every sync carries.
 
 ## What is synced
 
 | What | How it travels | Notes |
 |---|---|---|
-| **Days** | Only the ones that changed since the cursor (plus the rest of their cycle, see below) | One day = one date = one observation. Sent whole, read whole. |
-| **Labels** (`descriptions`: the words a person uses for sensations and observations) | **The whole list**, at every sync, with `useCount` | They are few, and sending them all is how a deletion reaches a client. |
-| **Cycles** (`cycles`: each with its id, first day, type, comment, `finished` and `revision`) | **The whole list**, at every sync, newest first | Same reason. Written with `/api/v3/cycle` (and by `cycleFirstDay` on a day); a cycle made, moved or deleted re-stamps its first day(s), which brings the days after them. |
-| **Cycle starts** (`allCyclesFirstDay`) and **pauses** (`allObservationPausedDates`) | **The whole list**, at every sync, newest first | Same reason. Every day also carries its own `cycleFirstDay` / `observationPaused` flags. |
-| **Account and settings** | **Not in the sync.** `GET /api/v3/account`, with an `ETag` (a `304` when nothing changed) | Written with `POST /api/v3/account` (partial: only the fields sent change). |
+| **Days** | Only those changed since the cursor, plus the rest of their cycle (below) | Sent whole, read whole. |
+| **Labels** (`descriptions`: the words a person uses for sensations and observations) | **The whole list** at every sync, with `useCount` | Few of them; the full list is how a deletion arrives. |
+| **Cycles** (`cycles`: id, first day, type, comment, `finished`, `revision`) | **The whole list** at every sync, newest first | Written with `/api/v3/cycle`, or by `cycleFirstDay` on a day write. |
+| **Cycle starts** (`allCyclesFirstDay`) and **pauses** (`allObservationPausedDates`) | **The whole list** at every sync | Each day also carries its own `cycleFirstDay` / `observationPaused`. |
+| **Account and settings** | **Not in the sync**: `GET /api/v3/account`, with an `ETag` (`304` when unchanged) | Written with `POST /api/v3/account` (only the fields sent change). |
 
-Fields a client never computes and never sends meaningfully: `cycleStartDate`, `cycleDay`, `lastWriteDb` and `revision`. The server
-works them out and accepts them on a write only so that a day read can be sent back as it is.
+`cycleStartDate`, `cycleDay`, `lastWriteDb` and `revision` are computed by the server. It accepts them on a write only so that a day
+read can be sent back as it is.
 
 ## The server side
 
-### The cursor: the database's clock, with a safety margin
-
-Every write of a day goes through one SQL statement, `db_querie_update_day_timeline()`, which sets `last_write_db =
-CURRENT_TIMESTAMP` and `revision = revision + 1`. The sync selects on that column and nothing else:
+**The cursor.** Every write of a day goes through one SQL statement, `db_querie_update_day_timeline()`, which sets
+`last_write_db = CURRENT_TIMESTAMP` and `revision = revision + 1`. The sync selects on that column alone:
 
 ```
-days written since  =  last_write_db >= since - 120 seconds      (SYNC_OVERLAP_SECONDS)
+days returned  =  last_write_db >= since - 120 seconds      (SYNC_OVERLAP_SECONDS)
 ```
 
-`data_sync()` reads `NOW()` **before** it reads anything else, and answers it as `syncTimestamp`. Whatever is written while the
-answer is being built is stamped later than that moment, so it comes in the next sync. The 120-second overlap covers writes that
-were stamped just before the cursor but committed just after it. As a result, **a client receives some days twice**, and its merge
-must tolerate that. In practice, replacing the stored day is enough.
+`data_sync()` reads `NOW()` **first** and answers it as `syncTimestamp`: whatever is written while the answer is built comes in the
+next sync. The 120-second overlap catches writes stamped just before the cursor but committed just after it, so **a client gets some
+days twice** and its merge must tolerate that (replacing the stored day is enough). The client's clock (`lastWriteClientUtc`) is
+stored and returned but never selects anything (`test_the_clock_of_the_client_does_not_decide_what_is_sent`).
 
-The client's own clock (`lastWriteClientUtc`) is stored and returned, but it never selects what a sync returns. A test,
-`test_the_clock_of_the_client_does_not_decide_what_is_sent`, holds the server to that.
+**The rest of the cycle.** Setting or clearing a first day changes `cycleStartDate` / `cycleDay` of every following day without
+writing their rows. So `data_sync_days()` returns, for each written date, **every day up to the next cycle start**
+(`data_cycle_tails()` folds them into a few ranges). A client never has to compute a cycle to show what the server says. The first
+sync (no `since`) returns the whole timeline, unpaged: fifteen years of daily observations are a few megabytes.
 
-### What a sync returns: the changed days and the rest of their cycle
+**Deletions without tombstones.**
 
-When the first day of a cycle is set or cleared, every following day of that cycle gets a new `cycleStartDate` and `cycleDay`, but
-those rows were not written. So `data_sync_days()` does not stop at the written dates: for each one it returns **every day from that
-date up to the next cycle start** (`data_cycle_tails()` merges these into a few date ranges, two queries per range). A client
-therefore never has to compute a cycle in order to show what the server says. It can recompute cycles for its own unsent changes,
-but the server's answer always wins once it arrives.
+- A **cleared day** (`DELETE`, or a `POST` of an empty day) keeps its row, empty, with a new stamp and revision. It comes back as an
+  empty day, read as "forget this day", and the next write of that date can still name its revision.
+- A **deleted, renamed or retyped label** first stamps every day that carries it
+  (`db_querie_update_day_timeline_touch_day_description()`), so those days come back with the change.
+- A **cycle made, moved or deleted** stamps its first day(s) (`db_querie_update_day_timeline_touch()`), which brings back the days
+  after them. A change of a cycle's comment or type moves no day.
+- An **NFP import** overwrites without condition but moves the revisions, so every client picks the days up and an unsent change
+  made on top of the old version will get a `412`.
 
-The first sync (no `since`) returns the whole timeline. The answer is not paged: a day is about 500 bytes, so fifteen years of daily
-observations are a few megabytes.
-
-### Deletions without tombstones
-
-- **A cleared day** (`DELETE /day/{date}`, or a `POST` of an empty day) **keeps its row**, empty, with a new stamp and revision. It
-  comes back in `days` as an empty day, which a client reads as "forget this day". The revision survives, so the next write of that
-  date can still name it.
-- **A deleted label** disappears from `descriptions`. Before it is deleted, every day that carries it is stamped and moves its
-  revision (`db_querie_update_day_timeline_touch_day_description()`), so those days come back in the sync without it.
-- **A renamed or retyped label** does the same: its days are stamped, so every client sees them with the new name.
-
-### Writing a day: one writer per account, two guards
-
-A write of a day (`data_save_day()`, `data_clear_day()`) is one transaction. It starts by locking the account row
-(`SELECT ... FOR UPDATE`), so two concurrent requests for one account queue up instead of racing. Under that lock,
-`data_day_for_write()` reads the stored day and applies **one** of two guards:
+**One writer per account, two guards.** A day write (`data_save_day()`, `data_clear_day()`) is one transaction that starts by
+locking the account row, so two requests for one account queue instead of racing. Under that lock, `data_day_for_write()` applies
+**one** guard (a cycle write does the same in `cycle_for_write()`):
 
 | The request carries | The server compares | Refused with | Meaning |
 |---|---|---|---|
-| `If-Match: "7"` | the stored revision with 7 (`"0"`: "I believe this day has no row"; `*`: "only if it has one") | **`412 revision_mismatch`**, with `details.current` = the day as it is now | Someone wrote this day after you read it. Nothing was written. |
-| no `If-Match` | the stored write moment with the request's `lastWriteClientUtc` | **`409 stale_write`** | A later write exists: yours is an old change being replayed. |
+| `If-Match: "7"` (`"0"`: "no row yet"; `*`: "only if a row exists") | the stored revision with 7 | **`412 revision_mismatch`**, `details.current` = the day as it is now | Someone wrote after you read. Nothing was written. |
+| no `If-Match` | the stored write moment with `lastWriteClientUtc` | **`409 stale_write`** | A later write exists: yours is an old change being replayed. |
 
-Two details of the clock guard. The **same** moment is accepted, so a write sent twice (a retry after a lost answer) is harmless.
-The stored moment counts as **at most** the database's own `last_write_db`, so a device whose clock runs ahead cannot lock the
-others out. When `If-Match` matches, the clocks are not compared at all: the client has proved it saw the latest version, so a late
-clock must not block it.
-
-A successful write answers the day **in its stored form** (texts cleaned, labels in lower case, the new `revision`) and an `ETag`
-holding that revision. A client keeps both, and can write again with that `ETag` without reading the day first.
-
-### Things that move revisions without a `POST /day`
-
-- renaming, retyping or deleting a label (every day that carries it);
-- an NFP import (`POST /api/v3/import`), which is an explicit overwrite: it does not check `If-Match` or the clocks, but it does move
-  the revisions, so every client's next sync picks the days up and any unsent change made on top of the old version will get a
-  `412`.
+The **same** moment passes, so a retry after a lost answer is harmless; the stored moment counts as at most `last_write_db`, so a
+device whose clock runs ahead cannot lock the others out; and a matching `If-Match` skips the clocks altogether. A successful write
+answers the day **in its stored form** (cleaned texts, lower-case labels, new `revision`) with an `ETag`: the client keeps both and
+can write again without reading first.
 
 ## The loop a client runs
 
 The contract gives this loop. Each step makes the next one safe:
 
 ```
-1. SEND    your unsent labels, then your unsent days (POST / DELETE /day/{date}),
-           each day with If-Match = the revision the change was based on.
-             200/201/204  -> keep the day answered (stored form + new revision)
-             412          -> keep your change, put the day aside for the person, carry on
-             409          -> (only without If-Match) a later write exists: drop yours
-2. ACCOUNT GET /account with If-None-Match              (304 when nothing changed)
-3. PULL    GET /timeline_sync?since=<lastSync>          (first time: no parameter)
-4. MERGE   - each returned day replaces yours; an empty day means "forget this day";
-           - the labels and the lists of cycles and pauses replace yours;
-           - EXCEPT a day changed locally since step 1, or one put aside in step 1:
-             keep yours and the revision it was based on (the next send gets a 412,
-             and the person chooses then)
-5. SAVE    syncTimestamp as lastSync, only after step 4 is stored
+1. SEND    unsent labels, cycles, then days, each with If-Match = the revision the change was based on
+             200/201/204  -> keep the answer (stored form + new revision)
+             412          -> keep your change, put it aside for the person, carry on
+             409          -> stale_write (only without If-Match): drop yours
+                             cycle_has_content (the write would delete a cycle with a comment): ask the person
+2. ACCOUNT GET /account with If-None-Match        (304 when nothing changed)
+3. PULL    GET /timeline_sync?since=<lastSync>    (first time: no parameter)
+4. MERGE   returned days replace yours (an empty day = forget it); labels, cycles, starts and pauses replace yours;
+           EXCEPT what you changed after step 1 or put aside in step 1: keep yours and its base revision
+5. SAVE    syncTimestamp as lastSync, only once step 4 is stored
 ```
 
-Sending before pulling means a device first gets its own changes onto the server, then receives everything else, including the
-server's version of its own days. Saving the cursor last means a crash in the middle repeats the pull instead of skipping it: a
-cursor must never be ahead of the data it describes.
+Sending first gets a device's changes onto the server before it receives everything else, its own days included. Saving the cursor
+last means a crash repeats the pull instead of skipping it: **a cursor is never ahead of the data it describes.** The contract
+describes the steps; it does not forbid another order, and the clients do differ (see below).
 
-## Two devices, one day: revisions and conflicts
+## Two devices, one day
 
-This is the scenario the revisions exist for:
+The scenario revisions exist for:
 
-> Device B reads 12 March at 9:00 (revision 4). At 10:00 device A changes 12 March: revision 5. At 11:00 B, which was offline, sends
-> its own change of 12 March, based on what it saw at 9:00.
+> Device B reads 12 March at 9:00 (revision 4). At 10:00 device A changes 12 March: revision 5. At 11:00 B, which was offline,
+> sends its own change of 12 March, based on what it saw at 9:00.
 
-Before revisions, the server compared clocks, B's later write won, and A's change was gone without anyone being told. Now:
+Without revisions, B's later write would win and A's change would vanish unnoticed. With them:
 
-1. B sends `If-Match: "4"`. The server holds revision 5: **`412 revision_mismatch`**, nothing is written, and `details.current`
-   holds A's version.
-2. B keeps its change, takes it out of the send queue and puts it in a **list of days to check**. Both versions are kept on the
-   device, which goes on sending its other days.
-3. The person sees the two versions side by side and chooses:
-   - **keep mine**: B sends its version again, with `If-Match: "5"` (the revision of the version the person just saw). Another
-     `412` means a third device wrote meanwhile, and the person is shown the new version;
-   - **keep the server's**: B drops its change and stores A's day.
+1. B sends `If-Match: "4"`. The server holds 5: **`412`**, nothing written, `details.current` holds A's version.
+2. B sets its change aside in a **list of days to check**, keeps both versions, and goes on with its other days.
+3. The person sees both and chooses: **keep mine** (B sends again with `If-Match: "5"`; another `412` means a third device wrote,
+   and the new version is shown) or **keep the server's** (B drops its change).
 
-There is one automatic settlement. If B's change and the server's day are **the same day** once the computed fields
-(`cycleStartDate`, `cycleDay`, `lastWriteDb`, `revision`) and `lastWriteClientUtc` are set aside, label lists are compared as sets
-and texts in their stored form, then there is nothing to choose: the client takes the server's day. This happens more often than it
-sounds, for example when the same observation is entered on a phone and in a browser.
-
-While a day waits in the list, a sync that brings a **newer** server version updates the server side of the comparison. The person
-always chooses against the latest version.
+**One automatic settlement:** if both versions are the same day once the computed fields and `lastWriteClientUtc` are set aside
+(labels compared as sets, texts in their stored form), there is nothing to choose and the client takes the server's day. This is
+common: the same observation typed on a phone and in a browser. While a day waits, a sync that brings a newer server version updates
+that side of the comparison, so the person always chooses against the latest version.
 
 ## The clients
 
-All three clients follow the same contract. Where they differ, the difference is deliberate, and the tables below say so. "Android"
-describes the **target design** of its study documents (`docs/ARCHITECTURE_CIBLE_SYNCHRONISATION_V3.md`,
-`docs/DECISIONS_ARCHITECTURE_SYNC_V3.md` in that repository). None of it is implemented yet, and every backend call is still a stub.
+All three speak the same contract. The table below says what kind of client each is; the following ones compare them step by step.
+Where they differ, the difference is deliberate unless the [findings](#audit-findings) say otherwise.
+
+| | Web app | iOS | Android |
+|---|---|---|---|
+| Repository | `MCA-web-APP` | `ios-app-moncycle` | `moncycle-android-app` |
+| Model | online app with an offline queue | local-first, sync opt-in | local-first, one database per account |
+| Sync state | in use | in use | **debug build:** full sync with `dev.moncycle.app`. **Release build:** pull only (`readOnly` token), and production serves no v3 yet, so it cannot sign in |
+| Languages of the sync code | JS (`js/model/store.js`) | Swift (`Sync/`) | Kotlin (`sync/`, `net/`), Java for Room and the rules (`repository/SyncLocalStore`, `tools/`) |
 
 ### Local copy and offline work
 
-| | Web app | iOS | Android (target, not built) |
+| | Web app | iOS | Android |
 |---|---|---|---|
-| Local store | `localStorage`, in the API's own JSON (`data_day_YYYY-MM-DD`, `data_account`, `data_descriptions`...). In memory only on a public device | SwiftData store, file protection `Complete` (no sync while the phone is locked) | Room: business tables plus `day_sync_meta`, `sync_state`, `sync_outbox`, `day_conflict` |
-| Works with no account | No: the web app needs a session | **Yes**: local-first, sync is opt-in and never a precondition for using the app | Yes: local today, sync planned |
-| Where unsent changes wait | `data_pending` (days), `data_pending_descriptions` (new labels), `data_pending_cycles` (cycles: create, update, delete, release; one per cycle, in the order made) | `Day.hasUnsentChanges` + `baseRevision` on the day itself; `PendingLabelOperation`; `StoredCycle.pending` (cycles: create, update, delete, release; one per cycle, sent in the order made) | `sync_outbox` (intentions, no content), context persisted before the network call |
-| Cursor | `data_last_sync`, written after the merge | `SyncState.cursor`, **saved in the same transaction as the merge** | `sync_state`, server cursor treated as opaque |
-| End of session | `localStorage` is erased, **unsent changes and conflicts included** (a warning is shown when the page is closed with changes waiting) | Token, cursor and ETag go. **Data and queue stay** unless the person asks to erase them | Not decided |
+| Local store | `localStorage`, in the API's own JSON (`data_day_YYYY-MM-DD`, `data_account`...); memory only on a public device | SwiftData, file protection `Complete` (no sync while the phone is locked) | Room: **one database per account** (a "data space"; `cycle_database` is the local, no-account space), with `day_sync_meta`, `sync_state`, `sync_outbox`, `day_conflict` |
+| Works with no account | No | **Yes** | **Yes** (the local space) |
+| Where unsent changes wait | `data_pending` (days), `data_pending_descriptions`, `data_pending_cycles` | on the day (`hasUnsentChanges`, `baseRevision`), `PendingLabelOperation`, `StoredCycle.pending` | `sync_outbox`: intentions (day write, clear, **move**; cycle comment, move, delete; a setting), the attempt recorded **before** the call |
+| Cursor | `data_last_sync`, after the merge | `SyncState.cursor`, **in the merge's transaction** | `sync_state`, **in the merge's transaction** |
+| End of session | `localStorage` erased, **unsent changes and conflicts included** (a warning only when the page is closed with changes waiting) | token, cursor, ETag go; **data and queue stay** unless the person erases them | the token lives **in memory only**: every app restart ends the session. Sign-out returns to the local space; the account's database is **kept** |
 
 ### When a sync runs
 
-| | Web app | iOS | Android (target) |
+| | Web app | iOS | Android |
 |---|---|---|---|
-| Triggers | page load, return to the page, `online`, after each write (queue flush), retries; the note of a cycle is written when its field is left, or when the page is hidden or closed while it is edited | launch, foreground, 2 s after an edit (debounced), pull to refresh, network back, retries, `BGAppRefreshTask`, leaving the app after an edit | Not decided |
-| Periodic polling | **Yes**: every 15 s with focus, 60 s visible without focus, ±20 % jitter; paused when hidden, offline or in back-off | No (the triggers above, plus background refresh) | Not decided |
-| Throttle on return | no new sync within 20 s of a good one, if nothing is waiting | the same: 20 s | |
-| Retry back-off | 5 s, 15 s, 60 s, 5 min | 5 s, 15 s, 60 s, 5 min (a longer `Retry-After` wins, capped at 1 h) | |
-| Writes in flight | 3 days at a time | 3 days at a time | |
+| Triggers | page load, return to the page, `online`, after each write, retries | launch, foreground, 2 s after an edit, pull to refresh, network back, retries, `BGAppRefreshTask`, leaving the app after an edit | **only** right after sign-in, and the *Sync now* button of the Synchronisation screen |
+| Periodic polling | every 15 s with focus, 60 s visible without, ±20 % jitter; paused when hidden or offline | no | no |
+| Throttle on return | none within 20 s of a good sync, if nothing waits | the same | n/a |
+| Retry back-off | 5 s, 15 s, 60 s, 5 min | 5 s, 15 s, 60 s, 5 min (a longer `Retry-After` wins, max 1 h) | per change: 1 min doubling, max 6 h (`429`: at least 15 min), applied at the next run |
+| Writes in flight | 3 at a time | 3 at a time | 1 at a time |
 
 ### Order of the loop
 
-| Step | Web app | iOS |
-|---|---|---|
-| Generation check | `GET /server_info`, once per page load: out of the web app's range, nothing is sent | `GET /server_info`, once: out of range, nothing is sent (`unsupportedServer`) |
-| 1 | send new labels, then cycles (one at a time, in the order made), then days (a day whose cycle's release has not gone waits for it) | **`GET /account` first**: a different `userId` stops the run before anything is sent |
-| 2 | re-read days the server refused (`reload_stale`) | label operations (create, rename, retype, delete), then cycles (one at a time, in the order made), then days (a day whose cycle's release has not gone waits for it) |
-| 3 | `GET /account` (ETag) | `POST /account` with only the fields changed on the phone |
-| 4 | `GET /timeline_sync` and merge | `GET /timeline_sync`, merge and cursor in one transaction |
-
-iOS reads the account first on purpose: a phone that was signed in to another account must not send its days to this one. It also
-sends label operations before days, because a rename sent after the days that carry the new name would be refused as
-`duplicate_name`, and cycles before days, as the web app does (a release must go before the day that unticks its first day). Both differences are allowed by the contract, which describes the steps but does not require that exact order.
-
-### Writing days and labels
-
-| | Web app | iOS | Android (target) |
+| Step | Web app | iOS | Android |
 |---|---|---|---|
-| Write a day | `POST /day/{date}` with `If-Match` = base revision; the days left to fill in of a finished cycle can be marked `dayNotObserved` at once (one write per day, each day kept as it is) | the same | the same; "conditional creation" of a date written offline |
-| Write a cycle | queued: `POST /cycle` (no `If-Match`; the answer's id replaces the local one), `POST` / `DELETE /cycle/{id}` with `If-Match` = base revision; a make, move or delete marks its first day(s) in the queued days (`cycles_to_days`). A **release** (`POST /cycle/{id}` `{comment: ""}`) empties the comment of a cycle the person deletes through its first day (unticked, or cleared), so that the write of the day, sent after it, deletes the cycle: a change of a comment moves no day revision, the day's base holds | the same (`SyncEngine.send(cycles:)`), with one difference: a cycle started on a day that has no change waiting is a `create` and the day is only marked as given; a day being edited carries the flag in its own write. Ticking or unticking a first day in the day form makes or removes the cycle through the day's write (a release first when the cycle has a comment) | not yet |
-| `409 cycle_has_content` (a day write that would delete a cycle with a comment) | the day form asks before a write that deletes a cycle and sends a release first when the copy knows the comment; a comment written elsewhere meanwhile still gets the 409: the change is dropped, the cycle comes back from `details.cycle`, the person is told and can open the cycle's options | the same: the day's change is dropped, the server's day (`GET /day/{date}`) and `details.cycle` are taken, the person is told (`SyncChange.cycleKeptDays`, listed under "Cycles" in "Days to check"); the day form asks before a write that deletes a cycle with a note | |
-| `409 cycle_exists` / `cycle_finished` / `stale_write` / `404` on a cycle | the change is dropped, the cycles are read again (`GET /cycle`), the person is told why (`cycle_exists`: that cycle can be opened) | the change is dropped and the person is told (`SyncChange.refusedCycles`); the next pull's `cycles` brings the server's back (no extra `GET /cycle`). A `412` on a cycle is a conflict (below) | |
-| Clear a day | `DELETE /day/{date}?lastWriteClientUtc=` with `If-Match` | `POST` of an **empty day** with `If-Match` (the server stores it as cleared; the row stays either way) | `DELETE` planned |
-| Base revision of a change | the pending change's base, else the revision when the day form opened, else the copy's | `Day.baseRevision` (`"0"` for a day made on the phone) | "local revision compared with the acknowledgement" |
-| Change queued by an app version that predates revisions | sent without `If-Match` (the clock rule applies) | the same, and a later server write wins ("superseded", the person is told) | n/a |
-| `409 stale_write` | the change is dropped and the day downloaded again | the server's day replaces it (unless edited again meanwhile); the person is told | |
-| Other `4xx` (e.g. `validation_failed`) | the change is dropped, the person is told why, the day is downloaded again | the day is **kept** and marked (`syncRefusal`), not sent again until edited | "retained" (quarantine in three categories) |
-| New label | queued (`data_pending_descriptions`), shown at once | queued `PendingLabelOperation` | outbox |
-| Rename, retype, delete a label | **online only**, direct call from the settings | queued, sent before the days | outbox |
-| Label matching | by name | by server id, then by name (`SyncMerge.mergeLabels`) | by `serverId`, lower-cased name at bootstrap |
-| Untyped label (`freeOther`, deprecated) | sent back as read | sent back as read; an untyped label the server does not know is moved into the comment of its days before sending | |
+| 0 | `GET /server_info` once per page load (outside the supported range: nothing sent) | the same, once (`unsupportedServer`) | `GET /server_info` **at every run** (maintenance, no v3: stop) |
+| 1 | send labels, cycles (in the order made), days | `GET /account` **first**: another `userId` stops the run | `GET /account` (ETag): `inscriptionDate` changed = the account was re-created (below) |
+| 2 | re-read the days the server refused | send label operations, cycles, days | `POST /account`: settings changed on the phone |
+| 3 | `GET /account` (ETag) | `POST /account`: fields changed on the phone | **pull and merge first** |
+| 4 | pull and merge | pull and merge | send days and cycles, in the order made; if a day just created a cycle whose comment waits, pull and send once more |
+
+Why the differences:
+
+- **iOS reads the account first**: a phone signed in to another account must not send its days to this one. It sends label
+  operations before days, because a rename sent after the days carrying the new name would be refused (`duplicate_name`).
+- **Web and iOS send a cycle before the days**: a cycle with a comment must be "released" (comment emptied) before the day write that
+  unticks its first day, or that write gets `409 cycle_has_content`.
+- **Android pulls before it sends**, so that a changed day is merged with the server's change before it leaves (see
+  [finding 2](#audit-findings)).
+
+### Writing days, cycles and labels
+
+| | Web app | iOS | Android |
+|---|---|---|---|
+| Write a day | `POST /day/{date}`, `If-Match` = base revision | the same | the same; a date it never had a base for is **read first** (`GET /day`): empty, it is written with that revision; not empty, it is a conflict |
+| Clear a day | `DELETE` with `If-Match` | `POST` of an **empty day** with `If-Match` | `DELETE` with `If-Match` |
+| Move a day to another date | no | no | write the new date, then clear the old one (`DAY_MOVE`) |
+| Base revision | the pending change's, else the revision when the form opened | `Day.baseRevision` (`"0"` for a day made on the phone) | `day_sync_meta`: the last version the server confirmed |
+| Make a cycle | `POST /cycle` (the answer's id replaces the local one) | `POST /cycle`, or the day write when the day is being edited | **never `POST /cycle`**: the write of the first day (`cycleFirstDay`) makes it; a comment waits until the next pull gives the cycle its id |
+| Change, move, delete a cycle | `POST` / `DELETE /cycle/{id}` with `If-Match`; a **release** first when a cycle with a comment is deleted through its first day | the same | `POST` / `DELETE /cycle/{id}` with `If-Match`, then re-reads the first day(s) it touched |
+| `409 cycle_has_content` | the form asks before such a write; otherwise the change is dropped, the cycle restored, the person told | the same; listed under "Cycles" in "Days to check" | a conflict for the person: keep the server's cycle, or delete it |
+| `409 cycle_exists` / `cycle_finished` | change dropped, cycles read again, person told | change dropped, person told | change **held** for the person |
+| `409 stale_write` | change dropped, day downloaded again | the server's day replaces it, person told | never sent without `If-Match` against a v3 server |
+| Other `4xx` (`validation_failed`...) | change dropped, person told, day downloaded again | day **kept** and marked (`syncRefusal`), not sent until edited | change kept, marked as a permanent error, not retried |
+| Answer lost (timeout, app killed) | stays queued, sent again | stays queued, sent again | the next run **reads** the day: revision unchanged = replay; moved = its own write (acknowledged) or someone else's (merge or conflict) |
+| New label | queued, `POST /description` | queued, sent before the days | **no call**: the label's name goes inside the day write, and the server creates it |
+| Rename, retype, delete a label | online only, from the settings | queued, sent before the days | not offered |
+| Label matching on pull | by name | by server id, then by name | by server id, then by name |
 
 ### Merging a pull
 
-| | Web app | iOS | Android (target) |
+| | Web app | iOS | Android |
 |---|---|---|---|
-| A returned day | replaces the copy's, unless the day waits in the queue, is in conflict, or was written during this sync | `SyncMerge.decide`: replace, unless there is an unsent change with a base (kept), or the two are the same day (settled) | three-way merge validated on the whole day |
-| An empty returned day | the day is removed from the copy; its revision is kept apart (`data_revisions`) | the row stays, blank, with its revision | "a cleared day leaves the cycle" (AM-08) |
-| Cycles | takes `cycles` whole (`merge_cycles`), but keeps its own unsent, just-sent or to-check changes and the cycles its unsent days make; `allCyclesFirstDay` is their `startDate`; recomputes places from the stored cycles (`recompute_cycles`, twin of the server) | takes `cycles` whole (`SyncMerge.mergeCycles`: by id, then a cycle made here by its first day), keeps its own unsent or to-check changes and the cycles its unsent days make; then sets the days' `cycleFirstDay` as given from the cycles, except on unsent days (`reconcileFirstDays`). Spans and places are still computed from the days' flags (`Cycles`). A missing `cycles` is logged and changes nothing | rebuilt from Room (SYNC-6) |
-| Account | `GET /account` with `If-None-Match`; settings are written online with a local undo on refusal | `GET /account` with `If-None-Match`; per-field pending marks, sent as a partial `POST` | |
-| iOS preferences | — | `customSettings` keys `ios.*`, compared against a baseline (no queue) | |
-| An answer missing what the contract says it sends (a faulty server) | | logged as an error (`ContractCheck`): a missing account setting keeps the phone's value; a day without `revision` keeps the revision the phone holds (its next write still goes with `If-Match`). Nothing is hidden or turned off | |
+| A returned day | replaces the copy's, unless the day is queued, in conflict, or written during this sync | replaces it, unless it has an unsent change (kept) or the two are the same day (settled) | not changed here: taken. Changed here: **three-way merge** with the last confirmed version (`DayMergePolicy`): disjoint fields are merged **automatically**; the same field, a first day or "no observation" on both sides is a conflict |
+| An empty returned day | removed from the copy; its revision kept apart | the row stays, blank, with its revision | the row stays, blank, with its revision |
+| Cycles | `cycles` taken whole, except its own unsent or to-check changes | the same (`SyncMerge.mergeCycles`) | the same, **only if the whole list is readable** (a partial list would unbind the cycles it misses) |
+| A batch it cannot read | — | logged (`ContractCheck`); the phone's value is kept | the whole batch is refused and **quarantined**; nothing is applied, the cursor does not move |
+| Account settings | `GET /account` with ETag; written online, undone locally on refusal | per-field pending marks, partial `POST` | per setting: one side changed, it wins; both changed, the person is asked. The account's **method** sets this phone's display only at the first read, and is never sent from the settings |
 
 ### Conflicts
 
-| | Web app | iOS | Android (target) |
+| | Web app | iOS | Android |
 |---|---|---|---|
-| Where they are kept | `data_conflicts`, `data_cycle_conflicts` in `localStorage` (lost at session end) | on the day in the store (`conflictRevision`, `conflictCopy`), and on the cycle (`StoredCycle.conflictRevision`, `conflictCopy`), persistent | table `day_conflict` |
-| `412` without `details.current` | reads `GET /day/{date}` | reads `GET /day/{date}` (a cycle: `GET /cycle/{id}`; a `404` drops the change) | |
-| Automatic settlement | `same_day()` (`model/day.js`) | `SyncMerge.isSameDay`; cycles: `CycleDTO.hasSameContent` | merge of disjoint fields (see the findings) |
-| Screen | `screens/conflicts/`: day by day or in bulk, keep mine / keep the server's; the cycles to check first, one card each (`same_cycle` settles two equal ones) | `ConflictReviewView`, from the sync header ("N days to check"); the cycles first, one card each (`CycleConflictComparison`; "N cycles to check" in the header once no day is left to check) | not designed |
-| Newer server version while waiting | updates the server side of the conflict | the same (`TimelinePlan.conflictUpdates`) | |
+| Kept in | `localStorage` (**lost at session end**) | the store, on the day and the cycle (persistent) | `day_conflict` (persistent) |
+| What the screens show meanwhile | the person's version | the person's version | **the server's version**; the person's is kept aside |
+| `412` without `details.current` | `GET /day/{date}` | `GET /day` or `GET /cycle` (`404`: the change is dropped) | `GET /day/{date}` |
+| Automatic settlement | the same day (`same_day()`) | the same day (`SyncMerge.isSameDay`, `CycleDTO.hasSameContent`) | the same day, **and** the three-way merge above |
+| Where the person chooses | `screens/conflicts/`: day by day or in bulk; cycles first | `ConflictReviewView`, from the sync header ("N days to check"); cycles first | the Synchronisation screen: *Keep server* / *Re-apply mine* |
 
-### iOS only: another account on the same phone
+### Another account on the same device
 
-A phone remembers the last account it synced with (`SyncState.accountUserId`). If a different account signs in, or a phone with
-local data signs in for the first time, nothing is sent or merged until the person chooses: **merge** the local days into the
-account (every change is sent with `If-Match: "0"`, so a day the account already has becomes a day to check, never an overwrite),
-**replace** the local data with the account's, or **cancel**. The web app does not need this: it starts empty at every sign-in.
+| | Web app | iOS | Android |
+|---|---|---|---|
+| A different account signs in | nothing to do: the copy starts empty at every sign-in | nothing is sent until the person chooses: **merge** (every local day sent with `If-Match: "0"`, so a day the account has becomes a day to check), **replace**, or **cancel** | nothing to choose: each account has its own database, and the local space stays apart |
+| Erasing the data | at every sign-out | on request; it also forgets the account, so the next one is a first one | never at sign-out: the account's database stays on the phone |
+| Demo accounts (reset every hour) | — | when the remembered account is a demo one, the next account replaces its data without a question | a changed `inscriptionDate` means the account was re-created: unsent changes are quarantined, the space is emptied and read again |
+| First sync of an account | — | the buttons that start a cycle wait until it ends (a cycle made meanwhile could collide) | a full pull; local days and server days on the same date with different content become conflicts, never a silent winner |
 
 ## Audit findings
 
-The server, the web app and the iOS app follow the contract as written: same loop, same guards, same "never pick a side" rule,
-the same automatic settlement. The points below are what is worth knowing or fixing, most important first.
+The server, the web app and the iOS app follow the contract as written. Android follows its guards (`If-Match` always, a `412` is
+never bypassed, nothing is lost) but decides more on its own. Most important first:
 
 1. **The database session's time zone is assumed to be UTC, but nothing sets it.** `syncTimestamp` and `lastWriteDb` are MariaDB
-   `NOW()` / `TIMESTAMP` values read in the session's time zone (`SYSTEM` by default), to which the server appends a `Z`, while
-   `last_write_client_UTC` is written as a UTC string. On a MariaDB server whose system zone is not UTC, the cursor still
-   round-trips correctly (the client hands it back unchanged), but `lastWriteDb` is wrong by the offset and the `stale_write`
-   comparison (`min(last_write_client_UTC, last_write_db)`) mixes two time zones. The dev database answers in UTC, so nothing shows
-   locally. Suggested fix: `SET time_zone = '+00:00'` when the connection opens (`db_ops`), and state it in `docs/deployment.md`.
-2. **A write transaction longer than 120 seconds can be missed by a sync.** `CURRENT_TIMESTAMP` is the time of the statement, but
-   the row only becomes visible at commit. A sync that runs during a very long transaction (an NFP import of many years on a slow
-   server) sets its cursor past rows that are stamped but not yet visible. Normal day writes are far below this limit. Possible
-   fixes: stamp the import's rows in one last statement before commit, or have clients that just imported resync from scratch.
-3. **Renaming or deleting a label creates conflicts on offline devices.** It moves the revision of every day that carries the
-   label. A device with unsent changes to such days gets a `412` for each one, and because the label differs, the automatic
-   settlement does not apply: the person has to check days they did not knowingly change. This follows the contract and is safe,
-   but a client could settle these cases itself when the only difference is the renamed label.
-4. **The web app loses unsent changes and conflicts when a session ends** (expiry, `401`, sign-out), because `clear_storage()`
-   erases all of `localStorage`. The page warns before it is closed with changes waiting, but an expired session gives no such
-   warning. iOS keeps them.
-5. **The cycle a day belongs to ignores pauses in the API, but not in the charts.** `cycleStartDate` / `cycleDay` come only from
-   cycle starts (`data_day()`), while the PDF charts end a cycle at a pause (`doc_days_without_paused()`), and the contract says a
-   pause "ends the cycle". Clients that compute cycles themselves (iOS, Android) must pick one reading. The Android study raised
-   this as BE-02.
-6. **The Android study predates revisions.** It was written against `4cde8ac`, before `If-Match` / `412` (`0cc9f32`). Its proposed
-   BE-09 ("conditional write") now exists, and its "three-way merge of disjoint fields" settles conflicts automatically in more
-   cases than the contract allows ("never pick a side", the only exception being two identical days). Both should be reconciled
-   with section 8 of the contract before implementation starts.
-7. **Small things.** The web app's `CLAUDE.md` names `src/js/store.js` in its store test command; the file is now
-   `src/js/model/store.js`. `data_delete_description()` does not take the account lock that other label writes take. It does not
-   insert, so the one-writer rule does not strictly require it, but adding it would be consistent.
+   values read in the session's zone (`SYSTEM` by default) to which the server appends `Z`, while `last_write_client_UTC` is written
+   as UTC. On a server whose system zone is not UTC the cursor still round-trips, but `lastWriteDb` is off by the offset and the
+   `stale_write` comparison mixes two zones. Fix: `SET time_zone = '+00:00'` when the connection opens (`db_ops`), and say so in
+   `docs/deployment.md`.
+2. **Android settles conflicts the contract leaves to the person.** Its three-way merge combines two versions of a day when they
+   changed different fields; the contract allows only one automatic settlement, two identical days. The merge is careful (whole-day
+   validation, no value dropped), but a person who changed the temperature on one device and the labels on another is never shown
+   that both changes met. While a conflict waits, Android also shows the server's version where the contract says to keep the local
+   change. Its pull-before-send order exists to make this merge possible; its original reason (a later clock silently winning) no
+   longer applies now that every write carries `If-Match`. Either the contract gains a rule for disjoint merges, or Android drops it.
+3. **Android syncs rarely, and not at all after a restart.** It runs only after sign-in and on *Sync now*, and its token lives in
+   memory (Keystore storage, "BLOC-2", is open): after every restart the person must sign in again before anything is sent. Unsent
+   changes and conflicts wait on the phone meanwhile, safe but invisible to the other devices.
+4. **A write transaction longer than 120 seconds can be missed by a sync.** A row is stamped at the statement but visible only at
+   commit: a sync during a very long transaction (a big NFP import on a slow server) sets its cursor past rows not yet visible.
+   Fixes: stamp the import's rows in one last statement before commit, or have the importing client resync from scratch.
+5. **Renaming or deleting a label creates conflicts on offline devices.** It moves the revision of every day carrying the label, so
+   a device with unsent changes to those days gets a `412` each, and the settlement does not apply (the labels differ). Safe, but
+   the person checks days they did not knowingly change. A client could settle the case when the only difference is that label.
+6. **The web app loses unsent changes and conflicts when a session ends** (expiry, `401`, sign-out): `clear_storage()` erases all
+   of `localStorage`. The page warns before it is closed with changes waiting; an expired session gives no warning.
+7. **A pause ends a cycle in the charts but not in `cycleStartDate` / `cycleDay`.** The PDF charts end a cycle at a pause
+   (`doc_days_without_paused()`), `cycles` marks it `finished`, but a day's place in its cycle comes from cycle starts only
+   (`data_day()`). Clients that compute cycles themselves must pick one reading.
+8. **Small things.** The web app's `CLAUDE.md` names `src/js/store.js` in its store test command; the file is
+   `src/js/model/store.js`. `data_delete_description()` does not take the account lock the other label writes take (it inserts
+   nothing, so the one-writer rule does not require it, but it would be consistent). Android's design documents
+   (`docs/ARCHITECTURE_CIBLE_SYNCHRONISATION_V3.md`, `DECISIONS_ARCHITECTURE_SYNC_V3.md`) still describe a version that predates
+   revisions in places; its code is the reference.
 
 ## Changing the sync
 
-The sync is shared by three clients that are released independently. A change to it is a change to the contract:
+The sync is shared by three clients released independently, so a change to it is a change to the contract:
 
-1. **Contract first**, and only additive (a new field, an optional parameter, a new error `code`). A breaking change is
-   `api/v4/`. Update `moncycle_app_open_api.yaml` section 8 and the endpoints' descriptions in the same change.
-2. **Server tests**: `tests/api/test_sync.py`, `test_days.py`, `test_descriptions.py`. Run `tests/run.sh` and
+1. **Contract first**, additive only (a field, an optional parameter, an error `code`); a breaking change is `api/v4/`. Update
+   section 8 and the endpoints of `moncycle_app_open_api.yaml` in the same change.
+2. **Server tests**: `tests/api/test_sync.py`, `test_days.py`, `test_descriptions.py`, `test_cycles.py`; then `tests/run.sh` and
    `tests/static_checks.sh`.
-3. **Every client**: the web app (`src/js/model/store.js`, `test/store.test.mjs`), iOS (`Sync/`, `Data/ItemActor+Sync.swift`,
-   `Tests/MoncycleTests/Sync*`, `ConflictTests`), and the Android study documents.
-4. **This page.** Each client's `CLAUDE.md` points here, so this is the first page a developer reads when the way of syncing changes.
+3. **Every client**: web (`src/js/model/store.js`, `test/store.test.mjs`), iOS (`Sync/`, `Data/ItemActor+Sync.swift`, the `Sync*`
+   and `ConflictTests`), Android (`sync/SyncEngine.kt`, `repository/SyncLocalStore.java`, `net/mock/MockMoncycleServer.kt`, which
+   imitates the server and must follow it).
+4. **This page**: each client's `CLAUDE.md` or `AGENTS.md` points here.
 
-Invariants that any change must keep:
+Invariants any change must keep:
 
-- the cursor is the server's clock, handed back unchanged; the client's clock never selects what is sent;
-- every write of a day moves its `revision` and its `last_write_db`, and so does any change that alters what a day shows without
-  touching its row;
+- the cursor is the server's clock, handed back unchanged; a client's clock never selects what is sent;
+- every write of a day moves its `revision` and its `last_write_db`, and so does any change that alters what a day shows;
 - deletions travel as data (empty rows, full lists);
 - a client never overwrites a version it has not seen, and never picks a side for the person, except for two identical days;
-- the cursor is saved after the data it describes, never before.
+- the cursor is saved after the data it describes.
 
 ## Where it lives in the code
 
-| Part | Server (`www_data/`) | Web app (`MCA-web-APP/src/`) | iOS (`ios-app-moncycle/moncycle/`) |
-|---|---|---|---|
-| Pull | `api/v3/timeline_sync.php`, `data_sync()`, `data_sync_days()`, `data_cycle_tails()` (`lib/data.php`) | `pull()`, `merge()` (`js/model/store.js`) | `SyncEngine.steps()`, `SyncMerge.mergeTimeline()`, `ItemActor+Sync.applyTimeline()` |
-| Write a day | `api/v3/day.php`, `data_save_day()`, `data_clear_day()`, `data_day_for_write()` | `queue_day()`, `flush_queue()`, `send()`, `sent()` | `SyncEngine.send(_:)`, `APIClient.writeDay()` |
-| Revisions and `If-Match` | `input_if_match()` (`lib/input.php`), `http_etag()` (`lib/http.php`) | `base_of()`, `revision_answered()` | `Day.baseRevision`, `DayRevision` |
-| Conflicts | `412` with `details.current` | `mismatch()`, `keep_mine()`, `keep_server()`, `screens/conflicts/` | `recordConflict`, `SyncController.resolveConflicts`, `ConflictReviewView` |
-| Cycles | `api/v3/cycle.php` | `queue_cycle_*()`, `send_cycle()`, `cycle_sent()`, `cycle_mismatch()`, `release_cycle()`, `merge_cycles()` (`js/model/store.js`), `screens/timeline/cycle_actions.js` | `SyncEngine.send(cycles:)`, `SyncMerge.mergeCycles()`, `reconcileFirstDays()`, `ItemActor+Cycles` (the person's changes, the rows kept in step with the first days), `ItemActor+Sync` (`completeCycleOperation`, `recordCycleConflict`, `takeServerCycle`) |
-| Labels | `api/v3/description.php`, `data_save_description()`, `data_delete_description()` | `queue_description()`, `screens/settings/panels/descriptions.js` | `SyncMerge.mergeLabels()`, `LabelStore` |
-| Stamping | `db_querie_update_day_timeline()`, `db_querie_update_day_timeline_touch_day_description()` | | |
-| Constants | `SYNC_OVERLAP_SECONDS`, `SYNC_FROM_START` (`constants.php`) | `poll_interval*`, `retry_delays`, `flush_concurrency` | `SyncEngine.Timing` |
-| Tests | `tests/api/test_sync.py`, `test_days.py`, `test_descriptions.py` | `test/store.test.mjs` | `SyncEngineTests`, `SyncMergeTests`, `ConflictTests` |
+| Part | Server (`www_data/`) | Web app (`src/`) | iOS (`moncycle/`) | Android (`app/src/main/java/.../mycycle/`) |
+|---|---|---|---|---|
+| Pull | `api/v3/timeline_sync.php`, `data_sync()`, `data_sync_days()`, `data_cycle_tails()` | `pull()`, `merge()` (`js/model/store.js`) | `SyncEngine.steps()`, `SyncMerge.mergeTimeline()`, `ItemActor+Sync.applyTimeline()` | `SyncEngine.pull()`, `SyncLocalStore.applyRemoteBatch()` |
+| Write a day | `api/v3/day.php`, `data_save_day()`, `data_clear_day()`, `data_day_for_write()` | `queue_day()`, `flush_queue()`, `send()` | `SyncEngine.send(_:)`, `APIClient.writeDay()` | `SyncEngine.pushDay()`, `upsertConditional()`, `SyncLocalStore.preparePush()` |
+| Revisions | `input_if_match()`, `http_etag()` | `base_of()`, `revision_answered()` | `Day.baseRevision`, `DayRevision` | `db/sync/DaySyncMetaEntity` |
+| Conflicts | `412` with `details.current` | `mismatch()`, `keep_mine()`, `keep_server()`, `screens/conflicts/` | `recordConflict`, `SyncController.resolveConflicts`, `ConflictReviewView` | `tools/DayMergePolicy`, `SyncLocalStore.applyStaleWrite()`, `resolveKeepRemote()`, `ui/sync/` |
+| Cycles | `api/v3/cycle.php`, `lib/cycle.php` | `queue_cycle_*()`, `send_cycle()`, `release_cycle()`, `merge_cycles()` | `SyncEngine.send(cycles:)`, `SyncMerge.mergeCycles()`, `ItemActor+Cycles` | `SyncEngine.pushCycle()`, `net/CycleCodec`, `tools/CycleSyncRules` |
+| Labels | `api/v3/description.php`, `data_save_description()`, `data_delete_description()` | `queue_description()`, `screens/settings/panels/descriptions.js` | `SyncMerge.mergeLabels()`, `LabelStore` | `SyncLocalStore.reconcileCatalogue()`, `net/DayCodec` |
+| Timing | `SYNC_OVERLAP_SECONDS` (`constants.php`) | `poll_interval*`, `retry_delays`, `flush_concurrency` | `SyncEngine.Timing` | `ApiErrorMapper.backoffMillis()` |
+| Tests | `tests/api/test_sync.py`, `test_days.py`, `test_descriptions.py` | `test/store.test.mjs` | `SyncEngineTests`, `SyncMergeTests`, `ConflictTests` | `app/src/test/` (JVM, `MockTransport`), instrumented suites on the mock server |
