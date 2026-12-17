@@ -218,6 +218,5 @@ RENAME INDEX `email1` TO `login_email`,
 ALGORITHM=INPLACE, LOCK=NONE;
 
 -- The version of the schema, which the code checks at every request (APP_VERSION, constants.php): a database that says another
--- number is not served (503 schema_mismatch). From v15 on, every migration ends by setting it to its own number:
--- UPDATE `key_value` SET `value` = N WHERE `key` = 'schema_version';
-INSERT INTO `key_value` (`key`, `value`) VALUES ('schema_version', 15) ON DUPLICATE KEY UPDATE `value` = 15;
+-- number is not served (503 schema_mismatch). From v15 on, every migration ends by setting it to its own number. It is NOT set here:
+-- v14_to_v15.php still has data to move after this file, and sets it once that is done.

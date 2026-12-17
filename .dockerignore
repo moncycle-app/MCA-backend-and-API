@@ -22,5 +22,7 @@ www_data/config.php
 www_data/test.php
 www_data/info.php
 www_data/api/v2/test.php
+# left in a working tree by another branch: v3 is not part of this release
+www_data/api/v3
 www_data/module
 www_data/vendor

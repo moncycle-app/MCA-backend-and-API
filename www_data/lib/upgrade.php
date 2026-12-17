@@ -51,7 +51,8 @@ function upgrade_run($db): bool {
 	try {
 		$from = upgrade_database_version($db);
 		if ($from === null) {
-			echo "auto_upgrade: the database has no schema version and is not a v" . UPGRADE_UNVERSIONED_VERSION . " one: nothing here can upgrade it." . PHP_EOL;
+			echo "auto_upgrade: the database has no schema version and is not a v" . UPGRADE_UNVERSIONED_VERSION . " one: nothing here can upgrade it." . PHP_EOL
+				. "auto_upgrade: if a migration stopped half way, restore the dump taken before (docs/upgrading.md)." . PHP_EOL;
 			return false;
 		}
 		$target = upgrade_schema_version();

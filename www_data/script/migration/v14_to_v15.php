@@ -246,122 +246,94 @@ try {
     print("migrating data ...");
     print(PHP_EOL);
 
-	$statement_select_obs  = $db->prepare("SELECT no_day, no_user_account, date_obs, sensation, stamp FROM day_timeline");
+    // The rows are read a batch at a time, by their id: a whole table in memory goes past memory_limit on a large database, and that
+    // fatal error cannot be caught. Each batch is one transaction, which is also much faster than one per statement. No row is printed:
+    // what a day holds does not go into a log.
+    $statement_select_obs  = $db->prepare("SELECT no_day, no_user_account, sensation, stamp FROM day_timeline WHERE no_day > :last_no_day ORDER BY no_day LIMIT 5000");
     $statement_select_desc = $db->prepare("SELECT no_description FROM description WHERE name = :desc_name AND no_user_account=:account_no LIMIT 1");
     $statement_insert_desc = $db->prepare("INSERT INTO `description` (`no_user_account`, `name`, `type`) VALUES (:no_user_account, :name, 0)");
     $statement_insert_link = $db->prepare("INSERT INTO `link_day_timeline_description` (`no_day`, `no_description`) VALUES (:observation_no, :description_no)");
     $statement_migrate_stamp = $db->prepare("UPDATE `day_timeline` SET `stamp` = :new_stamp WHERE `no_day` = :no_day");
 
-	$statement_select_obs->execute();
-
-    $cached_descriptions = [];
+    $last_no_day = 0;
+    $migrated_days = 0;
 
     // ITERATE ON ALL OBSERVATIONS
-    while ($obs = $statement_select_obs->fetch(PDO::FETCH_ASSOC)) {
+    while (true) {
 
-        print("> account " . $obs["no_user_account"]);
-        print("; obs " . $obs["no_day"]);
-        print(" " . $obs["date_obs"]);
-        
-        if (!isset($cached_descriptions[$obs["no_user_account"]])) {
-            $cached_descriptions[$obs["no_user_account"]] = [];
-        }
+        $statement_select_obs->bindValue(":last_no_day", $last_no_day, PDO::PARAM_INT);
+        $statement_select_obs->execute();
+        $batch = $statement_select_obs->fetchAll(PDO::FETCH_ASSOC);
+        if (!$batch) break;
 
-        if (isset($obs["stamp"]) && !empty($obs["stamp"])) {
-            print(PHP_EOL);
-            print("      % stamp ");
+        // only saves a query, so it is emptied with each batch
+        $cached_descriptions = [];
+        $db->exec("START TRANSACTION");
 
-            $new_stamp = str_ireplace(":)", "BB", $obs["stamp"]);
-            $new_stamp = str_ireplace(".", "R", $new_stamp);
-            $new_stamp = str_ireplace("=", "Y", $new_stamp);
-            $new_stamp = str_ireplace("I", "G", $new_stamp);
+        foreach ($batch as $obs) {
 
-            print($obs["stamp"]);
+            $last_no_day = $obs["no_day"];
 
-            if ($obs["stamp"] == $new_stamp) {
-                print(" !! ingnored");
-            }
-            else {
-                print(" -> ");
-                print($new_stamp);
+            if (!empty($obs["stamp"])) {
 
-                try {
+                $new_stamp = str_ireplace(":)", "BB", $obs["stamp"]);
+                $new_stamp = str_ireplace(".", "R", $new_stamp);
+                $new_stamp = str_ireplace("=", "Y", $new_stamp);
+                $new_stamp = str_ireplace("I", "G", $new_stamp);
+
+                if ($obs["stamp"] != $new_stamp) {
                     $statement_migrate_stamp->bindValue(":no_day", $obs["no_day"], PDO::PARAM_INT);
                     $statement_migrate_stamp->bindValue(":new_stamp", $new_stamp, PDO::PARAM_STR);
                     $statement_migrate_stamp->execute();
-                } catch (PDOException $th) {
-                    print($th->getMessage());
                 }
             }
-        }
 
-        if (isset($obs["sensation"]) && $obs["sensation"]!=null && !empty($obs["sensation"])) {
+            if (empty($obs["sensation"])) continue;
 
             // THERE IS SENSATION TO MIGRATE
-            $sensations = explode(',', $obs["sensation"]);
-
             // names that are equal once trimmed and lower-cased are one description ("Humide", "humide ") and one link per day
             $linked_today = [];
 
-            foreach ($sensations as $sens) {
+            foreach (explode(',', $obs["sensation"]) as $sens) {
                 $sens = mb_strtolower(trim($sens));
-                if ($sens === "") continue;
-                print(PHP_EOL);
-                print("      # desc  ");
-                print($sens);
-                
-                $statement_select_desc->bindValue(":desc_name", $sens, PDO::PARAM_STR);
-                $statement_select_desc->bindValue(":account_no", $obs["no_user_account"], PDO::PARAM_INT);
+                if ($sens === "" || isset($linked_today[$sens])) continue;
+                $linked_today[$sens] = true;
 
-	            $statement_select_desc->execute();
-                $description = $statement_select_desc->fetch(PDO::FETCH_ASSOC);
+                $no_desc = $cached_descriptions[$obs["no_user_account"]][$sens] ?? null;
 
-                print(" ->");
+                if ($no_desc === null) {
+                    $statement_select_desc->bindValue(":desc_name", $sens, PDO::PARAM_STR);
+                    $statement_select_desc->bindValue(":account_no", $obs["no_user_account"], PDO::PARAM_INT);
+                    $statement_select_desc->execute();
+                    $description = $statement_select_desc->fetch(PDO::FETCH_ASSOC);
 
-                try {
-                    $no_desc = 0;
-
-                    if (isset($cached_descriptions[$obs["no_user_account"]][$sens])) {
-                        print(" cached "); // DESC NO PRESENT IN CACHE
-                        $no_desc = $cached_descriptions[$obs["no_user_account"]][$sens];
+                    if ($description) {
+                        $no_desc = intval($description["no_description"]);
                     }
-                    elseif (!isset($description["no_description"])) {
-                        print(" inserting "); // INSERTING A NEW DESC FOR THIS ACCOUNT
+                    else {
                         $statement_insert_desc->bindValue(":no_user_account", $obs["no_user_account"], PDO::PARAM_INT);
                         $statement_insert_desc->bindValue(":name", $sens, PDO::PARAM_STR);
                         $statement_insert_desc->execute();
-                        $no_desc = $db->lastInsertId();
+                        $no_desc = intval($db->lastInsertId());
                     }
-                    else {
-                        print(" existing "); // THIS DESC IS EXISTING FOR THIS ACCOUNT
-                        $no_desc = intval($description["no_description"]);
-                    }
-    
-                    print("obs id ");
-                    print($no_desc); // ID OF DESCRIPTION
-    
-                    // CACHING DESCRIPTION NUMBER
-                    if (!isset($cached_descriptions[$obs["no_user_account"]][$sens])) {
-                        $cached_descriptions[$obs["no_user_account"]][$sens] = $no_desc;
-                    }
+                    $cached_descriptions[$obs["no_user_account"]][$sens] = $no_desc;
+                }
 
-                    if (isset($linked_today[$sens])) {
-                        print(" merged, already linked to this day");
-                        continue;
-                    }
-                    $linked_today[$sens] = true;
-
+                try {
                     $statement_insert_link->bindValue(":observation_no", $obs["no_day"], PDO::PARAM_INT);
                     $statement_insert_link->bindValue(":description_no", $no_desc, PDO::PARAM_INT);
                     $statement_insert_link->execute();
                 } catch (PDOException $th) {
-                    print($th->getMessage());
+                    // two names the database holds equal: the day already has the link. Any other error stops the migration, because
+                    // the column the text comes from is dropped below
+                    if (intval($th->errorInfo[1] ?? 0) !== 1062) throw $th;
                 }
-
             }
-
         }
 
+        $db->exec("COMMIT");
+        $migrated_days += count($batch);
+        print($migrated_days . " days migrated");
         print(PHP_EOL);
     }
 
@@ -375,43 +347,51 @@ try {
 
     // auth_token_str used to be stored in plaintext. Every row is a session by now: the
     // captcha challenges that shared the table (no_user_account NULL, the answer in the
-    // `captcha` column) were deleted by the SQL file above, with the column. Re-running this
-    // script is safe: a row already hashed has strlen 64 (sha256 hex), not 256
-    // (sec_token_random() output), so it gets skipped on a second pass.
+    // `captcha` column) were deleted by the SQL file above, with the column. A row already hashed
+    // has strlen 64 (sha256 hex), not 256 (sec_token_random() output), and is skipped.
     // This is also the only moment the plain token is here to take its first characters from (auth_token_prefix, unique per
     // account: GET /api/v2/token shows it, DELETE /api/v2/token names a token by it).
-    $statement_select_tokens = $db->prepare("SELECT no_auth_token, auth_token_str FROM `auth_token`");
+    $statement_select_tokens = $db->prepare("SELECT no_auth_token, auth_token_str FROM `auth_token` WHERE no_auth_token > :last_no_auth_token ORDER BY no_auth_token LIMIT 5000");
     $statement_hash_token = $db->prepare("UPDATE `auth_token` SET `auth_token_str` = :hashed_token, `auth_token_prefix` = :prefix WHERE `no_auth_token` = :no_auth_token");
 
-    $statement_select_tokens->execute();
-    $tokens_to_migrate = $statement_select_tokens->fetchAll(PDO::FETCH_ASSOC);
+    $last_no_auth_token = 0;
+    $hashed_tokens = 0;
 
-    foreach ($tokens_to_migrate as $token_row) {
-        if (strlen($token_row["auth_token_str"]) != 256) {
-            print("> auth_token " . $token_row["no_auth_token"] . " already migrated, skipping");
-            print(PHP_EOL);
-            continue;
+    while (true) {
+
+        $statement_select_tokens->bindValue(":last_no_auth_token", $last_no_auth_token, PDO::PARAM_INT);
+        $statement_select_tokens->execute();
+        $batch = $statement_select_tokens->fetchAll(PDO::FETCH_ASSOC);
+        if (!$batch) break;
+
+        $db->exec("START TRANSACTION");
+
+        foreach ($batch as $token_row) {
+            $last_no_auth_token = $token_row["no_auth_token"];
+            if (strlen($token_row["auth_token_str"]) != 256) continue;
+
+            $statement_hash_token->bindValue(":hashed_token", sec_token_hash($token_row["auth_token_str"]), PDO::PARAM_STR);
+            $statement_hash_token->bindValue(":no_auth_token", $token_row["no_auth_token"], PDO::PARAM_INT);
+            $statement_hash_token->bindValue(":prefix", substr($token_row["auth_token_str"], 0, AUTH_TOKEN_PREFIX_CHARS), PDO::PARAM_STR);
+            try {
+                $statement_hash_token->execute();
+            } catch (PDOException $th) {
+                // two tokens of one account that start alike (1 in 900 million a pair): the second one keeps no prefix, so the account page
+                // cannot revoke it by itself ("Déconnecter tous mes autres appareils" still does)
+                if (intval($th->errorInfo[1] ?? 0) !== 1062) throw $th;
+                print("REVIEW auth_token " . $token_row["no_auth_token"] . " starts like another token of its account: it has no prefix");
+                print(PHP_EOL);
+                $statement_hash_token->bindValue(":prefix", null, PDO::PARAM_NULL);
+                $statement_hash_token->execute();
+            }
+            $hashed_tokens++;
         }
 
-        print("> hashing auth_token " . $token_row["no_auth_token"]);
-        print(PHP_EOL);
-
-        $statement_hash_token->bindValue(":hashed_token", sec_token_hash($token_row["auth_token_str"]), PDO::PARAM_STR);
-        $statement_hash_token->bindValue(":no_auth_token", $token_row["no_auth_token"], PDO::PARAM_INT);
-        $statement_hash_token->bindValue(":prefix", substr($token_row["auth_token_str"], 0, AUTH_TOKEN_PREFIX_CHARS), PDO::PARAM_STR);
-        try {
-            $statement_hash_token->execute();
-        } catch (PDOException $th) {
-            // two tokens of one account that start alike (1 in 900 million a pair): the second one keeps no prefix, so the account page
-            // cannot revoke it by itself ("Déconnecter tous mes autres appareils" still does)
-            if (intval($th->errorInfo[1] ?? 0) !== 1062) throw $th;
-            print("REVIEW auth_token " . $token_row["no_auth_token"] . " starts like another token of its account: it has no prefix");
-            print(PHP_EOL);
-            $statement_hash_token->bindValue(":prefix", null, PDO::PARAM_NULL);
-            $statement_hash_token->execute();
-        }
+        $db->exec("COMMIT");
     }
 
+    print($hashed_tokens . " tokens hashed");
+    print(PHP_EOL);
     print("DONE !");
     print(PHP_EOL);
     print("-----");
@@ -421,6 +401,10 @@ try {
     print(PHP_EOL);
 
     $db->exec("ALTER TABLE `day_timeline` DROP `sensation`, ALGORITHM=INSTANT, LOCK=NONE");
+
+    // Last, once every row has moved: without this row the database is not served, so a run that stopped half way (a fatal error, a
+    // container killed) is refused by auto_upgrade.php instead of being taken for a finished one.
+    $db->exec("INSERT INTO `key_value` (`key`, `value`) VALUES ('schema_version', 15) ON DUPLICATE KEY UPDATE `value` = 15");
 
     print("commiting DB changes ...");
     print(PHP_EOL);  
