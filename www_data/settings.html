@@ -128,35 +128,42 @@
 						<legend>Votre méthode</legend>
 						<span class="label_info">Modifier ce choix ne génère aucune perte de données.</span>
 						<div class="choice">
-							<input type="radio" name="method" value="cervicalMucus" id="m_cervical_mucus" required />
-							<label for="m_cervical_mucus">
-								<span class="choice_title">Auto-observation de la glaire cervicale</span>
-								<span class="choice_text">Vous notez chaque jour la sensation et l'aspect de la glaire cervicale.</span>
-								<span class="choice_note">Selon les publications des Docteurs Billings</span>
+							<input type="radio" name="temperature_tracking" value="0" id="m_symptomatic" required />
+							<label for="m_symptomatic">
+								<span class="choice_title">Méthodes symptomatiques</span>
+								<span class="choice_text">Vous observez la glaire cervicale.</span>
 							</label>
 						</div>
 						<div class="choice">
-							<input type="radio" name="method" value="fertilityCare" id="m_fertility_care" />
-							<label for="m_fertility_care">
-								<span class="choice_title">FertilityCare</span>
-								<span class="choice_text">Vous suivez la glaire cervicale avec la notation codée de FertilityCare.</span>
+							<input type="radio" name="temperature_tracking" value="1" id="m_symptothermal" />
+							<label for="m_symptothermal">
+								<span class="choice_title">Méthodes symptothermiques</span>
+								<span class="choice_text">Vous observez la glaire cervicale et relevez votre température au réveil. Votre courbe de température s'affiche au-dessus du cycle, l'application ne l'interprète pas.</span>
+								<span class="choice_note">Exemples : Cyclamen, SensiPlan, Méthode M</span>
 							</label>
 						</div>
 						<p class="form_msg" role="status"></p>
 					</fieldset>
 
 					<fieldset class="choice_group">
-						<legend>En option</legend>
-						<div class="choice choice_check">
-							<input type="checkbox" name="temperature_tracking" value="1" id="m_temp" />
-							<label for="m_temp">
-								<span class="choice_title">Suivre aussi ma température</span>
-								<span class="choice_text">Vous saisissez votre température corporelle chaque jour et l'application en trace la courbe, en plus de la méthode choisie.</span>
+						<legend>Votre notation</legend>
+						<div class="choice">
+							<input type="radio" name="method" value="cervicalMucus" id="m_cervical_mucus" required />
+							<label for="m_cervical_mucus">
+								<span class="choice_title">Symptomatique</span>
+								<span class="choice_text">Des tampons de couleur, avec vos sensations et observations en toutes lettres.</span>
 							</label>
 						</div>
-						<span class="label_info choice_hint">Vous suivez une méthode symptothermique (M fertilité, Cyclamen, SensiPlan…) ? Choisissez l'auto-observation de la glaire cervicale et ajoutez la température. L'application trace bien la courbe de température, mais elle ne l'interprète pas de façon fiable : elle reste incomplète pour ces méthodes.</span>
+						<div class="choice">
+							<input type="radio" name="method" value="fertilityCare" id="m_fertility_care" />
+							<label for="m_fertility_care">
+								<span class="choice_title">FertilityCare™</span>
+								<span class="choice_text">Les codes du modèle Creighton.</span>
+							</label>
+						</div>
 						<p class="form_msg" role="status"></p>
 					</fieldset>
+					<p class="label_info">moncycle.app est une application indépendante. Elle n'est liée à aucun organisme qui enseigne une méthode. Aucun ne l'a homologuée.</p>
 
 					<fieldset class="choice_group">
 						<legend>Affichage du tableau</legend>
@@ -519,7 +526,7 @@
 				<p>Cette application est gratuite et sans publicité ni vente de données !</p>
 				<p>Elle est Open Source, sous licence <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL v3 ou ultérieure</a> : le code source est disponible sur <a href="https://github.com/moncycle-app/backend-api-web-app" target="_blank" rel="noopener">github.com/moncycle-app/backend-api-web-app</a>.</p>
 				<p>Retrouvez toutes les informations sur <a href="https://www.moncycle.app" target="_blank" rel="noopener">www.moncycle.app</a>.</p>
-				<p>Vous avez des difficultés à comprendre vos cycles ou à interpréter votre tableau ? Faites-vous aider par <a href="https://www.methode-billings.com/trouver-un-formateur" target="_blank" rel="noopener">un formateur à l'auto-observation de la glaire cervicale</a> ou par <a href="https://www.fertilitycare.fr/instructrices-et-medecins" target="_blank" rel="noopener">l'association FertilityCare</a>.</p>
+				<p>Si vous découvrez les méthodes de régulation naturelle des naissances, ou si une règle soulève une question, adressez-vous à un moniteur ou à une instructrice de l’association qui enseigne la méthode que vous suivez. moncycle.app ne remplace pas leur enseignement.</p>
 
 				<div id="terms_about" hidden>
 					<h3>Conditions d'utilisation</h3>

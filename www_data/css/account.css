@@ -59,7 +59,7 @@ form {
 }
 
 /* --- The method selector (sign-up and settings pages) ---------------------
-** Each choice is a card: a radio (the method) or a checkbox (the temperature) hidden but still focusable, and its label drawn as the card,
+** Each choice is a card: a radio (the method, the notation) or a checkbox (a setting) hidden but still focusable, and its label drawn as the card,
 ** with its own round or square mark. Green like a description being edited, the same tints.
 */
 
@@ -165,13 +165,6 @@ form {
 	font-size: .75em;
 	font-style: italic;
 	color: gray;
-}
-
-.choice_hint {
-	display: block;
-	margin: 10px 0 0;
-	padding: 4px 0 4px 12px;
-	border-left: 3px solid #1e824c;
 }
 
 @media (prefers-color-scheme: dark) {

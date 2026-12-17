@@ -492,10 +492,11 @@ function settings_show_panel() {
 ** 5a. MON SUIVI: nickname, method, temperature, display, birth year, research. Each control saves by itself.
 ** ======================================================================== */
 
-// What each autosaved control sends, by its name. The method and the temperature make one setting of the account: each change sends both.
+// What each autosaved control sends, by its name. The notation (`method`) and the family (temperature or not) make one setting of the
+// account: each change sends both.
 const settings_autosave = {
 	nickname : function (form) { return {nickname: settings_read(form, "nickname")}; },
-	method : function (form) { return {method: settings_read(form, "method"), temperatureTracking: settings_is_checked(form, "temperature_tracking")}; },
+	method : function (form) { return {method: settings_read(form, "method"), temperatureTracking: settings_read(form, "temperature_tracking") === "1"}; },
 	temperature_tracking : function (form) { return settings_autosave.method(form); },
 	timeline_asc : function (form) { return {timelineAscending: settings_is_checked(form, "timeline_asc")}; },
 	age : function (form) { return {birthYear: parseInt(settings_read(form, "age"))}; },
@@ -552,7 +553,7 @@ function settings_fill_suivi(account) {
 	const form = $("#f_suivi");
 	form.find("[name=nickname]").val(account.nickname);
 	form.find("[name=method]").each(function () { this.checked = this.value == account.method; });
-	form.find("[name=temperature_tracking]").prop("checked", !!account.temperatureTracking);
+	form.find("[name=temperature_tracking]").each(function () { this.checked = (this.value == "1") == !!account.temperatureTracking; });
 	form.find("[name=timeline_asc]").prop("checked", !!account.timelineAscending);
 	form.find("[name=research]").prop("checked", !!account.research);
 	settings_fill_birth_years(form.find("[name=age]"), account.birthYear);

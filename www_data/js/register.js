@@ -76,7 +76,7 @@ else {
 				captcha: $("#i_captcha").val(),
 				captchaToken: $("#i_captcha_token").val(),
 				method: $('input[name="method"]:checked').val(),
-				temperatureTracking: $("#m_temp").is(':checked'),
+				temperatureTracking: $('input[name="temperature_tracking"]:checked').val() === "1",
 				discoveredComment: $("#i_comment").val(),
 				termsAccepted: $("#i_terms").is(':checked'),
 			};
