@@ -238,7 +238,7 @@ moncycle_app = {
 	fc_groups : {
 		codifiedBleedingObservation : ['VH','H','M','VL','B'],
 		codifiedMucusSensation : ['0','2','2W','4','6','8','10','10DL','10SL','10WL'],
-		codifiedMucusObservation : ['C','G','K','P','Y','L'],
+		codifiedMucusObservation : ['C','G','K','P','Y','R','L'],
 		codifiedNumberObservations : ['X1','X2','X3','AD'],
 		codifiedPainObservations : ['AP','RAP','LAP'],
 	},

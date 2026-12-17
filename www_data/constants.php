@@ -424,13 +424,13 @@ const DAY_ARROW_GLYPHS = ['Up' => "\u{2191}", 'Down' => "\u{2193}", 'Right' => "
 const DAY_FORMAT_FC_GROUPS = [
 	'codifiedBleedingObservation' => ['VH', 'H', 'M', 'VL', 'B'], // the 'L' (Lsaignement) *prefix* is handled separately
 	'codifiedMucusSensation' => ['0', '2', '2W', '4', '6', '8', '10', '10DL', '10SL', '10WL'],
-	'codifiedMucusObservation' => ['C', 'G', 'K', 'P', 'Y', 'L'], // this 'L' is a standalone mucus-observation code, distinct from the Lsaignement *prefix*
+	'codifiedMucusObservation' => ['C', 'G', 'K', 'P', 'Y', 'R', 'L'], // this 'L' is a standalone mucus-observation code, distinct from the Lsaignement *prefix*
 	'codifiedNumberObservations' => ['X1', 'X2', 'X3', 'AD'],
 	'codifiedPainObservations' => ['AP', 'RAP', 'LAP'],
 ];
 
 // The order the codes are looked for in an fc_score, each taken out once found: a longer code first ("10DL" is not "10" and "L"), and
-// where two overlap ("X1" and "10" in "X10") the order decides. 'R' belongs to no group: taken out and ignored.
+// where two overlap ("X1" and "10" in "X10") the order decides ("RAP" is the pain, never the red 'R' then "AP").
 const DAY_FORMAT_FC_PARSE_ORDER = ['10DL', '10SL', '10WL', 'RAP', 'LAP', 'X1', 'X2', 'X3', 'AD', 'AP', 'VL', 'VH', '2W', '10', 'H', 'M', 'L', 'B', '0', '2', '4', '6', '8', 'C', 'G', 'K', 'P', 'Y', 'R'];
 
 // How many days one GET /api/v2/day reads ("dates=a,b,c", or "from" to "to" both counted).

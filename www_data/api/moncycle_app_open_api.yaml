@@ -1870,7 +1870,7 @@ paths:
         | `temperatureTime` | string or null (`hh:mm:ss`) | When it was taken. Ignored without a `temperature`. |
         | `codifiedBleedingObservation` | string or null | FertilityCare: `VH`, `H`, `M`, `VL`, `B`, optional `L` suffix, or `L` alone. |
         | `codifiedMucusSensation` | string or null | FertilityCare: `0`, `2`, `2W`, `4`, `6`, `8`, `10`, `10DL`, `10SL`, `10WL`. |
-        | `codifiedMucusObservation` | string or null | FertilityCare: any combination of `C`, `G`, `K`, `P`, `Y`, `L`. |
+        | `codifiedMucusObservation` | string or null | FertilityCare: any combination of `C`, `G`, `K`, `P`, `Y`, `R`, `L`. |
         | `codifiedNumberObservations` | string or null | FertilityCare: `X1`, `X2`, `X3`, `AD`. |
         | `codifiedPainObservations` | string or null | FertilityCare: `AP`, `RAP`, `LAP`. |
         | `codifiedArrow` | `Up`, `Down`, `Right` or null | FertilityCare: the arrow drawn on the chart. |
@@ -3054,7 +3054,7 @@ components:
         codifiedMucusObservation:
           type: string
           nullable: true
-          description: "**FertilityCare only.** Any combination of `C`, `G`, `K`, `P`, `Y`, `L`."
+          description: "**FertilityCare only.** Any combination of `C`, `G`, `K`, `P`, `Y`, `R`, `L`."
           example: KL
         codifiedNumberObservations:
           type: string
