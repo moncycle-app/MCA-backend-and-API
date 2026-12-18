@@ -34,7 +34,7 @@ if ($path !== [] && $method !== 'DELETE') http_exit_method_not_allowed(["DELETE"
 // SIGN IN: POST /token
 if ($method === 'POST') {
 	input_query([], $issues);
-	$body = input_body(["email", "password", "name", "scope", "expiresInDays", "cookie", "captcha", "captchaToken", "code"], $issues);
+	$body = input_body(["email", "password", "name", "scope", "expiresInMinutes", "expiresInDays", "tokenDelivery", "cookie", "captcha", "captchaToken", "code"], $issues);
 	$body["email"] = input_email($body, "email", $issues);
 	input_password($body, "password", $issues);
 	input_check_strings($body, ["captcha", "captchaToken"], $issues);
@@ -49,7 +49,7 @@ if ($method === 'POST') {
 	$token = sec_token_find($db, $no_user_account, $login["data"]["prefix"]) ?? [];
 	if (!in_array($no_user_account, ACCOUNT_DEMO_IDS, true)) {
 		$account = db_querie_select_user_account($db, $no_user_account);
-		$expires_at = is_null($options["expires_in_days"]) ? null : date_parse_rfc3339($token["expiresAt"] ?? null);
+		$expires_at = is_null($options["expires_in_minutes"]) ? null : date_parse_rfc3339($token["expiresAt"] ?? null);
 		if (!is_null($account)) mail_send_new_login($account, $options["name"], $login["data"]["prefix"], AUTH_TOKEN_SCOPE_NAMES[$options["scope"]], sec_token_user_agent(), $expires_at);
 	}
 

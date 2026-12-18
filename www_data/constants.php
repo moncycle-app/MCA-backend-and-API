@@ -58,8 +58,10 @@ const TOTP_STATE_NAMES = [
 	TOTP_STATE_ACTIVE => "active",
 ];
 
-// The cookie of the session token (an Authorization: Bearer header carries the same).
+// The cookie of the session token (an Authorization: Bearer header carries the same), under its two names: the second is the one the
+// COOKIE_HOST_PREFIX setting turns on, which a browser only accepts Secure, with Path=/ and no Domain (lib/sec_token.php).
 const COOKIE_AUTH_TOKEN = "MONCYCLEAPP_TOKEN";
+const COOKIE_AUTH_TOKEN_HOST = "__Host-" . COOKIE_AUTH_TOKEN;
 
 // The values the COOKIE_SAMESITE setting takes (the attribute is these with a capital: Strict, Lax, None).
 const COOKIE_SAMESITE_VALUES = ["strict", "lax", "none"];
@@ -144,12 +146,20 @@ const AUTH_TOKEN_SCOPE_NAMES = [
 	AUTH_TOKEN_SCOPE_READ_ONLY => "readOnly",
 	AUTH_TOKEN_SCOPE_READ_WRITE => "readWrite",
 ];
-// "expiresInDays" of POST /api/v3/token: such a token dies on that day whatever its use.
+// "expiresInMinutes" of POST /api/v3/token: such a token dies exactly that many minutes after its creation, whatever its use. The year is
+// written here and nowhere else: the days below are derived from it ("expiresInDays" is days * AUTH_TOKEN_MINUTES_PER_DAY minutes).
+const AUTH_TOKEN_MINUTES_PER_DAY = 24 * 60;
+const AUTH_TOKEN_EXPIRES_MINUTES_MIN = 1;
+const AUTH_TOKEN_EXPIRES_MINUTES_MAX = 365 * AUTH_TOKEN_MINUTES_PER_DAY;
 const AUTH_TOKEN_EXPIRES_DAYS_MIN = 1;
-const AUTH_TOKEN_EXPIRES_DAYS_MAX = 365;
-// A token made without "expiresInDays" dies after this many days, or after this many days unused (db_querie_purge_auth_token()).
-const AUTH_TOKEN_DEFAULT_LIFETIME_DAYS = 365;
+const AUTH_TOKEN_EXPIRES_DAYS_MAX = AUTH_TOKEN_EXPIRES_MINUTES_MAX / AUTH_TOKEN_MINUTES_PER_DAY;
+// A token made with neither dies after this many days, or after AUTH_TOKEN_IDLE_DAYS unused (db_querie_purge_auth_token()).
+const AUTH_TOKEN_DEFAULT_LIFETIME_DAYS = AUTH_TOKEN_EXPIRES_DAYS_MAX;
 const AUTH_TOKEN_IDLE_DAYS = 40;
+// "tokenDelivery" of POST /api/v3/token: where the token goes. The legacy "cookie": true is both.
+const AUTH_TOKEN_DELIVERY_BODY = "body";
+const AUTH_TOKEN_DELIVERY_COOKIE = "cookie";
+const AUTH_TOKEN_DELIVERY_NAMES = [AUTH_TOKEN_DELIVERY_BODY, AUTH_TOKEN_DELIVERY_COOKIE];
 // The address of a token as GET /api/v3/token shows it, cut to these bits; the database keeps it whole.
 const AUTH_TOKEN_IP_PREFIX_V4 = 24;
 const AUTH_TOKEN_IP_PREFIX_V6 = 48;

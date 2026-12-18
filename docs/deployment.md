@@ -64,13 +64,20 @@ Set in `server_conf/` (in MCA-Docker-image); they are part of the image.
 **The default: one origin.** The container serves the pages and `/api/` from the same host, `APP_URL`. A reverse proxy that routes
 `/api` to another backend still shows the browser one origin, so it needs nothing here but `TRUSTED_PROXIES`.
 
-**The image does not serve the web app from another origin than its API.** The pages use relative URLs and the API sends no CORS
-header, so a browser page on another origin cannot call it. Only the groundwork is there:
+**The image serves the web app from another origin than its API only when told to.** The pages use relative URLs and, without
+`CORS_ALLOWED_ORIGINS`, the API sends no CORS header, so a browser page on another origin cannot call it. The pieces:
 
 - `APP_URL` and `WEB_APP_ORIGINS` name the origins allowed to *write* (the `Origin` check, see
   [security.md](security.md#writes-from-other-sites)): `APP_URL`'s origin, the ones you list, and the API's own host.
-- `COOKIE_SAMESITE` sets the cookie's `SameSite`. `strict` (default) suits pages and API on the same site. Another site needs `lax`
-  or `none` (which needs `PHP_SECURE_COOKIES=true`) and depends on the browser allowing third-party cookies: treat that as fragile.
+- A web app on another origin signs in with `tokenDelivery: "body"` and sends `Authorization: Bearer <token>` (no credentials, no cookie), or with
+  `tokenDelivery: "cookie"` and sends its requests with credentials: the image then needs `CORS_ALLOW_CREDENTIALS=true` beside
+  `CORS_ALLOWED_ORIGINS` (docker repository).
+- `COOKIE_SAMESITE` sets the cookie's `SameSite`. `strict` (default) suits pages and API on the same **site**, sibling subdomains included
+  (`app.example.org` and `api.example.org`). Another site needs `lax` or `none` (which needs `PHP_SECURE_COOKIES=true`) and depends on the browser
+  allowing third-party cookies: treat that as fragile. Between sibling subdomains the `Origin` check is the CSRF defence, not `SameSite`: list only
+  your own web app's origin.
+- `COOKIE_HOST_PREFIX` (off) renames the cookie `__Host-MONCYCLEAPP_TOKEN`, which a sibling subdomain cannot plant. Check first that the firewall
+  in front accepts that cookie name.
 - Clients that are not browsers send no `Origin`, use `Authorization: Bearer <token>` and work from anywhere.
 
 ## Content-Security-Policy

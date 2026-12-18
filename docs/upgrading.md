@@ -105,6 +105,11 @@ Start with the introduction of [`moncycle_app_open_api.yaml`](../www_data/api/mo
   columns hold UTC whatever the zone. On a server east of UTC, a `syncTimestamp` a client saved before the upgrade is ahead of the real
   time by the offset, so its first sync can miss what another device wrote in that interval; a full sync (no `since`) settles it.
 - The setting `dateFormat` is gone from `/api/v3/account`: the API refuses it (`400 validation_failed`) and no longer lists it. Use `dateOrder`.
+- **Token lifetime and delivery** (additive, nothing breaks): `POST /token` takes `expiresInMinutes` (1 to 525600) and `tokenDelivery`
+  (`body`, the default, or `cookie`: the token is then in the cookie only); `expiresInDays` is `expiresInMinutes` of `days * 1440`, and `cookie`
+  is deprecated. The session cookie now expires with its token (it used to last 5 years). The new setting **`COOKIE_HOST_PREFIX`** (off) names the
+  cookie `__Host-MONCYCLEAPP_TOKEN`: turn it on only once the firewall in front accepts that name; nobody is signed out either way. Without Docker,
+  copy it from `config.exemple.php` into your `config.php`, or the app stops on an undefined constant.
 
 **Reading the output.** About 40 lines whatever the size of the database, one per step, each with the seconds it took (`[+1.2s]`): the rows of
 every table before and after (what the steps deleted is the difference), the zone of the server, the notes and lists that were changed (a list

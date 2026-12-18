@@ -41,35 +41,86 @@ function sec_token_hash(string $token): string {
 	return hash("sha256", $token);
 }
 
-// "" when there is none, or when it is a list ("MONCYCLEAPP_TOKEN[]=x").
-function sec_token_from_cookie(): string {
-	$token = $_COOKIE[COOKIE_AUTH_TOKEN] ?? "";
-	return is_string($token) ? $token : "";
+// The name of the session cookie. COOKIE_HOST_PREFIX asks for "__Host-MONCYCLEAPP_TOKEN": a browser keeps a cookie of that name only when it
+// is Secure, has Path=/ and no Domain, so a sibling subdomain can neither set nor overwrite it. It cannot be Secure without
+// PHP_SECURE_COOKIES, so it takes effect only with it. The parameters are the settings, so that each combination can be tried.
+function sec_token_cookie_name(bool $host_prefix = COOKIE_HOST_PREFIX, bool $secure = PHP_SECURE_COOKIES): string {
+	return $host_prefix && $secure ? COOKIE_AUTH_TOKEN_HOST : COOKIE_AUTH_TOKEN;
 }
 
-// SameSite=None is only honoured on a Secure cookie: without PHP_SECURE_COOKIES it falls back to Lax.
+// The session cookie the request carries, under either name whatever COOKIE_HOST_PREFIX says (turning it on or off signs nobody out), the
+// "__Host-" one first: [value, name], or ["", null] when there is none, or when it is a list ("MONCYCLEAPP_TOKEN[]=x").
+function sec_token_from_cookie(): array {
+	foreach ([COOKIE_AUTH_TOKEN_HOST, COOKIE_AUTH_TOKEN] as $name) {
+		$token = $_COOKIE[$name] ?? "";
+		if (is_string($token) && $token !== "") return [$token, $name];
+	}
+	return ["", null];
+}
+
+// SameSite=None is only honoured on a Secure cookie: without PHP_SECURE_COOKIES it falls back to Lax. A "__Host-" cookie is Secure whatever
+// the setting says, or a browser would refuse it, its clearing included.
 function sec_token_cookie(string $name, string $value, int $expires): void {
 	$samesite = COOKIE_SAMESITE === "none" ? (PHP_SECURE_COOKIES ? "None" : "Lax") : (COOKIE_SAMESITE === "lax" ? "Lax" : "Strict");
-	setcookie($name, $value, ['expires' => $expires, 'path' => '/', 'secure' => PHP_SECURE_COOKIES, 'httponly' => true, 'samesite' => $samesite]);
+	setcookie($name, $value, ['expires' => $expires, 'path' => '/', 'secure' => PHP_SECURE_COOKIES || $name === COOKIE_AUTH_TOKEN_HOST, 'httponly' => true, 'samesite' => $samesite]);
 }
 
+// The session cookie under the name the settings want, expiring at $expires (a timestamp: its token's death). The other name is cleared
+// when the request carries it: a "__Host-" one left behind would be read first, an old one would sit beside the new.
+function sec_token_set_cookie(string $token, int $expires): void {
+	$name = sec_token_cookie_name();
+	sec_token_cookie($name, $token, $expires);
+	foreach ([COOKIE_AUTH_TOKEN_HOST, COOKIE_AUTH_TOKEN] as $other) {
+		if ($other !== $name && isset($_COOKIE[$other])) sec_token_cookie($other, '', -1);
+	}
+}
+
+// Both names, whichever the settings use now: the browser may hold the other from before.
 function sec_token_clear_cookie(): void {
-	sec_token_cookie(COOKIE_AUTH_TOKEN, '', -1);
+	foreach ([COOKIE_AUTH_TOKEN_HOST, COOKIE_AUTH_TOKEN] as $name) sec_token_cookie($name, '', -1);
+}
+
+// When a token dies, "Y-m-d H:i:s" UTC (the API's expiresAt); null for one the operator made to last (expire 0, no date). $row: expire,
+// date_expire, date_creation. On the cron's rule it is a year after creation, which the 40 idle days can only shorten.
+function sec_token_death_date(array $row): ?string {
+	$death = $row["date_expire"];
+	if (is_null($death) && intval($row["expire"]) !== 0) {
+		$death = gmdate("Y-m-d H:i:s", strtotime($row["date_creation"] . " UTC") + AUTH_TOKEN_DEFAULT_LIFETIME_DAYS * 86400);
+	}
+	return $death;
+}
+
+// The cookie dies with its token; one made to last has no date, and gets the longest life a token has.
+function sec_token_cookie_expires(array $row): int {
+	$death = sec_token_death_date($row);
+	return is_null($death) ? time() + AUTH_TOKEN_EXPIRES_MINUTES_MAX * 60 : intval(strtotime($death . " UTC"));
+}
+
+// COOKIE_HOST_PREFIX is on and the browser still sends the old name: the same token goes under the new name, same value and same expiry,
+// and the old name is cleared, so that nobody signs in again. A request that already came with the new name only clears the old one.
+function sec_token_cookie_upgrade(string $token, string $cookie_name, array $user_account): void {
+	if (sec_token_cookie_name() !== COOKIE_AUTH_TOKEN_HOST || !isset($_COOKIE[COOKIE_AUTH_TOKEN])) return;
+	if ($cookie_name === COOKIE_AUTH_TOKEN) sec_token_set_cookie($token, sec_token_cookie_expires($user_account));
+	else sec_token_cookie(COOKIE_AUTH_TOKEN, '', -1);
 }
 
 // The account of the token the request carries, or null; the account and the session then name every line of the request's log. A
 // token past its expiry date opens nothing, whether or not the cron has erased it yet.
 function sec_token_authenticate($db): ?array {
-	$token = sec_token_from_cookie();
+	[$token, $cookie_name] = sec_token_from_cookie();
 	// $_SERVER first: mod_php, FPM and CGI all fill it (getallheaders() is missing in some SAPIs); REDIRECT_ when a rewrite ran first
 	$authorization = $_SERVER["HTTP_AUTHORIZATION"] ?? $_SERVER["REDIRECT_HTTP_AUTHORIZATION"] ?? null;
-	if (is_string($authorization) && str_contains($authorization, "Bearer ")) $token = explode(' ', trim($authorization), 2)[1] ?? "";
+	if (is_string($authorization) && str_contains($authorization, "Bearer ")) {
+		$token = explode(' ', trim($authorization), 2)[1] ?? "";
+		$cookie_name = null;   // the header wins: the cookie is not this request's session
+	}
 	if ($token === "") return null;
 
 	$user_account = db_querie_select_user_account_auth_token($db, sec_token_hash($token));
 	if (!is_null($user_account) && !boolval($user_account["expired_auth_token"]) && sec_account_enabled($user_account)) {
 		db_querie_update_auth_token_use($db, $user_account["no_auth_token"], sec_client_ip(), sec_token_user_agent());
 		log_context(["uid" => intval($user_account["no_user_account"]), "sid" => intval($user_account["no_auth_token"])]);
+		if (!is_null($cookie_name)) sec_token_cookie_upgrade($token, $cookie_name, $user_account);
 		return $user_account;
 	}
 	$why = is_null($user_account) ? "unknown" : (boolval($user_account["expired_auth_token"]) ? "expired" : "disabled");
@@ -93,28 +144,41 @@ function sec_token_user_agent(): ?string {
 }
 
 // A new token for the account, with its options (sec_token_parse_options()). A prefix the account already has makes another token.
-// A cookie session replaces the one the browser held: nobody can use that one any more, so its row goes. A custom token does not touch
-// the cookie of the session it is made from.
+// A cookie session replaces the one the browser held: nobody can use that one any more, so its row goes, and the cookie expires with
+// its new token. A custom token does not touch the cookie of the session it is made from.
 function sec_token_create($db, array $user_account, array $options): array {
 	$try = 0;
 	do {
 		if ($try++ === AUTH_TOKEN_PREFIX_TRIES) throw new \RuntimeException("no free token prefix after " . AUTH_TOKEN_PREFIX_TRIES . " tries");
 		$token = sec_token_random();
 		$prefix = substr($token, 0, AUTH_TOKEN_PREFIX_CHARS);
-		$no_auth_token = db_querie_insert_auth_token($db, $user_account["no_user_account"], $options["name"], $options["scope"], $options["expires_in_days"],
+		$no_auth_token = db_querie_insert_auth_token($db, $user_account["no_user_account"], $options["name"], $options["scope"], $options["expires_in_minutes"],
 			sec_token_user_agent(), sec_client_ip(), sec_token_hash($token), $prefix);
 	} while (is_null($no_auth_token));
 	log_context(["uid" => intval($user_account["no_user_account"]), "sid" => intval($no_auth_token)]);
 	db_querie_update_user_account_logged_in($db, $user_account["no_user_account"]);
 	if ($options["cookie"]) {
-		if (sec_token_from_cookie() !== "") log_context(["rev" => db_querie_delete_auth_token_by_str($db, sec_token_hash(sec_token_from_cookie())) ?: null]);
-		sec_token_cookie(COOKIE_AUTH_TOKEN, $token, strtotime(is_null($options["expires_in_days"]) ? '+5 years' : "+{$options["expires_in_days"]} days"));
+		[$held] = sec_token_from_cookie();
+		if ($held !== "") log_context(["rev" => db_querie_delete_auth_token_by_str($db, sec_token_hash($held)) ?: null]);
+		$dates = db_querie_select_auth_token_dates($db, $no_auth_token) ?? throw new \RuntimeException("the token just made is not there");
+		sec_token_set_cookie($token, sec_token_cookie_expires($dates));
 	}
 	return ["token" => $token, "prefix" => $prefix];
 }
 
-// The options of a new token from the body: [name, scope, expires_in_days, cookie]; a wrong field is an issue. expires_in_days null is
-// the cron's rule (AUTH_TOKEN_IDLE_DAYS unused, or AUTH_TOKEN_DEFAULT_LIFETIME_DAYS old).
+// A lifetime field of a new token: a whole number from $min to $max of $unit, or null when it is not sent (an issue when it is wrong).
+function sec_token_parse_lifetime(array $body, string $field, int $min, int $max, string $unit, array &$issues): ?int {
+	if (!array_key_exists($field, $body)) return null;
+	if (!is_int($body[$field])) input_wrong_type($issues, $field, $body[$field], "a whole number of $unit");
+	elseif ($body[$field] < $min || $body[$field] > $max) $issues[] = input_issue($field, "out_of_range", "'$field' must be a whole number of $unit from $min to $max.");
+	else return $body[$field];
+	return null;
+}
+
+// The options of a new token from the body: [name, scope, expires_in_minutes, cookie, in_body]; a wrong field is an issue.
+// expires_in_minutes is "expiresInMinutes", or "expiresInDays" * AUTH_TOKEN_MINUTES_PER_DAY: one code path below; null is the cron's rule
+// (AUTH_TOKEN_IDLE_DAYS unused, or AUTH_TOKEN_DEFAULT_LIFETIME_DAYS old). cookie: the session cookie is set (tokenDelivery "cookie", or the
+// legacy "cookie": true); in_body: the token is in the answer (everything but tokenDelivery "cookie").
 function sec_token_parse_options(array $body, array &$issues): array {
 	$name = AUTH_TOKEN_DEFAULT_NAME;
 	$text = day_format_body_text($body, "name", AUTH_TOKEN_LIMIT_NAME_CHARS, $issues);
@@ -130,17 +194,23 @@ function sec_token_parse_options(array $body, array &$issues): array {
 		else $scope = $found;
 	}
 
-	$expires_in_days = $body["expiresInDays"] ?? null;
-	if (!is_null($expires_in_days) && !is_int($expires_in_days)) {
-		input_wrong_type($issues, "expiresInDays", $expires_in_days, "a whole number of days");
-		$expires_in_days = null;
+	$minutes = sec_token_parse_lifetime($body, "expiresInMinutes", AUTH_TOKEN_EXPIRES_MINUTES_MIN, AUTH_TOKEN_EXPIRES_MINUTES_MAX, "minutes", $issues);
+	$days = sec_token_parse_lifetime($body, "expiresInDays", AUTH_TOKEN_EXPIRES_DAYS_MIN, AUTH_TOKEN_EXPIRES_DAYS_MAX, "days", $issues);
+	if (array_key_exists("expiresInMinutes", $body) && array_key_exists("expiresInDays", $body)) {
+		$issues[] = input_issue("expiresInDays", "invalid_value", "'expiresInDays' cannot be sent with 'expiresInMinutes': it is the same thing in days.");
 	}
-	elseif (!is_null($expires_in_days) && ($expires_in_days < AUTH_TOKEN_EXPIRES_DAYS_MIN || $expires_in_days > AUTH_TOKEN_EXPIRES_DAYS_MAX)) {
-		$issues[] = input_issue("expiresInDays", "out_of_range", "'expiresInDays' must be a whole number of days from " . AUTH_TOKEN_EXPIRES_DAYS_MIN . " to " . AUTH_TOKEN_EXPIRES_DAYS_MAX . ".");
-		$expires_in_days = null;
+	$minutes ??= is_null($days) ? null : $days * AUTH_TOKEN_MINUTES_PER_DAY;
+
+	$delivery = input_choice($body, "tokenDelivery", AUTH_TOKEN_DELIVERY_NAMES, $issues, false);
+	$legacy_cookie = input_bool_field($body, "cookie", $issues);
+	if (array_key_exists("tokenDelivery", $body) && array_key_exists("cookie", $body)) {
+		$issues[] = input_issue("cookie", "invalid_value", "'cookie' is deprecated and cannot be sent with 'tokenDelivery': send 'tokenDelivery' alone.");
 	}
 
-	return ["name" => $name, "scope" => $scope, "expires_in_days" => $expires_in_days, "cookie" => input_bool_field($body, "cookie", $issues) === true];
+	return [
+		"name" => $name, "scope" => $scope, "expires_in_minutes" => $minutes,
+		"cookie" => $delivery === AUTH_TOKEN_DELIVERY_COOKIE || $legacy_cookie === true, "in_body" => $delivery !== AUTH_TOKEN_DELIVERY_COOKIE,
+	];
 }
 
 // The account's recent failed sign-ins: none counts once older than LOGIN_ATTEMPTS_DECAY_MINUTES (0 counts none at all).
@@ -258,9 +328,11 @@ function sec_token_login_outcome($db, array $body, array $token_options): array 
 			"att" => $attempts, "totp" => $totp_active,
 			"scope" => AUTH_TOKEN_SCOPE_NAMES[$token_options["scope"]], "cookie" => $token_options["cookie"],
 		]);
-		return ["status" => 201, "data" => array_merge([
-			"prefix" => $session["prefix"], "token" => $session["token"], "userId" => $user_account["no_user_account"], "totpUsed" => $totp_active,
-		], $meta)];
+		// tokenDelivery "cookie": the token leaves in the Set-Cookie header only, so that the page's script never reads it
+		return ["status" => 201, "data" => array_merge(
+			["prefix" => $session["prefix"]], $token_options["in_body"] ? ["token" => $session["token"]] : [],
+			["userId" => $user_account["no_user_account"], "totpUsed" => $totp_active], $meta
+		)];
 	};
 
 	if (!$captcha_required) return $check_credentials();
@@ -294,10 +366,6 @@ function sec_token_ip_network(?string $ip): ?string {
 // One row of db_querie_select_auth_tokens_listing() as the API shows it: no hash, no database id. A token without an expiry date dies a year
 // after its creation (or after AUTH_TOKEN_IDLE_DAYS unused, which is no date); one the operator made to last (expire 0) never.
 function sec_token_to_json(array $row, int $current_no_auth_token): array {
-	$expires_at = $row["date_expire"];
-	if (is_null($expires_at) && intval($row["expire"]) !== 0) {
-		$expires_at = gmdate("Y-m-d H:i:s", strtotime($row["date_creation"] . " UTC") + AUTH_TOKEN_DEFAULT_LIFETIME_DAYS * 86400);
-	}
 	return [
 		"prefix" => $row["auth_token_prefix"],
 		"name" => $row["name"],
@@ -309,7 +377,7 @@ function sec_token_to_json(array $row, int $current_no_auth_token): array {
 		"lastUsedAt" => http_iso8601($row["date_use"]),
 		"lastUsedUserAgent" => $row["user_agent_use"],
 		"lastUsedIp" => sec_token_ip_network($row["ip_address_use"]),
-		"expiresAt" => http_iso8601($expires_at),
+		"expiresAt" => http_iso8601(sec_token_death_date($row)),
 	];
 }
 

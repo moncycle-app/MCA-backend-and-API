@@ -80,8 +80,15 @@ info:
     | `412` | `revision_mismatch`: a write with `If-Match` on a day or a cycle that is no longer the version you named; nothing was written, `details.current` is the day or the cycle as it is now (see "Writing only what you have seen", section 8) |
     | `413` | `file_too_large`: the body is over the server's limit (10 MB by default, an operator setting; `requestBodyMaxBytes` of `GET /server_info` tells it), on any endpoint |
     | `415` | `unsupported_media_type`: a body that is not sent as JSON. `multipart/form-data` and `application/x-www-form-urlencoded` are refused on every endpoint, before anything is read: the API takes no upload and no form |
-    | `429` | Too many attempts from your IP address (`rate_limited`) |
+    | `422` | Not an answer of the API: a web application firewall (WAF) in front of it refused the request, see below |
+    | `429` | Too many attempts from your IP address (`rate_limited`). A `429` with an empty body is the WAF's, not the API's, see below |
     | `503` | `maintenance`: the operator stopped the server, nothing was done, try later. Only `GET /server_info` stays up. `schema_mismatch`: the database needs a migration |
+
+    **`422` and `429` can also come from a WAF, outside this contract.** An operator may put a web application firewall in front of the API. It answers `422` when its rules refuse a request (it does not match this
+    contract, it carries a malformed credential, it asks for a non-public file, or its body is oversized) and `429` when
+    it throttles a client. The API itself never answers `422`. These answers have an empty body: there is no `error`
+    envelope and no `code`, so branch on the status alone. They are not described by any endpoint below, and their rules
+    belong to the operator's installation, not to this API.
 
     A method an endpoint does not take answers `405 method_not_allowed` with an `Allow` header. A `201` carries a
     `Location`. Every response (but `GET /health_check`) has an `X-Request-Id` header to quote when you report a
@@ -138,11 +145,18 @@ info:
     Cookie: MONCYCLEAPP_TOKEN=<token>      <- browsers (the server sets it when you ask)
     ```
 
-    If both are sent, only the `Authorization` header is looked at.
+    If both are sent, only the `Authorization` header is looked at. The cookie is called `MONCYCLEAPP_TOKEN`, or
+    `__Host-MONCYCLEAPP_TOKEN` on a server whose operator turned that on (`Secure`, `Path=/`, no `Domain`): a browser
+    sends it back by itself, and a client that is not a browser never has to know which. The server accepts both names.
 
-    - **Lifetime.** A token made without `expiresInDays` is deleted after 40 days without use, or one year after
-      its creation. With `expiresInDays` it dies on that day whatever its use. A dead token answers `401`: sign in
-      again (there is no refresh). The cookie lasts 5 years, so it can outlive its token.
+    - **Lifetime.** A token made with `expiresInMinutes` (1 to 525600: 365 days, the longest a token lives) dies exactly
+      that many minutes after its creation, whatever its use; `expiresInDays` is the same in days (1 to 365). A token
+      made with neither is deleted after 40 days without use, or 525600 minutes (the maximum of `expiresInMinutes`)
+      after its creation. `expiresAt` of the token says when, and it may be minutes away. A dead token answers `401`: sign in again (there is no refresh). The cookie, when there is
+      one, expires the moment its token does.
+    - **How the token reaches you.** `tokenDelivery` of `POST /token`: `body` (the default) puts the token in the
+      answer and sets no cookie; `cookie` sets the cookie and leaves the token out of the answer, so that the page's
+      script never sees it. Use `body` everywhere but in a browser.
     - **Several tokens.** An account can hold many (one per device). `GET /token` lists them, `DELETE /token` ends the
       one you use, `DELETE /token/{prefix}` one other (`prefix` = its first 5 characters), `DELETE /token?others=true` all the others.
     - **Scope.** `readWrite`, or `readOnly` (reads, and ends its own session). There are no other roles.
@@ -151,7 +165,8 @@ info:
     - **Browser writes.** A write from a page of a foreign origin is refused with `403 cross_origin_refused`. Allowed
       origins: the server's own, the web app's, and those the operator lists. A request with no `Origin` header (curl,
       scripts, mobile apps) is never refused for this.
-    - The session cookie is `HttpOnly` and `SameSite=Strict` unless the operator changed it.
+    - The session cookie is `HttpOnly` and `SameSite=Strict` unless the operator changed it. A web app on another origin
+      that uses it sends its requests with credentials, and the operator must allow that origin (CORS with credentials).
 
     ## 4. First run
 
@@ -994,10 +1009,17 @@ paths:
           recognisable (`backup script`). The web app uses `WEB-APP <domain>`.
         - `scope`: `readWrite` (default) or `readOnly`. A read-only token can read and end its own session; anything else
           answers `403 read_only_token`.
-        - `expiresInDays`: 1 to 365. The token dies on that day. Without it, it lasts until destroyed, or 40 days without
-          use, or a year.
-        - `cookie`: `true` also sets the token as the `MONCYCLEAPP_TOKEN` cookie (for a browser). The token is in the
-          answer either way.
+        - `expiresInMinutes`: 1 to 525600 (365 days; `limits` of `GET /server_info` tell the bounds). The token dies exactly
+          that many minutes after it is made, whatever its use. Without it (and without `expiresInDays`), it lasts until
+          destroyed, or 40 days without use, or 525600 minutes after it is made (the maximum above).
+        - `expiresInDays`: 1 to 365, the same as `expiresInMinutes` of that many days (`days * 1440`). Sending both is
+          `400 validation_failed`.
+        - `tokenDelivery`: how the token reaches you. `body` (the default): it is in the answer, no cookie is set.
+          `cookie`: it is only in the `Set-Cookie` header (`HttpOnly`), and the answer has everything but `token`, so that
+          a script of the page never reads it. A client that is not a browser uses `body`.
+        - `cookie` (**deprecated**, removed in v4): `true` sets the cookie **and** puts the token in the answer, as it always
+          did. `false` is the same as leaving it out. It cannot be sent together with `tokenDelivery`
+          (`400 validation_failed`).
 
         Each sign-in creates a **new** token and leaves the others valid, so signing in on a phone does not disconnect the
         laptop. **A script should sign in once and keep its token**: every sign-in adds a token to the list and sends a mail
@@ -1007,8 +1029,8 @@ paths:
         ### Which call do I make?
 
         ```
-        POST /token {email, password, name?, scope?, expiresInDays?, cookie?}
-          |-- 201 + token ............... done
+        POST /token {email, password, name?, scope?, expiresInMinutes?, tokenDelivery?}
+          |-- 201 + token ............... done (with tokenDelivery "cookie": the token is in the cookie only)
           |-- 401 totp_required ......... retry with {email, password, code}
           |-- 403 captcha_required ...... POST /captcha {purpose:"login", email}, then retry with {email, password, captcha, captchaToken}
           |-- 403 captcha_expired ....... ask for a new captcha
@@ -1024,7 +1046,8 @@ paths:
 
         The token as `GET /token` shows it (`current: true`), plus:
 
-        - `token`: the credential, **shown this once**.
+        - `token`: the credential, **shown this once**. Absent when `tokenDelivery` is `cookie`: the token is then in the
+          `Set-Cookie` header and nowhere else.
         - `totpUsed`: whether a second factor was verified.
         - `captchaRequired`: a hint about the **next** attempt, even on a success.
 
@@ -1036,8 +1059,10 @@ paths:
         | `password` | string | Yes | Account password. |
         | `name` | string (max 256) | No | Name of the token. Default `API`. |
         | `scope` | `readWrite` or `readOnly` | No | Default `readWrite`. |
-        | `expiresInDays` | integer (1 to 365) | No | Days before the token dies. |
-        | `cookie` | boolean | No | Also set the cookie. Default `false`. |
+        | `expiresInMinutes` | integer (1 to 525600) | No | Minutes before the token dies. Not with `expiresInDays`. |
+        | `expiresInDays` | integer (1 to 365) | No | Days before the token dies: `expiresInMinutes` of `days * 1440`. |
+        | `tokenDelivery` | `body` or `cookie` | No | Default `body`. Not with `cookie`. |
+        | `cookie` | boolean | No | **Deprecated.** `true`: set the cookie and also return the token. Default `false`. |
         | `code` | string (6 digits) or integer | After `401 totp_required` | Code of the authenticator app. |
         | `captcha` | string | After `403 captcha_required` | The text read in the picture (purpose `login`). |
         | `captchaToken` | string | With `captcha` | The `token` that came with the picture. |
@@ -1055,7 +1080,7 @@ paths:
           description: Signed in. A token was made.
           headers:
             Set-Cookie:
-              description: "`MONCYCLEAPP_TOKEN=<token>`. HttpOnly, SameSite=Strict by default (`COOKIE_SAMESITE`), 5 years (the day the token dies, with `expiresInDays`). Only with `cookie: true`."
+              description: "`MONCYCLEAPP_TOKEN=<token>`, or `__Host-MONCYCLEAPP_TOKEN=<token>` (`Secure`, `Path=/`, no `Domain`) when the operator turned that on. HttpOnly, SameSite=Strict by default (`COOKIE_SAMESITE`). It expires when the token does (`expiresAt`). Only with `tokenDelivery: cookie`, or the deprecated `cookie: true`."
               schema:
                 type: string
           content:
@@ -1070,7 +1095,7 @@ paths:
                         properties:
                           token:
                             type: string
-                            description: 256-character token. Shown once.
+                            description: 256-character token. Shown once. Absent when `tokenDelivery` is `cookie`.
                           userId:
                             type: integer
                             example: 42
@@ -1181,7 +1206,7 @@ paths:
           description: Logged out. Also returned when you were not logged in.
           headers:
             Set-Cookie:
-              description: Expires `MONCYCLEAPP_TOKEN`.
+              description: Expires `MONCYCLEAPP_TOKEN` and `__Host-MONCYCLEAPP_TOKEN` (both names, whichever the server uses).
               schema:
                 type: string
         "200":
@@ -3497,16 +3522,28 @@ components:
           enum: [readWrite, readOnly]
           default: readWrite
           description: "`readOnly` can read and end its own session, and do nothing else."
+        expiresInMinutes:
+          type: integer
+          minimum: 1
+          maximum: 525600
+          description: "The token dies exactly this many minutes after it is made, whatever its use. Absent (and without `expiresInDays`), it is erased after 40 days without use or 525600 minutes (the maximum) after creation. The bounds are in `limits` of `GET /server_info`. Not with `expiresInDays`."
+          example: 120
         expiresInDays:
           type: integer
           minimum: 1
           maximum: 365
-          description: The token dies this many days from now. Absent, it is erased after 40 days without use or a year after creation.
+          description: "The same as `expiresInMinutes` of `days * 1440`. Not with `expiresInMinutes`."
           example: 90
+        tokenDelivery:
+          type: string
+          enum: [body, cookie]
+          default: body
+          description: "`body`: the token is in the answer and no cookie is set. `cookie`: the token is only in the `Set-Cookie` header, the answer has no `token`. Not with `cookie`."
         cookie:
           type: boolean
           default: false
-          description: "`true`: the server also sets the token as the `MONCYCLEAPP_TOKEN` cookie. The token is in the answer either way."
+          deprecated: true
+          description: "Deprecated, removed in v4: use `tokenDelivery`. `true` sets the cookie and also returns the token. Not with `tokenDelivery`."
         code:
           type: integer
           description: The 6-digit TOTP code. Needed only after a sign-in answered `401 totp_required`. Send a string, to keep a leading zero.
@@ -3567,7 +3604,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: When the token dies (`expiresInDays`, else a year after `createdAt`; a token unused for 40 days is erased earlier).
+          description: "When the token dies: `expiresInMinutes` (or `expiresInDays`) after `createdAt`, else 525600 minutes (the maximum of `expiresInMinutes`) after `createdAt`; a token made with neither is erased earlier when unused for 40 days. It can be minutes away: show its time, not only its date. A dead token answers `401`."
 
     Account:
       type: object
@@ -4662,6 +4699,12 @@ components:
             tokenNameMaxChars:
               type: integer
               example: 256
+            tokenExpiresInMinutesMin:
+              type: integer
+              example: 1
+            tokenExpiresInMinutesMax:
+              type: integer
+              example: 525600
             tokenExpiresInDaysMin:
               type: integer
               example: 1
@@ -4915,4 +4958,5 @@ components:
       in: cookie
       name: MONCYCLEAPP_TOKEN
       description: |-
-        The same token, in a cookie. `POST /token` sets it when you ask (`cookie: true`; HttpOnly, SameSite=Strict by default), so a browser client has nothing to store.
+        The same token, in a cookie. `POST /token` sets it when you ask (`tokenDelivery: cookie`; HttpOnly, SameSite=Strict by default), so a browser client has nothing to store.
+        The cookie is called `__Host-MONCYCLEAPP_TOKEN` on a server whose operator turned that on (OpenAPI cannot name two); the server reads both.

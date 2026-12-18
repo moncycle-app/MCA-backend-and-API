@@ -14,6 +14,8 @@ class Public(ApiTest):
         self.assertIs(d["maintenanceMode"], False)
         self.assertIs(d["captchaAvailable"], True)
         self.assertEqual(d["limits"]["queryDaysMax"], 100)
+        self.assertEqual((d["limits"]["tokenExpiresInMinutesMin"], d["limits"]["tokenExpiresInMinutesMax"]), (1, 365 * 24 * 60))
+        self.assertEqual((d["limits"]["tokenExpiresInDaysMin"], d["limits"]["tokenExpiresInDaysMax"]), (1, 365))
 
     def test_health_check(self):
         r = request("GET", "health_check")

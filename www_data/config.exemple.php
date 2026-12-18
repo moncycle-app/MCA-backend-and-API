@@ -60,6 +60,12 @@ define("PHP_SECURE_COOKIES", true);
 // (page navigations) or none (requests from scripts; only with PHP_SECURE_COOKIES, else it is lax).
 define("COOKIE_SAMESITE", "strict");
 
+// Name the session cookie "__Host-MONCYCLEAPP_TOKEN" instead of "MONCYCLEAPP_TOKEN": a browser only keeps that name when the cookie is
+// Secure, has Path=/ and no Domain, so a sibling subdomain cannot set or overwrite it. Takes effect only with PHP_SECURE_COOKIES. Off by
+// default: a web application firewall in front may refuse any cookie name but MONCYCLEAPP_TOKEN, so it must accept this one first.
+// Nobody is signed out when it is turned on or off: both names are read, and a browser with the old one gets the new one on its next call.
+define("COOKIE_HOST_PREFIX", false);
+
 // The browser origins ("https://app.example.org") that may write to the API besides its own and APP_URL's:
 // a staging site, a dev server, another front end. A write from any other origin is refused (403
 // cross_origin_refused). Empty: none.

@@ -183,10 +183,16 @@ Also:
 - **`sec_token.php`** the account's tokens and `/api/v3/token`. `sec_token_authenticate()` finds the account of the request (cookie or
   `Authorization: Bearer`); `sec_token_login()` is the sign-in (returns its outcome, the endpoint answers; a refusal that looked at the
   account is held until `AUTH_LOGIN_REFUSAL_MIN_MS` after the request began, so that its time tells nothing; an account that must answer a
-  captcha is checked inside `db_ops_transaction()` with its row locked); `sec_token_create()` makes the token (name, scope, expiry, cookie only
-  on request, `sec_token_cookie_samesite()`: `COOKIE_SAMESITE`; user agent and address kept whole; its first characters are kept in the
+  captcha is checked inside `db_ops_transaction()` with its row locked); `sec_token_create()` makes the token (name, scope, expiry in minutes, cookie only
+  on request: `tokenDelivery: "cookie"` or the legacy `cookie: true`, the cookie expiring with its token, `sec_token_death_date()`; `COOKIE_SAMESITE`; user agent and address kept whole; its first characters are kept in the
   clear as `auth_token.auth_token_prefix`, unique per account, and the token is made again when the key refuses).
-  `sec_token_parse_options` reads name, scope, expiresInDays, cookie of `POST /api/v3/token` (a 400 before anything is read);
+  `sec_token_parse_options` reads name, scope, expiresInMinutes (or its shorthand expiresInDays: `* AUTH_TOKEN_MINUTES_PER_DAY`, one code path), tokenDelivery
+  (`body` / `cookie`: with `cookie` the token is in no response body) and the deprecated cookie of `POST /api/v3/token` (a 400 before anything is read; two of a
+  kind in one request is a 400 too); **the cookie has two names** (`COOKIE_AUTH_TOKEN`, and `COOKIE_AUTH_TOKEN_HOST` = `__Host-` + it when
+  `COOKIE_HOST_PREFIX` and `PHP_SECURE_COOKIES` are on): `sec_token_cookie_name()` is the one place that picks the name to write; every read
+  goes through `sec_token_from_cookie()`, which accepts both (the `__Host-` first), and a request that arrives with the old name while the
+  setting is on is answered with the same token under the new one and a clearing of the old (`sec_token_cookie_upgrade()`); a clearing
+  (`sec_token_clear_cookie()`) names both. Never write `setcookie()` elsewhere;
   `sec_token_list` / `sec_token_to_json` (the address cut to /24 or /48 by `sec_token_ip_network`), `sec_token_revoke`
   (`DELETE /api/v3/token/{prefix}`, the first `AUTH_TOKEN_PREFIX_CHARS` characters of the token, or `?others=true`: no database id is in the
   API), `sec_token_exit_if_demo`. `api/v3/token.php` is the only endpoint: POST signs in (and mails the owner through

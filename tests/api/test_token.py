@@ -1,6 +1,34 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""/token: sign in, the sessions of an account (list, scope, revoke, log out), the captcha after failures, the demo accounts."""
+"""/token: sign in, how long a token lives and how it reaches the client (body or cookie, and the cookie's name), the sessions of an
+account (list, scope, revoke, log out), the captcha after failures, the demo accounts."""
+import datetime
+import email.utils
+import unittest
+from urllib.parse import unquote
+
 from moncycle import *
+
+BODY_THAT_FAILS_BEFORE_ANY_CHECK = {"email": "a@example.org", "password": "x"}   # a 400 is answered before the password is looked at
+
+
+def iso(stamp):
+    return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def set_cookies(r):
+    """Every Set-Cookie of an answer as {name: {"value", "expires" (a datetime or None), "attributes" (lower-cased)}}."""
+    found = {}
+    for line in r.headers.get_all("Set-Cookie") or []:
+        parts = [p.strip() for p in line.split(";")]
+        name, _, value = parts[0].partition("=")
+        attributes = [p.lower() for p in parts[1:]]
+        expires = next((email.utils.parsedate_to_datetime(p.partition("=")[2]) for p in parts[1:] if p.lower().startswith("expires=")), None)
+        found[name] = {"value": unquote(value), "expires": expires, "attributes": attributes}
+    return found
+
+
+def is_cleared(cookie):
+    return cookie["value"] in ("", "deleted") and cookie["expires"] is not None and cookie["expires"].year == 1970
 
 
 class SignIn(ApiTest):
@@ -41,6 +69,273 @@ class SignIn(ApiTest):
         self.assertIssues(request("POST", "token", {"email": "a@example.org", "password": ["x"]}), "password")
         self.assertIssues(request("POST", "token", {"email": "a@example.org", "password": "x", "scope": "root"}), "scope")
         self.assertIssues(request("POST", "token", {"email": "a@example.org", "password": "x", "expiresInDays": 100000}), "expiresInDays")
+
+
+class Lifetime(ApiTest):
+    def test_expires_in_minutes_is_a_whole_number_from_one_minute_to_a_year(self):
+        for bad in (0, -1, 525601, "60", 1.5, True, [60]):
+            with self.subTest(value=bad):
+                self.assertIssues(request("POST", "token", dict(BODY_THAT_FAILS_BEFORE_ANY_CHECK, expiresInMinutes=bad)), "expiresInMinutes")
+        a = Account()
+        for good in (1, 525600):
+            with self.subTest(value=good):
+                self.assertStatus(a.sign_in(expiresInMinutes=good), 201)
+
+    def test_expires_in_days_keeps_its_own_bounds(self):
+        for bad in (0, 366, -1, "1", 0.5):
+            with self.subTest(value=bad):
+                self.assertIssues(request("POST", "token", dict(BODY_THAT_FAILS_BEFORE_ANY_CHECK, expiresInDays=bad)), "expiresInDays")
+        self.assertStatus(Account().sign_in(expiresInDays=365), 201)
+
+    def test_both_lifetimes_in_one_request_are_refused(self):
+        r = request("POST", "token", dict(BODY_THAT_FAILS_BEFORE_ANY_CHECK, expiresInMinutes=60, expiresInDays=1))
+        self.assertIssues(r, "expiresInDays")
+
+    def test_a_token_dies_that_many_minutes_after_it_is_made(self):
+        a = Account()
+        r = a.sign_in(expiresInMinutes=120)
+        self.assertStatus(r, 201)
+        self.assertEqual(iso(r.data["expiresAt"]) - iso(r.data["createdAt"]), datetime.timedelta(minutes=120))
+        now = datetime.datetime.now(datetime.timezone.utc)
+        self.assertLess(abs((iso(r.data["createdAt"]) - now).total_seconds()), 120)
+        listed = {t["prefix"]: t for t in a.get("token").data}[r.data["prefix"]]
+        self.assertEqual(listed["expiresAt"], r.data["expiresAt"])
+
+    def test_expires_in_days_is_days_times_1440_minutes(self):
+        r = Account().sign_in(expiresInDays=2)
+        self.assertEqual(iso(r.data["expiresAt"]) - iso(r.data["createdAt"]), datetime.timedelta(minutes=2 * 1440))
+
+    def test_a_token_made_with_no_lifetime_lives_a_year(self):
+        r = Account().sign_in()
+        self.assertEqual(iso(r.data["expiresAt"]) - iso(r.data["createdAt"]), datetime.timedelta(days=365))
+
+    def test_a_token_past_its_date_opens_nothing_and_is_not_listed(self):
+        a = Account()
+        r = a.sign_in(expiresInMinutes=1)
+        token = r.data["token"]
+        self.assertStatus(request("GET", "account", token=token), 200)   # used: its date still decides
+        self.assertEqual(sql("UPDATE auth_token SET date_expire = NOW() - INTERVAL 1 SECOND WHERE auth_token_prefix = ? AND no_user_account = ?", r.data["prefix"], a.id), 1)
+        self.assertError(request("GET", "account", token=token), 401, "unauthorized")
+        self.assertNotIn(r.data["prefix"], [t["prefix"] for t in a.get("token").data])
+
+
+class Delivery(ApiTest):
+    def test_by_default_the_token_is_in_the_body_and_no_cookie_is_set(self):
+        a = Account()
+        for extra in ({}, {"tokenDelivery": "body"}, {"cookie": False}):
+            with self.subTest(extra=extra):
+                r = a.sign_in(**extra)
+                self.assertStatus(r, 201)
+                self.assertEqual(len(r.data["token"]), 256)
+                self.assertIsNone(r.headers.get("Set-Cookie"))
+
+    def test_with_cookie_delivery_the_token_is_in_the_cookie_and_nowhere_else(self):
+        a = Account()
+        r = a.sign_in(tokenDelivery="cookie")
+        self.assertStatus(r, 201)
+        cookies = set_cookies(r)
+        self.assertEqual(list(cookies), ["MONCYCLEAPP_TOKEN"])
+        cookie = cookies["MONCYCLEAPP_TOKEN"]
+        self.assertEqual(len(cookie["value"]), 256)
+        self.assertNotIn("token", r.data)
+        self.assertNotIn(cookie["value"].encode(), r.body)   # in no part of the answer
+        self.assertNotIn(cookie["value"].encode(), b"".join(h.encode() for k, h in r.headers.items() if k.lower() != "set-cookie"))
+        for key in ("prefix", "userId", "totpUsed", "name", "scope", "current", "createdAt", "expiresAt"):
+            self.assertIn(key, r.data)
+        self.assertEqual(cookie["value"][:5], r.data["prefix"])
+        self.assertIn("httponly", cookie["attributes"])
+        self.assertIn("path=/", cookie["attributes"])
+        self.assertFalse([x for x in cookie["attributes"] if x.startswith("domain")])
+        self.assertStatus(request("GET", "account", headers={"Cookie": "MONCYCLEAPP_TOKEN=" + cookie["value"]}), 200)
+
+    def test_the_legacy_cookie_flag_still_gives_the_cookie_and_the_token(self):
+        r = Account().sign_in(cookie=True)
+        self.assertStatus(r, 201)
+        self.assertEqual(set_cookies(r)["MONCYCLEAPP_TOKEN"]["value"], r.data["token"])
+
+    def test_a_delivery_that_is_not_body_or_cookie_is_refused(self):
+        for bad in ("header", "", "Cookie", 1, True, ["cookie"]):
+            with self.subTest(value=bad):
+                self.assertIssues(request("POST", "token", dict(BODY_THAT_FAILS_BEFORE_ANY_CHECK, tokenDelivery=bad)), "tokenDelivery")
+
+    def test_delivery_and_the_legacy_cookie_flag_cannot_come_together(self):
+        for flag in (True, False):
+            with self.subTest(cookie=flag):
+                self.assertIssues(request("POST", "token", dict(BODY_THAT_FAILS_BEFORE_ANY_CHECK, tokenDelivery="body", cookie=flag)), "cookie")
+
+    def test_the_cookie_expires_the_moment_its_token_does(self):
+        a = Account()
+        for extra in ({}, {"expiresInMinutes": 90}, {"expiresInDays": 3}):
+            with self.subTest(extra=extra):
+                r = a.sign_in(tokenDelivery="cookie", **extra)
+                expires = set_cookies(r)["MONCYCLEAPP_TOKEN"]["expires"]
+                self.assertLessEqual(abs((expires - iso(r.data["expiresAt"])).total_seconds()), 1)
+                if extra:
+                    self.assertLess(expires - iso(r.data["createdAt"]), datetime.timedelta(days=4))   # never the five years it used to be
+
+    def test_signing_in_again_with_a_cookie_ends_the_session_the_browser_held(self):
+        a = Account()
+        first = a.sign_in(tokenDelivery="cookie")
+        held = set_cookies(first)["MONCYCLEAPP_TOKEN"]["value"]
+        second = request("POST", "token", {"email": a.email, "password": a.password, "tokenDelivery": "cookie"}, headers={"Cookie": "MONCYCLEAPP_TOKEN=" + held}, ip=a.ip)
+        self.assertStatus(second, 201)
+        self.assertError(request("GET", "account", token=held), 401, "unauthorized")
+
+
+class CookieName(ApiTest):
+    def test_the_name_for_every_combination_of_the_settings(self):
+        for host_prefix in (False, True):
+            for secure in (False, True):
+                with self.subTest(host_prefix=host_prefix, secure=secure):
+                    name = fixture("cookie_name", hostPrefix=host_prefix, secure=secure)["name"]
+                    self.assertEqual(name, "__Host-MONCYCLEAPP_TOKEN" if host_prefix and secure else "MONCYCLEAPP_TOKEN")
+
+    def test_either_name_signs_a_call_in(self):
+        a = Account()
+        for name in ("MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"):
+            with self.subTest(name=name):
+                self.assertStatus(request("GET", "account", headers={"Cookie": name + "=" + a.token}), 200)
+
+    def test_the_host_name_is_read_first_so_a_cookie_planted_by_a_sibling_site_does_not_override_it(self):
+        a = Account()
+        planted = "x" * 256
+        self.assertStatus(request("GET", "account", headers={"Cookie": "__Host-MONCYCLEAPP_TOKEN=%s; MONCYCLEAPP_TOKEN=%s" % (a.token, planted)}), 200)
+        self.assertError(request("GET", "account", headers={"Cookie": "__Host-MONCYCLEAPP_TOKEN=%s; MONCYCLEAPP_TOKEN=%s" % (planted, a.token)}), 401, "unauthorized")
+
+    def test_logging_out_clears_both_names(self):
+        a = Account()
+        r = a.delete("token")
+        self.assertStatus(r, 204)
+        cookies = set_cookies(r)
+        self.assertEqual(sorted(cookies), ["MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"])
+        self.assertTrue(all(is_cleared(c) for c in cookies.values()), cookies)
+
+    def test_the_name_is_not_changed_while_the_setting_is_off(self):
+        a = Account()
+        for name in ("MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"):
+            with self.subTest(name=name):
+                self.assertIsNone(request("GET", "account", headers={"Cookie": name + "=" + a.token}).headers.get("Set-Cookie"))
+
+
+@unittest.skipUnless(BASE_HOST_PREFIX, "needs a server with COOKIE_HOST_PREFIX on (tests/run.sh starts one)")
+class HostPrefix(ApiTest):
+    """The server with COOKIE_HOST_PREFIX on (and PHP_SECURE_COOKIES, the default)."""
+
+    def call(self, method, path, body=None, **kw):
+        return request(method, path, body, base=BASE_HOST_PREFIX, **kw)
+
+    def sign_in(self, a, cookie_header=None, **extra):
+        headers = {"Cookie": cookie_header} if cookie_header else None
+        return self.call("POST", "token", dict({"email": a.email, "password": a.password}, **extra), headers=headers, ip=a.ip)
+
+    def own_token(self, a):
+        return next(t for t in a.get("token").data if t["current"])
+
+    def test_a_cookie_sign_in_sets_the_secure_host_cookie_and_no_other(self):
+        a = Account()
+        r = self.sign_in(a, tokenDelivery="cookie")
+        self.assertStatus(r, 201)
+        cookies = set_cookies(r)
+        self.assertEqual(list(cookies), ["__Host-MONCYCLEAPP_TOKEN"])
+        attributes = cookies["__Host-MONCYCLEAPP_TOKEN"]["attributes"]
+        for required in ("secure", "path=/", "httponly"):
+            self.assertIn(required, attributes)
+        self.assertFalse([x for x in attributes if x.startswith("domain")])
+        self.assertNotIn("token", r.data)
+        self.assertStatus(self.call("GET", "account", headers={"Cookie": "__Host-MONCYCLEAPP_TOKEN=" + cookies["__Host-MONCYCLEAPP_TOKEN"]["value"]}), 200)
+
+    def test_a_browser_with_the_old_name_gets_the_same_token_under_the_new_one_with_the_same_expiry(self):
+        a = Account()
+        for label, token, expires_at in (
+            ("default rule", a.token, iso(self.own_token(a)["expiresAt"])),
+            ("ninety minutes", None, None),
+        ):
+            with self.subTest(token=label):
+                if token is None:
+                    made = self.sign_in(a, expiresInMinutes=90)
+                    token, expires_at = made.data["token"], iso(made.data["expiresAt"])
+                r = self.call("GET", "account", headers={"Cookie": "MONCYCLEAPP_TOKEN=" + token})
+                self.assertStatus(r, 200)
+                cookies = set_cookies(r)
+                self.assertEqual(sorted(cookies), ["MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"])
+                moved = cookies["__Host-MONCYCLEAPP_TOKEN"]
+                self.assertEqual(moved["value"], token)
+                self.assertLessEqual(abs((moved["expires"] - expires_at).total_seconds()), 1)
+                self.assertTrue(is_cleared(cookies["MONCYCLEAPP_TOKEN"]), cookies)
+
+    def test_a_browser_that_has_the_new_name_gets_nothing_back(self):
+        a = Account()
+        r = self.call("GET", "account", headers={"Cookie": "__Host-MONCYCLEAPP_TOKEN=" + a.token})
+        self.assertStatus(r, 200)
+        self.assertIsNone(r.headers.get("Set-Cookie"))
+
+    def test_a_browser_with_both_names_only_has_the_old_one_cleared(self):
+        a = Account()
+        r = self.call("GET", "account", headers={"Cookie": "__Host-MONCYCLEAPP_TOKEN=%s; MONCYCLEAPP_TOKEN=%s" % (a.token, a.token)})
+        self.assertStatus(r, 200)
+        cookies = set_cookies(r)
+        self.assertEqual(list(cookies), ["MONCYCLEAPP_TOKEN"])
+        self.assertTrue(is_cleared(cookies["MONCYCLEAPP_TOKEN"]))
+
+    def test_a_bearer_call_is_not_the_cookies_session_and_moves_nothing(self):
+        a = Account()
+        r = self.call("GET", "account", token=a.token, headers={"Cookie": "MONCYCLEAPP_TOKEN=" + a.token})
+        self.assertStatus(r, 200)
+        self.assertIsNone(r.headers.get("Set-Cookie"))
+
+    def test_a_dead_cookie_is_not_moved(self):
+        r = self.call("GET", "account", headers={"Cookie": "MONCYCLEAPP_TOKEN=" + "x" * 256})
+        self.assertError(r, 401, "unauthorized")
+        self.assertIsNone(r.headers.get("Set-Cookie"))
+
+    def test_signing_in_again_replaces_the_old_cookie_with_the_new_name(self):
+        a = Account()
+        old = a.sign_in(tokenDelivery="cookie")   # on the server with the setting off: the old name
+        held = set_cookies(old)["MONCYCLEAPP_TOKEN"]["value"]
+        r = self.sign_in(a, cookie_header="MONCYCLEAPP_TOKEN=" + held, tokenDelivery="cookie")
+        self.assertStatus(r, 201)
+        cookies = set_cookies(r)
+        self.assertEqual(sorted(cookies), ["MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"])
+        self.assertTrue(is_cleared(cookies["MONCYCLEAPP_TOKEN"]))
+        self.assertError(request("GET", "account", token=held), 401, "unauthorized")
+
+    def test_logging_out_clears_both_names(self):
+        a = Account()
+        r = self.call("DELETE", "token", token=a.token)
+        self.assertStatus(r, 204)
+        cookies = set_cookies(r)
+        self.assertEqual(sorted(cookies), ["MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"])
+        self.assertTrue(all(is_cleared(c) for c in cookies.values()), cookies)
+
+
+class CookieAndOrigin(ApiTest):
+    """A cookie rides along on a request from any page the browser sends it for: the origin of a write is what stops a page of another
+    origin, and a sibling subdomain is another origin."""
+
+    def test_a_write_with_a_valid_cookie_from_an_origin_that_is_not_allowed_is_refused(self):
+        a = Account()
+        cookie = {"Cookie": "MONCYCLEAPP_TOKEN=" + a.token}
+        host = BASE.split("//", 1)[1]
+        # the request's own host is allowed under either scheme (behind a TLS proxy the app sees http): everything else is compared whole
+        for origin in ("https://evil.example.org", "null", "http://sibling." + host, "http://" + host + ".evil.example", "http://" + host + "@evil.example",
+                       BASE + "0", "http://" + host.split(":")[0] + ":1"):
+            with self.subTest(origin=origin):
+                self.assertError(request("POST", "account", {"nickname": "Changed"}, headers=dict(cookie, Origin=origin), ip=a.ip), 403, "cross_origin_refused")
+        self.assertNotEqual(a.get("account").data["nickname"], "Changed")
+
+    def test_a_write_from_a_sibling_site_with_no_origin_header_is_refused_by_its_fetch_site(self):
+        a = Account()
+        for site in ("same-site", "cross-site"):
+            with self.subTest(site=site):
+                r = request("POST", "account", {"nickname": "Changed"}, headers={"Cookie": "MONCYCLEAPP_TOKEN=" + a.token, "Sec-Fetch-Site": site}, ip=a.ip)
+                self.assertError(r, 403, "cross_origin_refused")
+
+    def test_the_servers_own_origin_is_allowed(self):
+        a = Account()
+        for headers in ({"Origin": BASE}, {"Origin": BASE.upper().replace("HTTP", "http")}, {"Sec-Fetch-Site": "same-origin"}):
+            with self.subTest(headers=headers):
+                r = request("POST", "account", {"nickname": "Own"}, headers=dict(headers, Cookie="MONCYCLEAPP_TOKEN=" + a.token), ip=a.ip)
+                self.assertStatus(r, 200)
 
 
 class Captcha(ApiTest):

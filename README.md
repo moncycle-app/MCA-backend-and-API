@@ -147,8 +147,9 @@ that a look at the container's settings tells where it connects and nothing more
 |---|---|---|
 | `TRUSTED_PROXIES` | – | Reverse proxies in front of the app (addresses or CIDR ranges, comma separated) whose `X-Forwarded-For` is believed. Empty: the client is the peer of the connection. |
 | `WEB_APP_ORIGINS` | – | Browser origins (`https://app.example.org`, comma separated) allowed to write to the API besides its own host and `APP_URL`'s. Any other origin gets a 403. |
-| `COOKIE_SAMESITE` | `strict` | `SameSite` of the session cookie: `strict`, `lax` or `none` (`none` needs `PHP_SECURE_COOKIES`, otherwise it is `lax`). |
-| `PHP_SECURE_COOKIES` | `true` | Send cookies over HTTPS only. Turn off for plain-HTTP development. |
+| `COOKIE_SAMESITE` | `strict` | `SameSite` of the session cookie: `strict`, `lax` or `none` (`none` needs `PHP_SECURE_COOKIES`, otherwise it is `lax`). A web app on a sibling subdomain of the API is the same site: `strict` works for it. |
+| `COOKIE_HOST_PREFIX` | `false` | Name the session cookie `__Host-MONCYCLEAPP_TOKEN` instead of `MONCYCLEAPP_TOKEN`: a browser keeps that name only when the cookie is `Secure`, `Path=/` and has no `Domain`, so a sibling subdomain cannot set or overwrite it. Needs `PHP_SECURE_COOKIES` (without it, it has no effect). **A web application firewall in front of the API that refuses any cookie name but `MONCYCLEAPP_TOKEN` must accept the new name before this is turned on**, or every browser session is refused. Nobody is signed out when it is turned on or off: both names are read, and a browser that sends the old one gets the same token back under the new name on its next call. |
+| `PHP_SECURE_COOKIES` | `true` | Send cookies over HTTPS only. Turn off for plain-HTTP development. Also what lets `COOKIE_SAMESITE=none` and `COOKIE_HOST_PREFIX` work. |
 | `APP_SCRIPT_ALLOW` † | `127.0.0.1 ::1` | IPs allowed to call `script/` over HTTP, space separated; everyone else gets a 403. |
 
 **Login protection** (see [docs/security.md](docs/security.md#login-protection))
@@ -302,15 +303,19 @@ cannot follow. The contract is [`moncycle_app_open_api.yaml`](www_data/api/moncy
 
 ### Remote web app
 
-The web app is its own project and can be served from another origin than the API. It then signs in with `POST /token` (no `cookie`),
-keeps the token and sends it as `Authorization: Bearer`; nothing in the contract changes. What the operator sets up:
+The web app is its own project and can be served from another origin than the API. It then signs in with `POST /token` and either keeps the
+token (`tokenDelivery: "body"`) and sends it as `Authorization: Bearer`, or asks for a cookie (`tokenDelivery: "cookie"`, no token in the answer
+for a script to read) and sends its requests with credentials; nothing in the contract changes. What the operator sets up:
 
 - **`WEB_APP_ORIGINS`** lists the web app's origin: a browser write (`POST`, `DELETE`) from any other origin gets `403 cross_origin_refused`.
 - **CORS** is answered by the web server, not by PHP (`api/` may hold static files). For nginx, YunoHost or another proxy, for the web app's
   origin only (never `*`), on every answer of `/api/` including errors, and an `OPTIONS` preflight answered `204` without authentication:
   `Access-Control-Allow-Origin: <origin>`, `Vary: Origin`, `Access-Control-Allow-Headers: Authorization, Content-Type, If-None-Match`,
-  `Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS`, `Access-Control-Expose-Headers: Content-Disposition, X-Request-Id, ETag`. No
-  `Access-Control-Allow-Credentials`: there is no cookie. The Docker image does it from its `CORS_ALLOWED_ORIGINS` setting (docker repository).
+  `Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS`, `Access-Control-Expose-Headers: Content-Disposition, X-Request-Id, ETag`. With
+  Bearer there is no cookie, so no `Access-Control-Allow-Credentials`. A web app that uses the cookie needs `Access-Control-Allow-Credentials: true`
+  on the same origins (never with `*`, never for an origin you do not list) and `COOKIE_SAMESITE` suited to it (`strict` for a sibling subdomain, `none`
+  for another site); every origin you allow this way can act as the signed-in user, so list only your own. The Docker image does it from its
+  `CORS_ALLOWED_ORIGINS` and `CORS_ALLOW_CREDENTIALS` settings (docker repository).
 - **`apiUrl`** in the web app's `config.json` is one of the `servers` of the YAML, e.g. `https://tableau.moncycle.app/api/v3`, never a link
   without `/api/v3`.
 - **`APP_URL`** is the web app's public URL: it builds the links of the mails and the TOTP image.

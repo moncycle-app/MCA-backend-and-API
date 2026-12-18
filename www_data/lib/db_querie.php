@@ -223,7 +223,7 @@ function db_querie_update_is_inactive($db, $no_user_account, int $is_inactive): 
 function db_querie_select_user_account_auth_token($db, string $auth_token_str): ?array {
 	return db_ops_row($db,
 		"SELECT J.no_user_account, J.no_auth_token, J.auth_token_prefix AS prefix_auth_token, C.name AS name_user_account,
-		J.scope AS scope_auth_token, " . db_querie_sql_old_auth_token("J.") . " AS expired_auth_token,
+		J.scope AS scope_auth_token, J.expire, J.date_expire, J.date_creation, " . db_querie_sql_old_auth_token("J.") . " AS expired_auth_token,
 		C.nfp_method, C.age, C.login_email, ne.value_str AS notification_emails,
 		C.nb_connection_attempts, C.last_failed_attempt, C.user_enabled, C.is_inactive, C.inscription_date,
 		tk.value_str AS totp_secret, ts.value_int AS totp_state, C.research, C.language, C.last_write_client_UTC
@@ -250,18 +250,23 @@ function db_querie_select_auth_tokens_listing($db, $no_user_account): array {
 	);
 }
 
-// $expires_in_days null: the cron's rule (expire 2; INTERVAL NULL DAY is NULL); a number: it dies on that day whatever its use (expire
-// 0). The new id, null when the account has a token with this prefix (the caller makes another).
-function db_querie_insert_auth_token($db, $no_user_account, string $name, int $scope, ?int $expires_in_days, ?string $user_agent, ?string $ip_address, string $auth_token_str, ?string $auth_token_prefix): ?string {
+// $expires_in_minutes null: the cron's rule (expire 2; INTERVAL NULL MINUTE is NULL); a number: it dies that many minutes after now
+// whatever its use (expire 0). The new id, null when the account has a token with this prefix (the caller makes another).
+function db_querie_insert_auth_token($db, $no_user_account, string $name, int $scope, ?int $expires_in_minutes, ?string $user_agent, ?string $ip_address, string $auth_token_str, ?string $auth_token_prefix): ?string {
 	return db_ops_unless_duplicate(fn() => db_ops_insert($db,
 		"INSERT INTO auth_token (no_user_account, name, scope, expire, date_expire, user_agent, ip_address, auth_token_str, auth_token_prefix)
-		VALUES (:no_user_account, :name, :scope, :expire, NOW() + INTERVAL :expires_in_days DAY, :user_agent, :ip_address, :auth_token_str, :auth_token_prefix)",
+		VALUES (:no_user_account, :name, :scope, :expire, NOW() + INTERVAL :expires_in_minutes MINUTE, :user_agent, :ip_address, :auth_token_str, :auth_token_prefix)",
 		[
-			"no_user_account" => $no_user_account, "name" => $name, "scope" => $scope, "expire" => is_null($expires_in_days) ? 2 : 0,
-			"expires_in_days" => $expires_in_days,
+			"no_user_account" => $no_user_account, "name" => $name, "scope" => $scope, "expire" => is_null($expires_in_minutes) ? 2 : 0,
+			"expires_in_minutes" => $expires_in_minutes,
 			"user_agent" => $user_agent, "ip_address" => $ip_address, "auth_token_str" => $auth_token_str, "auth_token_prefix" => $auth_token_prefix,
 		]
 	));
+}
+
+// What sec_token_death_date() reads: the token just made, for the expiry of its cookie.
+function db_querie_select_auth_token_dates($db, $no_auth_token): ?array {
+	return db_ops_row($db, "SELECT J.expire, J.date_expire, J.date_creation FROM auth_token AS J WHERE J.no_auth_token = :no_auth_token", ["no_auth_token" => $no_auth_token]);
 }
 
 // Every authenticated request calls it, and what reads date_use counts in days: a token is written at most every 5 minutes.

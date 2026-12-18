@@ -98,6 +98,12 @@ case "captcha":
 	$out = ["token" => "$exp.$mac", "answer" => "testcode"];
 	break;
 
+case "cookie_name":
+	// The name of the session cookie for a combination of the two settings that decide it: the test servers speak plain HTTP, so a Secure
+	// cookie and the "__Host-" name can only be seen through the function.
+	$out = ["name" => sec_token_cookie_name((bool) $in["hostPrefix"], (bool) $in["secure"])];
+	break;
+
 case "smtp_settings":
 	// How a value of SMTP_URL is read (no mail leaves the test server, so nothing else would show it).
 	try {

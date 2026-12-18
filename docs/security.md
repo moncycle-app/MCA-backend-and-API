@@ -14,8 +14,9 @@ origins) see [deployment.md](deployment.md); for what the app writes in its log,
 
 ## Tokens and sessions
 
-The only credential is a **token**: a random 256-character string, stored as its SHA-256. The web app keeps it in an `HttpOnly`
-cookie; a script or mobile app sends it as `Authorization: Bearer <token>`.
+The only credential is a **token**: a random 256-character string, stored as its SHA-256. A browser can keep it in an `HttpOnly`
+cookie (`tokenDelivery: "cookie"`: the answer then does not carry it, so no script of the page reads it); a script or mobile app, and the web
+app on a shared computer, keep it and send it as `Authorization: Bearer <token>`.
 
 `POST /api/v3/token` is the sign-in. It always checks the credentials (password, TOTP code, captcha once the account asks for one), so
 a stolen session cannot make itself another token without the password. Options:
@@ -24,11 +25,21 @@ a stolen session cannot make itself another token without the password. Options:
 |---|---|
 | `name` | The client's own word for the token (256 characters, shown as text). Helps the owner find a device, proves nothing. |
 | `scope` | `readWrite` (default) or `readOnly`. A read-only token gets `403 read_only_token` on any method but `GET`, `HEAD`, `OPTIONS`; it may still end its own session. |
-| `expiresInDays` | 1 to 365. The token dies that day whatever its use. Without it: erased after 40 days unused or a year after creation. |
-| `cookie` | `true` also sets the `HttpOnly` cookie. Otherwise none, so a token made on the settings page cannot replace its own session. |
+| `expiresInMinutes` | 1 to 525600 (365 days, `AUTH_TOKEN_EXPIRES_MINUTES_MAX` in `constants.php`, the one place it is written). The token dies exactly that many minutes after it is made, whatever its use. Without it (and without `expiresInDays`): erased after 40 days unused or `AUTH_TOKEN_EXPIRES_MINUTES_MAX` minutes after creation (the default lifetime is the maximum). |
+| `expiresInDays` | 1 to 365: `expiresInMinutes` of `days * 1440`. Not together with `expiresInMinutes` (`400`). |
+| `tokenDelivery` | `body` (default): the token is in the answer, no cookie. `cookie`: the `HttpOnly` cookie only, no `token` in the answer. A token made on the settings page is always `body`, so it cannot replace its own session. |
+| `cookie` | Deprecated (removed in v4): `true` sets the cookie **and** returns the token. Not together with `tokenDelivery` (`400`). |
 
-The token is always in the answer, so a script injected into the page could read it: the `script-src 'self'` policy
-([Stored text and scripts](#stored-text-and-scripts)) is what stands in the way.
+A token in the answer (`body`, or the legacy `cookie: true`) could be read by a script injected into the page: the `script-src 'self'` policy
+([Stored text and scripts](#stored-text-and-scripts)) is what stands in the way. In `cookie` mode the token is in no response body, no log line and
+no mail. The cookie expires when its token does (its `expiresAt`), never later. A dead token answers `401`; there is no refresh.
+
+**The cookie's name** is `MONCYCLEAPP_TOKEN`, or `__Host-MONCYCLEAPP_TOKEN` with `COOKIE_HOST_PREFIX` (and `PHP_SECURE_COOKIES`): a browser accepts
+the second only `Secure`, `Path=/` and with no `Domain`, so a page of a sibling subdomain cannot plant or overwrite it (without the prefix it can: that is
+cookie tossing, and the victim then works in the attacker's account). The server **reads both names whatever the setting says**, the `__Host-` one first,
+and answers a browser that still sends the old name with the same token under the new one (same expiry) and a clearing of the old, so turning the
+setting on signs nobody out. While the old name is accepted, a sibling subdomain can still plant it for a visitor who has no `__Host-` cookie yet:
+the old name can be dropped only after a year (`AUTH_TOKEN_EXPIRES_MINUTES_MAX`, the longest a token lives) has passed since the setting was turned on everywhere (see `TODO.md`).
 
 - `GET /api/v3/token` lists the account's tokens: `prefix` (first 5 characters, unique per account), name, scope, creation, last use
   (written at most every 5 minutes), expiry, and the user agent and network of the address (`a.b.c.0`, or the first 48 bits of IPv6).
@@ -144,8 +155,10 @@ passes, so one password is tried per solved captcha.
 ## Writes from other sites
 
 The session cookie is `HttpOnly` and `SameSite=Strict` (`COOKIE_SAMESITE`). Every write (`POST`, `DELETE`) a browser sends is also
-checked against its `Origin` header (or `Sec-Fetch-Site` when there is none): the server's own host, `APP_URL` and `WEB_APP_ORIGINS`
-pass; any other page gets `403 cross_origin_refused`, sign-in and password recovery included. Bodies must be
+checked against its `Origin` header (or `Sec-Fetch-Site` when there is none): the server's own host (either scheme: behind a TLS proxy the app
+sees `http`), `APP_URL` and `WEB_APP_ORIGINS`, compared whole, pass; any other page gets `403 cross_origin_refused`, sign-in and password
+recovery included. **That check is what separates sibling subdomains**: `SameSite` does not (`a.example.org` and `b.example.org` are one site, and
+`Sec-Fetch-Site` says `same-site`, which is refused), so never put an origin in `WEB_APP_ORIGINS` or `CORS_ALLOWED_ORIGINS` that is not your own web app. Bodies must be
 `Content-Type: application/json` (else 415), which a form of another site cannot send. A request with none of these headers (curl,
 script, mobile app) is not a browser's and is not refused.
 

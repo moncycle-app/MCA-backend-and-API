@@ -13,6 +13,8 @@ import urllib.error
 import urllib.request
 
 BASE = os.environ.get("MONCYCLE_TEST_URL", "http://127.0.0.1:8190").rstrip("/")
+# A second server on the same database with COOKIE_HOST_PREFIX on (tests/run.sh starts it); None on a server of your own.
+BASE_HOST_PREFIX = (os.environ.get("MONCYCLE_TEST_URL_HOST_PREFIX") or "").rstrip("/") or None
 PASSWORD = "Test-passw0rd-Longer"   # matches the default password policy
 
 
@@ -53,9 +55,10 @@ def random_ip():
     return "203.%d.%d.%d" % (random.randint(1, 250), random.randint(1, 250), random.randint(1, 250))   # a public range: the private ones are the proxies
 
 
-def request(method, path, body=None, token=None, headers=None, raw=None, ip=None):
-    """One call. `path` is what follows /api/v3/ (or starts with / for anything else). `body` is sent as JSON; `raw` is sent as is."""
-    url = BASE + (path if path.startswith("/") else "/api/v3/" + path)
+def request(method, path, body=None, token=None, headers=None, raw=None, ip=None, base=None):
+    """One call. `path` is what follows /api/v3/ (or starts with / for anything else). `body` is sent as JSON; `raw` is sent as is.
+    `base`: another server than the test server (BASE_HOST_PREFIX)."""
+    url = (base or BASE) + (path if path.startswith("/") else "/api/v3/" + path)
     h = {"X-Forwarded-For": ip or random_ip()}
     data = raw
     if body is not None:

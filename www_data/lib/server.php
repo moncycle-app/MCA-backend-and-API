@@ -69,6 +69,8 @@ function server_info(): array {
 			"customSettingValueMaxChars" => USER_SETTING_CUSTOM_VALUE_MAX_CHARS,
 			"birthYearMaxAge" => ACCOUNT_BIRTH_YEAR_MAX_AGE,
 			"tokenNameMaxChars" => AUTH_TOKEN_LIMIT_NAME_CHARS,
+			"tokenExpiresInMinutesMin" => AUTH_TOKEN_EXPIRES_MINUTES_MIN,
+			"tokenExpiresInMinutesMax" => AUTH_TOKEN_EXPIRES_MINUTES_MAX,
 			"tokenExpiresInDaysMin" => AUTH_TOKEN_EXPIRES_DAYS_MIN,
 			"tokenExpiresInDaysMax" => AUTH_TOKEN_EXPIRES_DAYS_MAX,
 			"dayCommentMaxChars" => DAY_LIMIT_COMMENT_CHARS,

@@ -18,6 +18,7 @@ cd "$(dirname "$0")/.."
 DEV_CONTAINER="${MONCYCLE_DEV_CONTAINER:-macbook_moncycle_app}"
 TEST_CONTAINER=moncycle_test
 PORT=8190
+PORT_HOST_PREFIX=8197   # a second server, same code and database, with COOKIE_HOST_PREFIX on (test_token.py)
 KEEP=0
 TEST_DB="${MONCYCLE_TEST_DB:-test_db_moncycle}"   # emptied and rebuilt at each start: never a database with data you want
 case "$TEST_DB" in test_*) ;; *) echo "MONCYCLE_TEST_DB must start with test_ (got $TEST_DB)" >&2; exit 2 ;; esac
@@ -55,7 +56,7 @@ trap cleanup EXIT
 # SMTP, proxies trusted so that a test chooses its client address with X-Forwarded-For (the login throttling is per address).
 PLATFORM=$(docker inspect -f '{{.Os}}/{{.Architecture}}' "$IMAGE")   # the image's own, so that docker does not warn about emulation
 docker run -d --name "$TEST_CONTAINER" --platform "$PLATFORM" --network "$NETWORK" --volumes-from "$DEV_CONTAINER:ro" \
-	-v "$PWD/tests/support:/tests-support:ro" -p "127.0.0.1:$PORT:8000" \
+	-v "$PWD/tests/support:/tests-support:ro" -p "127.0.0.1:$PORT:8000" -p "127.0.0.1:$PORT_HOST_PREFIX:8001" \
 	-e DB_DSN="$TEST_DSN" -e DB_PASSWORD_FILE=/run/secrets/db_password -e SMTP_URL='smtps://tests%40moncycle.test@127.0.0.1:1' \
 	-e APP_URL=http://localhost:$PORT/ -e DEMO_ENABLED=true -e CRON_ENABLED=false -e MAINTENANCE_MODE=false -e TZ=Europe/Paris \
 	-e CAPTCHA_SECRET=tests-captcha-secret-of-at-least-32-characters \
@@ -64,17 +65,18 @@ docker run -d --name "$TEST_CONTAINER" --platform "$PLATFORM" --network "$NETWOR
 		set -e
 		php -d open_basedir= /tests-support/reset_db.php
 		cd /var/www/html/script && php -d open_basedir= db_init.php
+		COOKIE_HOST_PREFIX=true PHP_CLI_SERVER_WORKERS=2 php -d open_basedir=/var/www/html:/run/secrets:/tests-support -S 0.0.0.0:8001 -t /var/www/html /tests-support/router.php &
 		exec php -d open_basedir=/var/www/html:/run/secrets:/tests-support -S 0.0.0.0:8000 -t /var/www/html /tests-support/router.php
 	' >/dev/null || exit 1
 
 # ready when the server answers (the database is built first: about a second)
 for _ in $(seq 1 100); do
-	curl -s -o /dev/null "http://127.0.0.1:$PORT/api/v3/health_check" && break
+	curl -s -o /dev/null "http://127.0.0.1:$PORT/api/v3/health_check" && curl -s -o /dev/null "http://127.0.0.1:$PORT_HOST_PREFIX/api/v3/health_check" && break
 	[ "$(docker inspect -f '{{.State.Running}}' "$TEST_CONTAINER")" = true ] || { docker logs "$TEST_CONTAINER" 2>&1 | tail -20; echo "The server did not start. Does the database $TEST_DB exist, with all privileges for the DB user? (tests/README.md)" >&2; exit 1; }
 	sleep 0.2
 done
 
-MONCYCLE_TEST_URL="http://127.0.0.1:$PORT" python3 tests/run_tests.py ${ARGS[@]+"${ARGS[@]}"}
+MONCYCLE_TEST_URL="http://127.0.0.1:$PORT" MONCYCLE_TEST_URL_HOST_PREFIX="http://127.0.0.1:$PORT_HOST_PREFIX" python3 tests/run_tests.py ${ARGS[@]+"${ARGS[@]}"}
 status=$?
 # E_ALL on the test server: what PHP calls deprecated, in the code or in a library, is seen here before an upgrade of PHP makes it an error
 deprecated=$(docker logs "$TEST_CONTAINER" 2>&1 | grep -E 'PHP (Deprecated|Warning|Notice):' | sed -E 's/^.*\] PHP/PHP/' | sort -u)

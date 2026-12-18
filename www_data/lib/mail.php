@@ -363,7 +363,7 @@ function mail_send_notification_emails_changed(string $email, string $new_list, 
 // To the account's own address at every sign-in, a browser's or a custom token's: a custom token outlives the session it is made from,
 // and a stolen password is first used to sign in. The name and the user agent are the client's own words (escaped); no address, as a
 // mail crosses servers in clear. $prefix (shown on the account page too) tells which connection of the list this is. $expires_at:
-// "Y-m-d H:i:s" UTC, null for the rule of the cron.
+// "Y-m-d H:i:s" UTC, null for the rule of the cron; shown with its time, like the date of the sign-in: a token can last two hours.
 function mail_send_new_login(array $account, string $name, string $prefix, string $scope, ?string $user_agent, ?string $expires_at): bool {
 	mail_language($account["language"]);
 	$email = $account["login_email"];
@@ -374,7 +374,7 @@ function mail_send_new_login(array $account, string $name, string $prefix, strin
 		mail_t("new_login.fact_token") => mail_code($prefix),
 		mail_t("new_login.fact_access") => mail_t($scope === "readOnly" ? "new_login.access_read_only" : "new_login.access_read_write"),
 	];
-	if (!is_null($expires_at)) $facts[mail_t("new_login.fact_until")] = gmdate(mail_t("format.date"), strtotime($expires_at . " UTC"));
+	if (!is_null($expires_at)) $facts[mail_t("new_login.fact_until")] = date(mail_t("format.date_time"), intval(strtotime($expires_at . " UTC")));
 	$facts[mail_t("new_login.fact_agent")] = is_null($user_agent) ? mail_t("new_login.agent_unknown") : htmlspecialchars(mb_substr($user_agent, 0, MAIL_USER_AGENT_CHARS));
 	return mail_send('new_login', [$email], mail_t("new_login.subject", ["prefix" => $prefix]), [
 		"preheader" => mail_t("new_login.intro"),
