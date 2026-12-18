@@ -93,6 +93,104 @@ function upgrade_run($db): bool {
 	}
 }
 
+// What a migration prints, one short line per step ("[+1.2s] text": the seconds since the line before, so that a log says where the time went),
+// and what a failure reports: the step that was running (upgrade_step()) and the seconds since the start. By reference: three functions share it.
+function &upgrade_progress(): array {
+	static $progress = [];
+	$progress["start"] ??= microtime(true);
+	$progress["last"] ??= $progress["start"];
+	$progress["step"] ??= "start";
+	return $progress;
+}
+
+// Names the step that runs from here on: the message of a failure says it. Prints nothing.
+function upgrade_step(string $label): void {
+	$progress = &upgrade_progress();
+	$progress["step"] = $label;
+}
+
+function upgrade_say(string $text): void {
+	$progress = &upgrade_progress();
+	$now = microtime(true);
+	echo sprintf("[+%.1fs] ", $now - $progress["last"]) . $text . PHP_EOL;
+	$progress["last"] = $now;
+}
+
+function upgrade_elapsed_seconds(): float {
+	return microtime(true) - upgrade_progress()["start"];
+}
+
+// "8, 12, 40 (+3 more)": a list that stays short whatever the data.
+function upgrade_list(array $items): string {
+	$shown = implode(", ", array_slice($items, 0, UPGRADE_LIST_MAX));
+	return count($items) > UPGRADE_LIST_MAX ? $shown . " (+" . (count($items) - UPGRADE_LIST_MAX) . " more)" : $shown;
+}
+
+// "user_account 112, day_timeline 315209": the rows of the tables of $tables that exist (a name from before a rename and its new one may both be given).
+function upgrade_row_counts($db, array $tables): string {
+	$counts = [];
+	foreach ($tables as $table) {
+		if (db_querie_select_table_exists($db, $table)) $counts[] = $table . " " . db_querie_count_rows($db, $table);
+	}
+	return implode(", ", $counts);
+}
+
+// What a migration throws when a step fails, so that the line auto_upgrade.php prints says where and why. The transaction a data step
+// opened is rolled back: a connection that is already gone must not hide the error that matters, so a failing ROLLBACK is dropped.
+function upgrade_failure($db, \Throwable $error, string $migration): RuntimeException {
+	try {
+		$db->exec("ROLLBACK");
+	}
+	catch (\Throwable) {
+		// the connection is lost: the server rolls back what was open
+	}
+	$step = upgrade_progress()["step"];
+	return new RuntimeException($migration . " stopped in step \"" . $step . "\" after " . round(upgrade_elapsed_seconds(), 1) . "s: " . $error->getMessage(), 0, $error);
+}
+
+// The statements of a migration's .sql file, comment lines left out. A statement ends at a line that ends with ";"; a compound one ("BEGIN
+// NOT ATOMIC", whose inner statements end with ";" too) ends at its "END;". So no string of the file may span lines, and no inner line of a
+// compound statement may be "END;".
+function upgrade_sql_statements(string $sql): array {
+	$statements = [];
+	$lines = [];
+	$compound = false;
+	foreach (preg_split('/\R/', $sql) as $line) {
+		$line = rtrim($line);
+		if ($line === "" || str_starts_with(ltrim($line), "--")) continue;
+		if ($lines === [] && str_starts_with($line, "BEGIN NOT ATOMIC")) $compound = true;
+		$lines[] = $line;
+		if (str_ends_with($line, ";") && (!$compound || $line === "END;")) {
+			$statements[] = implode("\n", $lines);
+			$lines = [];
+			$compound = false;
+		}
+	}
+	if ($lines !== []) throw new RuntimeException("the .sql file ends inside a statement (no \";\" at the end of its last line): " . upgrade_sql_label(implode("\n", $lines)));
+	return $statements;
+}
+
+// A statement on one short line, for the log: a compound one is named by the first table it writes.
+function upgrade_sql_label(string $statement): string {
+	if (str_starts_with($statement, "BEGIN NOT ATOMIC") && preg_match('/\b(INSERT INTO|UPDATE|DELETE FROM)\s+`?(\w+)`?/', $statement, $found) === 1) {
+		return "BEGIN NOT ATOMIC ... " . $found[1] . " " . $found[2];
+	}
+	$one_line = preg_replace('/\s+/', " ", $statement);
+	return mb_strlen($one_line) > UPGRADE_LABEL_MAX_CHARS ? mb_substr($one_line, 0, UPGRADE_LABEL_MAX_CHARS) . " ..." : $one_line;
+}
+
+// Runs the statements of a migration's .sql file one at a time, saying each when it is done ("sql 3/24 <statement>"). A statement that
+// fails is named in the failure (upgrade_step()), with the error of the server: sent as one script, a failure would not say which statement.
+function upgrade_run_sql($db, string $sql): void {
+	$statements = upgrade_sql_statements($sql);
+	foreach ($statements as $index => $statement) {
+		$label = "sql " . ($index + 1) . "/" . count($statements) . " " . upgrade_sql_label($statement);
+		upgrade_step($label);
+		$db->exec($statement);
+		upgrade_say($label);
+	}
+}
+
 // Drops every foreign key of the database. Answers how many: the migration that called it makes them again.
 function upgrade_drop_foreign_keys($db): int {
 	$keys = db_querie_select_foreign_keys($db);
@@ -142,12 +240,14 @@ function upgrade_fc_score_parts(string $fc_score): array {
 	];
 }
 
-// Fills the columns of v16 from fc_score, page by page on the primary key. Answers the days read and the no_day of those with a part no
-// code explains: their original note is added to the day's comment (the user's own words, read as before the migration) and the day is
-// stamped, so that every client reads the new comment.
+// Fills the columns of v16 from fc_score, page by page on the primary key. Answers the days read, the no_day of those with a part no
+// code explains and how many of their comments the note was added to just now: it is added to the day's comment (the user's own words,
+// read as before the migration) and the day is stamped, so that every client reads the new comment. A run that stopped after this step
+// and is run again reads the notes again: the columns are written again with the same values, and a comment that has its note keeps it once.
 function upgrade_split_fc_score($db): array {
 	$read = 0;
 	$unexplained = [];
+	$appended = 0;
 	$after_no_day = 0;
 	while ($rows = db_querie_select_day_timeline_fc_scores($db, $after_no_day, 5000)) {
 		foreach ($rows as $row) {
@@ -158,10 +258,10 @@ function upgrade_split_fc_score($db): array {
 			db_querie_update_day_timeline_fc_parts($db, $after_no_day, $parts);
 			if ($is_unexplained) {
 				$unexplained[] = $after_no_day;
-				db_querie_update_day_timeline_comment_append($db, $after_no_day, UPGRADE_FC_SCORE_COMMENT . trim($row["fc_score"]));
+				$appended += db_querie_update_day_timeline_comment_append($db, $after_no_day, UPGRADE_FC_SCORE_COMMENT . trim($row["fc_score"]));
 			}
 			$read++;
 		}
 	}
-	return ["read" => $read, "unexplained" => $unexplained];
+	return ["read" => $read, "unexplained" => $unexplained, "appended" => $appended];
 }

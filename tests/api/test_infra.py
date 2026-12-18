@@ -64,6 +64,14 @@ class Keys(ApiTest):
                 self.assertEqual(longer, [], "%s: %s" % (table, key))
 
 
+class Clock(ApiTest):
+    def test_a_connection_is_on_utc_whatever_the_zone_of_the_server(self):
+        # the API tells NOW() and the TIMESTAMP columns with a "Z", and reads the moments it is given as UTC
+        c = fixture("db_clock")
+        self.assertEqual(c["zone"], "+00:00")
+        self.assertEqual(c["now"], c["utc"])
+
+
 class SmtpUrl(ApiTest):
     def settings(self, url):
         return fixture("smtp_settings", url=url)

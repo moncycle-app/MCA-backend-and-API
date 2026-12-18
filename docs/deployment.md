@@ -109,7 +109,8 @@ with `www_data/` as its document root, doing what the Docker image's Apache does
    (the app stores UTC), `display_errors = Off` with `log_errors = On`, `expose_php = Off`, `memory_limit = 64M`,
    `max_execution_time = 30`, `file_uploads = Off`, and `open_basedir` set to the app's directory (add the directory of the log file,
    if any, and your secrets directory). The file's `${VAR:-default}` values are filled from the container's environment; outside
-   Docker write the values you want.
+   Docker write the values you want. The database's own time zone does not matter: the app puts every connection on UTC
+   (`SET time_zone = '+00:00'`) and tells the API's timestamps from `UTC_TIMESTAMP()`.
 7. **Run the cron** as the web user, once a day: `30 3 * * * php /path/to/www_data/script/cron.php`. With `DEMO_ENABLED`, also
    `0 * * * * php /path/to/www_data/script/demo_reset.php`.
    See [Cron](../README.md#cron).

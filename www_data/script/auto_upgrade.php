@@ -65,6 +65,6 @@ try {
 }
 catch (\Throwable $e) {
 	fwrite(STDERR, "auto_upgrade: the migration failed: " . $e->getMessage() . PHP_EOL
-		. "auto_upgrade: MariaDB commits at every ALTER TABLE, so the database may be half migrated: restore the dump taken before, do not run it again on it (docs/upgrading.md)." . PHP_EOL);
+		. "auto_upgrade: MariaDB commits at every ALTER TABLE, so the database may be half migrated. The migration to v16 finishes what it left when run again, once the cause is fixed; an earlier one does not: restore the dump taken before (docs/upgrading.md)." . PHP_EOL);
 	exit(1);
 }

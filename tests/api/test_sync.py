@@ -1,9 +1,17 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """GET /timeline_sync: what changed since the last sync. The server's clock decides, never the client's."""
+import datetime
+
 from moncycle import *
 
 
 class Sync(ApiTest):
+    def test_the_cursor_is_the_real_moment_in_utc(self):
+        # a server whose database ran in another zone told its local time with a "Z": at least half an hour off, never a few minutes
+        stamp = Account().get("timeline_sync").data["syncTimestamp"]
+        moment = datetime.datetime.fromisoformat(stamp)
+        self.assertLess(abs((datetime.datetime.now(datetime.timezone.utc) - moment).total_seconds()), 600, stamp)
+
     def test_the_first_sync_has_every_day_the_labels_and_the_cycles(self):
         a = Account()
         a.post("day/2026-09-20", {"cycleFirstDay": True, "freeMucusObservation": ["creamy"]})

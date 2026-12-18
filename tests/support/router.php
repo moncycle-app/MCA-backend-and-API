@@ -75,6 +75,11 @@ case "sql":
 	$out = $st->columnCount() ? ["rows" => $st->fetchAll(PDO::FETCH_ASSOC)] : ["rowCount" => $st->rowCount()];
 	break;
 
+case "db_clock":
+	// The zone of a connection as the app opens it, and the database's clock in it and in UTC: the API tells the first as UTC.
+	$out = db_ops_row($db, "SELECT @@session.time_zone AS zone, NOW() AS now, UTC_TIMESTAMP() AS utc");
+	break;
+
 case "totp":
 	$left = 30 - fmod(microtime(true), 30);
 	if ($left < 3) usleep((int) (($left + 0.15) * 1000000));   // the server checks the current window only

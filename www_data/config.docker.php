@@ -92,7 +92,7 @@ define("SERVER_MESSAGES", env_language_texts("SERVER_MESSAGE"));
 // Unset: the official instance's. Set empty: none (with both empty there is no page to show or link, the box stays required).
 // The Docker image also reads them for the CSP (frame-src, server_conf/docker-entrypoint.sh).
 define("TERMS_OF_SERVICE_URL", getenv("TERMS_OF_SERVICE_URL") === false ? "https://moncycle.app/en/term_of_service.html" : trim(getenv("TERMS_OF_SERVICE_URL")));
-define("TERMS_OF_SERVICE_URLS", env_parse_language_urls(getenv("TERMS_OF_SERVICE_URLS") === false ? "fr=https://www.moncycle.app/ToS/term_of_service_fr.html" : getenv("TERMS_OF_SERVICE_URLS")));
+define("TERMS_OF_SERVICE_URLS", env_parse_language_urls(getenv("TERMS_OF_SERVICE_URLS") === false ? "fr=https://moncycle.app/ToS/term_of_service_fr.html" : getenv("TERMS_OF_SERVICE_URLS")));
 
 // The password policy: a regex, without delimiters (PCRE, and JavaScript for the `pattern` of a form), that a new password must match. Empty
 // or not a valid regex: the default, PASSWORD_POLICY_REGEX_DEFAULT of constants.php (10 characters at least, a lower case letter, an upper

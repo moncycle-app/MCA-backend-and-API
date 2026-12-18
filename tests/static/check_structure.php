@@ -14,6 +14,8 @@
 //      what it uses itself
 //   4. a lib function is named <lib file>_*                  (env.php -> env_*), reported as a warning
 //   6. APP_VERSION (constants.php) is the highest N of script/migration/vN-1_to_vN.* and the schema_version row of script/db/schema.sql
+//   7. the .sql file of a migration that runs it with upgrade_run_sql() is read whole by upgrade_sql_statements() (a statement ends at a
+//      line ending with ";", a BEGIN NOT ATOMIC block at "END;") and its last statement sets schema_version
 chdir("/var/www/html");
 
 const ALLOWED_CONST = ["NFP_FILE_SCHEMA" => "lib/nfp_format.php", "DB_SQL_USER_ACCOUNT_LAST_ACTIVITY" => "lib/db_querie.php"];
@@ -139,6 +141,20 @@ preg_match("/\('schema_version',\s*(\d+)\)/", file_get_contents("script/db/schem
 $schema_version = isset($m[1]) ? intval($m[1]) : null;
 if ($code_version !== $migrated || $code_version !== $schema_version) {
 	$errors[] = "RULE 6  APP_VERSION is " . var_export($code_version, true) . " in constants.php, the newest migration is v$migrated, schema.sql says " . var_export($schema_version, true);
+}
+// 7: the splitter of upgrade_run_sql() reads the whole file, and the file ends by setting the version
+require_once "constants.php";
+require_once "lib/upgrade.php";
+foreach (glob("script/migration/*.php") as $migration) {
+	if (!str_contains(file_get_contents($migration), "upgrade_run_sql(")) continue;
+	$sql_file = substr($migration, 0, -4) . ".sql";
+	try {
+		$statements = upgrade_sql_statements((string) file_get_contents($sql_file));
+		if ($statements === [] || !str_contains(end($statements), "schema_version")) $errors[] = "RULE 7  $sql_file: its last statement does not set schema_version";
+	}
+	catch (\Throwable $e) {
+		$errors[] = "RULE 7  $sql_file: " . $e->getMessage();
+	}
 }
 sort($errors); sort($warnings);
 echo count($files), " php files, ", count($defs), " definitions, ", count($consts), " constants\n";

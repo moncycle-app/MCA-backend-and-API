@@ -66,7 +66,8 @@ Also:
 
 ## The library, file by file
 
-- **`db_ops.php`** the connection and how a statement runs: `db_ops_open()`, `db_ops_run()` and `db_ops_rows/row/column/value/exec/insert`
+- **`db_ops.php`** the connection and how a statement runs: `db_ops_open()` (every connection is on UTC, `SET time_zone = '+00:00'` at connect:
+  the API tells `NOW()` and the `TIMESTAMP` columns with a `Z`, so no zone of the server's shows), `db_ops_run()` and `db_ops_rows/row/column/value/exec/insert`
   (statements prepared once per connection, parameters bound by PHP type), `db_ops_transaction()`, `db_ops_unless_duplicate()` (null when a
   unique key refuses the write), `db_ops_exec_script()`. No SQL of the app.
 - **`db_querie.php`** every SQL statement, one small function each, `db_querie_<verb>_<table>_<what>()`, built on `db_ops_*` (it requires
@@ -399,7 +400,10 @@ levels: `LOG_EVENTS` in `constants.php`), `log_context()` / `log_note()`, `log_s
   for each version up to `APP_VERSION`, checking after each that the row says the new number; a server lock keeps two instances apart. So
   **a migration checks no version itself** (no `$to_version`, no mismatch test) and says what it does on stdout; a `.php` runner is
   CLI-only. A migration is tried on a copy first (MariaDB commits at every `ALTER TABLE`), and a half-run one is undone by restoring the
-  dump, never by running it again.
+  dump, never by running it again, **unless it is written to be run again** (v16's is: every step looks at what is there first, and a
+  step that adds something checks it was not added already). What it prints stays short whatever the data (`upgrade_say()`: one line per
+  step with its seconds; lists through `upgrade_list()`; the `.sql` runs through `upgrade_run_sql()`, one statement at a time, each named);
+  a failure throws through `upgrade_failure()`, which names the step it stopped in.
 - **The captcha** needs a `CAPTCHA_SECRET` of 32+ characters (the image makes one when none is given); without it register,
   recover_password and the login of an account that must answer a captcha answer 503 `captcha_unavailable`.
 

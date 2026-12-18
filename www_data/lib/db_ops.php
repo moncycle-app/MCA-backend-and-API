@@ -25,15 +25,18 @@ function db_ops_dsn(): string {
 	return rtrim(DB_DSN, ";") . ";charset=utf8mb4";
 }
 
-// The login is in the DSN; a password in DB_PASSWORD wins over one in the DSN.
+// The login is in the DSN; a password in DB_PASSWORD wins over one in the DSN. Every connection is on UTC, whatever the zone of the
+// server: the API tells what NOW() and a TIMESTAMP column say as UTC (a "Z"), and the moments PHP writes (lastWriteClientUtc) and compares
+// (`since`) are UTC strings, which the session reads in its own zone. Set when the connection is made, not at each request.
 function db_ops_connect(array $options = []): PDO {
+	$options += [Pdo\Mysql::ATTR_INIT_COMMAND => "SET time_zone = '+00:00'"];
 	return new PDO(db_ops_dsn(), null, DB_PASSWORD === "" ? null : DB_PASSWORD, $options);
 }
 
 // Persistent in a web request: the worker keeps the connection for its next request, which saves the connect and the login (about 250
-// of 650 us). Safe because nothing leaves a state on a connection (no SET, GET_LOCK, temporary table or autocommit change), PDO replaces
-// a dead one, and a transaction left open by a request that died is rolled back here. Each worker holds one: max_connections must cover
-// the workers of every app container plus the cron.
+// of 650 us). Safe because nothing changes a connection after it is made (its UTC zone apart: no SET, GET_LOCK, temporary table or
+// autocommit change), PDO replaces a dead one, and a transaction left open by a request that died is rolled back here. Each worker holds
+// one: max_connections must cover the workers of every app container plus the cron.
 function db_ops_open(): PDO {
 	$db = db_ops_connect([PDO::ATTR_PERSISTENT => PHP_SAPI !== "cli"]);
 	if ($db->inTransaction()) $db->exec("ROLLBACK");

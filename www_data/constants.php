@@ -241,6 +241,10 @@ const UPGRADE_LOCK_NAME = "moncycle_upgrade";
 const UPGRADE_LOCK_WAIT_SECONDS = 600;
 // What the migration from v15 puts before a FertilityCare note it could not read whole, in the day's comment (what a user reads: French).
 const UPGRADE_FC_SCORE_COMMENT = "Note FC d'origine : ";
+// How many items (account or day numbers) a line of a migration's output names before it says "(+N more)": the log stays short whatever the data.
+const UPGRADE_LIST_MAX = 8;
+// How long a statement of a migration's .sql file may be in its label, as printed.
+const UPGRADE_LABEL_MAX_CHARS = 100;
 
 // The names a POST /api/v3/account body may use, and the ones of GET /api/v3/account that the server alone writes (refused if sent).
 // The settings of USER_SETTINGS are accepted by their JSON name too (user_setting_names()).

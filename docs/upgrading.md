@@ -99,4 +99,17 @@ Start with the introduction of [`moncycle_app_open_api.yaml`](../www_data/api/mo
   about 10 % on a write of a day.
 - Foreign keys and keys get the names of `schema.sql`, whatever a database came through. A label with no account, which nothing could show, is deleted (the
   migration says how many), and `auth_token.contry_code`, which nothing wrote, is dropped.
+- **Every database connection is on UTC** (`SET time_zone = '+00:00'`, made once when it opens), and `syncTimestamp` is read from
+  `UTC_TIMESTAMP()`. v15 read the clock in the zone of the database server and told it as UTC (a `Z`), which is the same thing only on
+  a server that runs on UTC (the official `mariadb` image does). The migration says which one yours was and changes no row: the `TIMESTAMP`
+  columns hold UTC whatever the zone. On a server east of UTC, a `syncTimestamp` a client saved before the upgrade is ahead of the real
+  time by the offset, so its first sync can miss what another device wrote in that interval; a full sync (no `since`) settles it.
 - The setting `dateFormat` is gone from `/api/v3/account`: the API refuses it (`400 validation_failed`) and no longer lists it. Use `dateOrder`.
+
+**Reading the output.** About 40 lines whatever the size of the database, one per step, each with the seconds it took (`[+1.2s]`): the rows of
+every table before and after (what the steps deleted is the difference), the zone of the server, the notes and lists that were changed (a list
+names its first 8 accounts or days, then "+N more"), and each statement of `v15_to_v16.sql` as `sql 4/24 ...`. A failure is one line,
+`v15_to_v16 stopped in step "..." after Ns: <error of the server>`: the step tells what was running (the numbered `sql n/24` is the n-th
+statement of the file), and the line is the same in `docker logs`. Fix the cause and run it again: this migration finishes what it left
+(tested by stopping it after each of its 24 statements, and by killing its connection in the middle of the note split: the database
+ends the same as after one clean run). On a 61 MB copy (315 000 days, 130 000 FertilityCare notes) it takes 14 seconds, 11 of them the notes.

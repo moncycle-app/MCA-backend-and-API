@@ -4623,7 +4623,7 @@ components:
             type: string
             format: uri
           example:
-            fr: https://www.moncycle.app/ToS/term_of_service_fr.html
+            fr: https://moncycle.app/ToS/term_of_service_fr.html
         passwordPolicyRegex:
           type: string
           description: The regex (no delimiters; PCRE and JavaScript syntax) a new password must match, else `400` with the issue `password_too_weak`. By default 10 characters at least, a lower case letter, an upper case letter and a digit. A form can use it as a `pattern`.

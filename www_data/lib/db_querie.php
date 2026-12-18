@@ -447,9 +447,16 @@ function db_querie_select_day_timeline($db, string $date, $no_user_account): ?ar
 	);
 }
 
-// The database's clock, the one that stamps last_write_db: a client's clock never decides what a sync receives.
+// The database's clock, the one that stamps last_write_db, in UTC whatever the zone of the connection: the API tells it with a "Z".
+// A client's clock never decides what a sync receives.
 function db_querie_select_now($db): string {
-	return db_ops_value($db, "SELECT NOW()");
+	return db_ops_value($db, "SELECT UTC_TIMESTAMP()");
+}
+
+// How far the server's own zone (the one a connection had before db_ops_connect() put it on UTC) is from UTC, in seconds: 0 on UTC, 7200
+// for UTC+02:00. Only the migration to v16 asks, for what v15 told as UTC.
+function db_querie_select_server_utc_offset($db): int {
+	return intval(db_ops_value($db, "SELECT TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', @@global.time_zone))"));
 }
 
 // The dates written since a moment less $overlap_seconds. A day never stamped counts as written, so a first sync cannot miss it.
@@ -542,13 +549,20 @@ function db_querie_update_day_timeline_fc_parts($db, int $no_day, array $parts):
 }
 
 // Text added under the comment of a day (after a line break; alone when there is none), the day stamped so that a sync sends it. Only for
-// the migration from v15 to v16: the comment is 256 characters there, widened to 512 before, so what is added always fits.
+// the migration from v15 to v16: the comment is 256 characters there, widened to 512 before, so what is added always fits. Answers 0 when
+// the comment already ends with the text: a run that stopped after this step and is run again must not add it a second time (and
+// every run would eat into the 512 characters).
 function db_querie_update_day_timeline_comment_append($db, int $no_day, string $text): int {
 	return db_ops_exec($db,
 		"UPDATE day_timeline SET comment = CONCAT_WS('\n', NULLIF(comment, ''), :text), last_write_db = CURRENT_TIMESTAMP
-		WHERE no_day = :no_day",
-		["text" => $text, "no_day" => $no_day]
+		WHERE no_day = :no_day AND (comment IS NULL OR RIGHT(comment, CHAR_LENGTH(:text_again)) <> :text_again)",
+		["text" => $text, "text_again" => $text, "no_day" => $no_day]
 	);
+}
+
+// How many rows a table holds, for the line a migration prints before and after. $table is the migration's literal, never a client's text.
+function db_querie_count_rows($db, string $table): int {
+	return intval(db_ops_value($db, "SELECT COUNT(*) FROM `$table`"));
 }
 
 // Cycles: a row of cycle on the day_timeline row of its first day; a cycle runs to the day before the next one. An account has about 13 a

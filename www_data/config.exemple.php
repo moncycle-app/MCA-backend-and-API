@@ -83,7 +83,7 @@ define("SERVER_MESSAGES", ["en" => "", "fr" => ""]);
 // GET /api/v3/server_info tells them to every client. TERMS_OF_SERVICE_URL is the default page (every language without a page of its own
 // gets it: English here), TERMS_OF_SERVICE_URLS one page per language (language code in lower case). Empty: no page to show or link.
 define("TERMS_OF_SERVICE_URL", "https://moncycle.app/en/term_of_service.html");
-define("TERMS_OF_SERVICE_URLS", ["fr" => "https://www.moncycle.app/ToS/term_of_service_fr.html"]);
+define("TERMS_OF_SERVICE_URLS", ["fr" => "https://moncycle.app/ToS/term_of_service_fr.html"]);
 
 // The password policy: a regex, without delimiters (PCRE, and JavaScript for the `pattern` of a form), that a new password must match. Empty
 // or not a valid regex: the default, PASSWORD_POLICY_REGEX_DEFAULT of constants.php (10 characters at least, a lower case letter, an upper
