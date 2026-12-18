@@ -25,12 +25,10 @@ a stolen session cannot make itself another token without the password. Options:
 |---|---|
 | `name` | The client's own word for the token (256 characters, shown as text). Helps the owner find a device, proves nothing. |
 | `scope` | `readWrite` (default) or `readOnly`. A read-only token gets `403 read_only_token` on any method but `GET`, `HEAD`, `OPTIONS`; it may still end its own session. |
-| `expiresInMinutes` | 1 to 525600 (365 days, `AUTH_TOKEN_EXPIRES_MINUTES_MAX` in `constants.php`, the one place it is written). The token dies exactly that many minutes after it is made, whatever its use. Without it (and without `expiresInDays`): erased after 40 days unused or `AUTH_TOKEN_EXPIRES_MINUTES_MAX` minutes after creation (the default lifetime is the maximum). |
-| `expiresInDays` | 1 to 365: `expiresInMinutes` of `days * 1440`. Not together with `expiresInMinutes` (`400`). |
+| `expiresInMinutes` | 1 to 525600 (365 days, `AUTH_TOKEN_EXPIRES_MINUTES_MAX` in `constants.php`, the one place it is written). The token dies exactly that many minutes after it is made, whatever its use. Without it: erased after 40 days unused or `AUTH_TOKEN_EXPIRES_MINUTES_MAX` minutes after creation (the default lifetime is the maximum). |
 | `tokenDelivery` | `body` (default): the token is in the answer, no cookie. `cookie`: the `HttpOnly` cookie only, no `token` in the answer. A token made on the settings page is always `body`, so it cannot replace its own session. |
-| `cookie` | Deprecated (removed in v4): `true` sets the cookie **and** returns the token. Not together with `tokenDelivery` (`400`). |
 
-A token in the answer (`body`, or the legacy `cookie: true`) could be read by a script injected into the page: the `script-src 'self'` policy
+A token in the answer (`body`) could be read by a script injected into the page: the `script-src 'self'` policy
 ([Stored text and scripts](#stored-text-and-scripts)) is what stands in the way. In `cookie` mode the token is in no response body, no log line and
 no mail. The cookie expires when its token does (its `expiresAt`), never later. A dead token answers `401`; there is no refresh.
 

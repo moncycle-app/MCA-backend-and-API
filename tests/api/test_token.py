@@ -55,20 +55,24 @@ class SignIn(ApiTest):
     def test_a_cookie_only_when_asked(self):
         a = Account()
         self.assertIsNone(a.sign_in().headers.get("Set-Cookie"))
-        cookie = a.sign_in(cookie=True).headers.get("Set-Cookie")
+        cookie = a.sign_in(tokenDelivery="cookie").headers.get("Set-Cookie")
         self.assertIn("MONCYCLEAPP_TOKEN=", cookie)
         self.assertIn("HttpOnly", cookie)
 
     def test_the_cookie_signs_a_call_in(self):
         a = Account()
-        cookie = a.sign_in(cookie=True).headers["Set-Cookie"].split(";")[0]
+        cookie = a.sign_in(tokenDelivery="cookie").headers["Set-Cookie"].split(";")[0]
         self.assertStatus(request("GET", "account", headers={"Cookie": cookie}), 200)
 
     def test_refusals(self):
         self.assertIssues(request("POST", "token", {"email": "not an address", "password": "x"}), "email")
         self.assertIssues(request("POST", "token", {"email": "a@example.org", "password": ["x"]}), "password")
         self.assertIssues(request("POST", "token", {"email": "a@example.org", "password": "x", "scope": "root"}), "scope")
-        self.assertIssues(request("POST", "token", {"email": "a@example.org", "password": "x", "expiresInDays": 100000}), "expiresInDays")
+
+    def test_the_fields_the_contract_dropped_are_unknown(self):
+        for field, value in (("cookie", True), ("cookie", False), ("expiresInDays", 1)):
+            with self.subTest(field=field, value=value):
+                self.assertIssues(request("POST", "token", dict(BODY_THAT_FAILS_BEFORE_ANY_CHECK, **{field: value})), field)
 
 
 class Lifetime(ApiTest):
@@ -81,16 +85,6 @@ class Lifetime(ApiTest):
             with self.subTest(value=good):
                 self.assertStatus(a.sign_in(expiresInMinutes=good), 201)
 
-    def test_expires_in_days_keeps_its_own_bounds(self):
-        for bad in (0, 366, -1, "1", 0.5):
-            with self.subTest(value=bad):
-                self.assertIssues(request("POST", "token", dict(BODY_THAT_FAILS_BEFORE_ANY_CHECK, expiresInDays=bad)), "expiresInDays")
-        self.assertStatus(Account().sign_in(expiresInDays=365), 201)
-
-    def test_both_lifetimes_in_one_request_are_refused(self):
-        r = request("POST", "token", dict(BODY_THAT_FAILS_BEFORE_ANY_CHECK, expiresInMinutes=60, expiresInDays=1))
-        self.assertIssues(r, "expiresInDays")
-
     def test_a_token_dies_that_many_minutes_after_it_is_made(self):
         a = Account()
         r = a.sign_in(expiresInMinutes=120)
@@ -100,10 +94,6 @@ class Lifetime(ApiTest):
         self.assertLess(abs((iso(r.data["createdAt"]) - now).total_seconds()), 120)
         listed = {t["prefix"]: t for t in a.get("token").data}[r.data["prefix"]]
         self.assertEqual(listed["expiresAt"], r.data["expiresAt"])
-
-    def test_expires_in_days_is_days_times_1440_minutes(self):
-        r = Account().sign_in(expiresInDays=2)
-        self.assertEqual(iso(r.data["expiresAt"]) - iso(r.data["createdAt"]), datetime.timedelta(minutes=2 * 1440))
 
     def test_a_token_made_with_no_lifetime_lives_a_year(self):
         r = Account().sign_in()
@@ -122,7 +112,7 @@ class Lifetime(ApiTest):
 class Delivery(ApiTest):
     def test_by_default_the_token_is_in_the_body_and_no_cookie_is_set(self):
         a = Account()
-        for extra in ({}, {"tokenDelivery": "body"}, {"cookie": False}):
+        for extra in ({}, {"tokenDelivery": "body"}):
             with self.subTest(extra=extra):
                 r = a.sign_in(**extra)
                 self.assertStatus(r, 201)
@@ -148,24 +138,14 @@ class Delivery(ApiTest):
         self.assertFalse([x for x in cookie["attributes"] if x.startswith("domain")])
         self.assertStatus(request("GET", "account", headers={"Cookie": "MONCYCLEAPP_TOKEN=" + cookie["value"]}), 200)
 
-    def test_the_legacy_cookie_flag_still_gives_the_cookie_and_the_token(self):
-        r = Account().sign_in(cookie=True)
-        self.assertStatus(r, 201)
-        self.assertEqual(set_cookies(r)["MONCYCLEAPP_TOKEN"]["value"], r.data["token"])
-
     def test_a_delivery_that_is_not_body_or_cookie_is_refused(self):
         for bad in ("header", "", "Cookie", 1, True, ["cookie"]):
             with self.subTest(value=bad):
                 self.assertIssues(request("POST", "token", dict(BODY_THAT_FAILS_BEFORE_ANY_CHECK, tokenDelivery=bad)), "tokenDelivery")
 
-    def test_delivery_and_the_legacy_cookie_flag_cannot_come_together(self):
-        for flag in (True, False):
-            with self.subTest(cookie=flag):
-                self.assertIssues(request("POST", "token", dict(BODY_THAT_FAILS_BEFORE_ANY_CHECK, tokenDelivery="body", cookie=flag)), "cookie")
-
     def test_the_cookie_expires_the_moment_its_token_does(self):
         a = Account()
-        for extra in ({}, {"expiresInMinutes": 90}, {"expiresInDays": 3}):
+        for extra in ({}, {"expiresInMinutes": 90}, {"expiresInMinutes": 3 * 1440}):
             with self.subTest(extra=extra):
                 r = a.sign_in(tokenDelivery="cookie", **extra)
                 expires = set_cookies(r)["MONCYCLEAPP_TOKEN"]["expires"]

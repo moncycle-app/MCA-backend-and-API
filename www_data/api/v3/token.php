@@ -34,7 +34,7 @@ if ($path !== [] && $method !== 'DELETE') http_exit_method_not_allowed(["DELETE"
 // SIGN IN: POST /token
 if ($method === 'POST') {
 	input_query([], $issues);
-	$body = input_body(["email", "password", "name", "scope", "expiresInMinutes", "expiresInDays", "tokenDelivery", "cookie", "captcha", "captchaToken", "code"], $issues);
+	$body = input_body(["email", "password", "name", "scope", "expiresInMinutes", "tokenDelivery", "captcha", "captchaToken", "code"], $issues);
 	$body["email"] = input_email($body, "email", $issues);
 	input_password($body, "password", $issues);
 	input_check_strings($body, ["captcha", "captchaToken"], $issues);

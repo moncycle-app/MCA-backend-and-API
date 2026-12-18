@@ -176,9 +176,8 @@ function sec_token_parse_lifetime(array $body, string $field, int $min, int $max
 }
 
 // The options of a new token from the body: [name, scope, expires_in_minutes, cookie, in_body]; a wrong field is an issue.
-// expires_in_minutes is "expiresInMinutes", or "expiresInDays" * AUTH_TOKEN_MINUTES_PER_DAY: one code path below; null is the cron's rule
-// (AUTH_TOKEN_IDLE_DAYS unused, or AUTH_TOKEN_DEFAULT_LIFETIME_DAYS old). cookie: the session cookie is set (tokenDelivery "cookie", or the
-// legacy "cookie": true); in_body: the token is in the answer (everything but tokenDelivery "cookie").
+// expires_in_minutes null is the cron's rule (AUTH_TOKEN_IDLE_DAYS unused, or AUTH_TOKEN_DEFAULT_LIFETIME_DAYS old). cookie: the session
+// cookie is set (tokenDelivery "cookie"); in_body: the token is in the answer (everything but tokenDelivery "cookie").
 function sec_token_parse_options(array $body, array &$issues): array {
 	$name = AUTH_TOKEN_DEFAULT_NAME;
 	$text = day_format_body_text($body, "name", AUTH_TOKEN_LIMIT_NAME_CHARS, $issues);
@@ -195,21 +194,11 @@ function sec_token_parse_options(array $body, array &$issues): array {
 	}
 
 	$minutes = sec_token_parse_lifetime($body, "expiresInMinutes", AUTH_TOKEN_EXPIRES_MINUTES_MIN, AUTH_TOKEN_EXPIRES_MINUTES_MAX, "minutes", $issues);
-	$days = sec_token_parse_lifetime($body, "expiresInDays", AUTH_TOKEN_EXPIRES_DAYS_MIN, AUTH_TOKEN_EXPIRES_DAYS_MAX, "days", $issues);
-	if (array_key_exists("expiresInMinutes", $body) && array_key_exists("expiresInDays", $body)) {
-		$issues[] = input_issue("expiresInDays", "invalid_value", "'expiresInDays' cannot be sent with 'expiresInMinutes': it is the same thing in days.");
-	}
-	$minutes ??= is_null($days) ? null : $days * AUTH_TOKEN_MINUTES_PER_DAY;
-
 	$delivery = input_choice($body, "tokenDelivery", AUTH_TOKEN_DELIVERY_NAMES, $issues, false);
-	$legacy_cookie = input_bool_field($body, "cookie", $issues);
-	if (array_key_exists("tokenDelivery", $body) && array_key_exists("cookie", $body)) {
-		$issues[] = input_issue("cookie", "invalid_value", "'cookie' is deprecated and cannot be sent with 'tokenDelivery': send 'tokenDelivery' alone.");
-	}
 
 	return [
 		"name" => $name, "scope" => $scope, "expires_in_minutes" => $minutes,
-		"cookie" => $delivery === AUTH_TOKEN_DELIVERY_COOKIE || $legacy_cookie === true, "in_body" => $delivery !== AUTH_TOKEN_DELIVERY_COOKIE,
+		"cookie" => $delivery === AUTH_TOKEN_DELIVERY_COOKIE, "in_body" => $delivery !== AUTH_TOKEN_DELIVERY_COOKIE,
 	];
 }
 

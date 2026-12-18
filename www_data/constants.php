@@ -147,7 +147,7 @@ const AUTH_TOKEN_SCOPE_NAMES = [
 	AUTH_TOKEN_SCOPE_READ_WRITE => "readWrite",
 ];
 // "expiresInMinutes" of POST /api/v3/token: such a token dies exactly that many minutes after its creation, whatever its use. The year is
-// written here and nowhere else: the days below are derived from it ("expiresInDays" is days * AUTH_TOKEN_MINUTES_PER_DAY minutes).
+// written here and nowhere else: the days below are derived from it.
 const AUTH_TOKEN_MINUTES_PER_DAY = 24 * 60;
 const AUTH_TOKEN_EXPIRES_MINUTES_MIN = 1;
 const AUTH_TOKEN_EXPIRES_MINUTES_MAX = 365 * AUTH_TOKEN_MINUTES_PER_DAY;
@@ -156,7 +156,7 @@ const AUTH_TOKEN_EXPIRES_DAYS_MAX = AUTH_TOKEN_EXPIRES_MINUTES_MAX / AUTH_TOKEN_
 // A token made with neither dies after this many days, or after AUTH_TOKEN_IDLE_DAYS unused (db_querie_purge_auth_token()).
 const AUTH_TOKEN_DEFAULT_LIFETIME_DAYS = AUTH_TOKEN_EXPIRES_DAYS_MAX;
 const AUTH_TOKEN_IDLE_DAYS = 40;
-// "tokenDelivery" of POST /api/v3/token: where the token goes. The legacy "cookie": true is both.
+// "tokenDelivery" of POST /api/v3/token: where the token goes.
 const AUTH_TOKEN_DELIVERY_BODY = "body";
 const AUTH_TOKEN_DELIVERY_COOKIE = "cookie";
 const AUTH_TOKEN_DELIVERY_NAMES = [AUTH_TOKEN_DELIVERY_BODY, AUTH_TOKEN_DELIVERY_COOKIE];

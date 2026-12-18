@@ -106,8 +106,7 @@ Start with the introduction of [`moncycle_app_open_api.yaml`](../www_data/api/mo
   time by the offset, so its first sync can miss what another device wrote in that interval; a full sync (no `since`) settles it.
 - The setting `dateFormat` is gone from `/api/v3/account`: the API refuses it (`400 validation_failed`) and no longer lists it. Use `dateOrder`.
 - **Token lifetime and delivery** (additive, nothing breaks): `POST /token` takes `expiresInMinutes` (1 to 525600) and `tokenDelivery`
-  (`body`, the default, or `cookie`: the token is then in the cookie only); `expiresInDays` is `expiresInMinutes` of `days * 1440`, and `cookie`
-  is deprecated. The session cookie now expires with its token (it used to last 5 years). The new setting **`COOKIE_HOST_PREFIX`** (off) names the
+  (`body`, the default, or `cookie`: the token is then in the cookie only). The session cookie now expires with its token (it used to last 5 years). The new setting **`COOKIE_HOST_PREFIX`** (off) names the
   cookie `__Host-MONCYCLEAPP_TOKEN`: turn it on only once the firewall in front accepts that name; nobody is signed out either way. Without Docker,
   copy it from `config.exemple.php` into your `config.php`, or the app stops on an undefined constant.
 

@@ -93,7 +93,7 @@ Every key the code can write. The first block is on every line.
 | `out` | Number of other sessions closed by a password change, or tokens revoked by `DELETE /api/v3/token/{prefix}` or `DELETE /api/v3/token?others=true`. |
 | `rev` | Ids (`no_auth_token`) of the sessions the request closed: the ones revoked, the other sessions a password change logged out, the session a sign-in with a cookie replaced. At most 20 are listed, `out` has the count. |
 | `scope` | The scope of the token a sign-in made: `readOnly` or `readWrite`. |
-| `cookie` | The sign-in also set the session cookie (`"cookie": true`). |
+| `cookie` | The sign-in set the session cookie (`tokenDelivery` `cookie`). |
 | `fld` | Names of the account settings changed (the names, never the values). |
 | `ndy` | Days erased with an account. |
 | `nds` | Descriptions erased with an account (`account.deleted`), created by an import (`data.import`) or carried by a sync (`http.request` of `GET /api/v3/timeline_sync`). |
