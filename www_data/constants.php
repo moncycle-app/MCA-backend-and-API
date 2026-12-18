@@ -71,8 +71,8 @@ const COOKIE_SAMESITE_VALUES = ["strict", "lax", "none"];
 // PASSWORD_POLICY_REGEX replaces it. GET /api/v3/server_info tells the one in force.
 const PASSWORD_POLICY_REGEX_DEFAULT = '^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{10,}$';
 // Lengths in characters (Unicode code points: mb_strlen, the regex's /u, JSON Schema's maxLength). A new password is at most
-// PASSWORD_MAX_CHARS. A password typed to sign in or to confirm is not checked against the policy (it may have been chosen under an older
-// one, and older versions took any length) and only has to fit PASSWORD_INPUT_MAX_CHARS, a ceiling against absurd input.
+// PASSWORD_MAX_CHARS. A password typed to sign in or to confirm is not checked against the policy (the operator may change it, or the
+// password may predate it) and only has to fit PASSWORD_INPUT_MAX_CHARS, a ceiling against absurd input.
 const PASSWORD_MAX_CHARS = 128;
 const PASSWORD_INPUT_MAX_CHARS = 1024;
 // Argon2id for every hash made (lib/sec.php): 46 MiB and 4 passes, measured at 238 ms on the production VPS (4 Haswell cores at

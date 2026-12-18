@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Runs tests/api/test_*.py and prints one line per file (or per test with -v), and the detail of failures only.
+"""Runs tests/api/test_*.py, the tests side by side, and prints one line per file (or per test with -v), and the detail of failures only.
 
   python3 tests/run_tests.py [-v] [filter ...]      (tests/run.sh starts the server first)
 """
@@ -51,27 +51,60 @@ class Result(unittest.TestResult):
         self.lines.append("      ERR  " + test.id().split(".", 1)[1])
 
 
-def run_file(name):
-    """One test file, alone: the files share nothing (each test makes its own accounts), so they run side by side."""
+def tests_of(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from tests_of(item)
+        else:
+            yield item
+
+
+def pieces_of(name):
+    """The tests of a file, and what runs as one piece: a class that sets itself up once (setUpClass) stays whole, any other test
+    is a piece of its own. Each test makes its own accounts and shares nothing with the others, so the pieces run side by side."""
+    tests = list(tests_of(unittest.defaultTestLoader.loadTestsFromName(name)))
+    pieces, whole = [], {}
+    for test in tests:
+        if type(test).setUpClass.__func__ is unittest.TestCase.setUpClass.__func__:
+            pieces.append([test])
+        else:
+            whole.setdefault(type(test), []).append(test)
+    return tests, pieces + list(whole.values())
+
+
+def run_piece(tests):
     result = Result()
     t0 = time.time()
-    unittest.defaultTestLoader.loadTestsFromName(name).run(result)
-    return name, result, time.time() - t0
+    unittest.TestSuite(tests).run(result)   # the suite is what calls setUpClass and tearDownClass
+    return result, time.time() - t0
 
+
+# The test server answers with 8 workers, and a sign-in costs an Argon2id hash: more threads than that only queue up.
+JOBS = int(os.environ.get("MONCYCLE_TEST_JOBS", "10"))
+tests_by_file, pieces_by_file = {}, {}
+for name in files:
+    tests_by_file[name], pieces_by_file[name] = pieces_of(name)
+queue = [(name, piece) for name in files for piece in pieces_by_file[name]]
+queue.sort(key=lambda item: -len(item[1]))   # the long pieces first, so that none is left alone at the end
 
 total = failed = 0
 started = time.time()
 details = []
-with ThreadPoolExecutor(len(files)) as pool:
-    for name, result, seconds in pool.map(run_file, files):
-        n, bad = result.testsRun, len(result.failures) + len(result.errors)
-        total, failed = total + n, failed + bad
-        print("%-4s %-28s %3d tests  %.1fs" % ("FAIL" if bad else "ok", name, n, seconds))
-        if verbose:
-            print("\n".join(result.lines))
-        for test, trace in result.failures + result.errors:
+with ThreadPoolExecutor(JOBS) as pool:
+    outcomes = list(pool.map(lambda item: (item[0], run_piece(item[1])), queue))
+
+for name in files:
+    mine = [outcome for owner, outcome in outcomes if owner == name]
+    seconds = sum(took for _, took in mine)
+    bad = sum(len(result.failures) + len(result.errors) for result, _ in mine)
+    total, failed = total + len(tests_by_file[name]), failed + bad
+    print("%-4s %-28s %3d tests  %.1fs" % ("FAIL" if bad else "ok", name, len(tests_by_file[name]), seconds))
+    if verbose:
+        print("\n".join(line for result, _ in mine for line in result.lines))
+    for result, _ in mine:
+        for failing, trace in result.failures + result.errors:
             # the last lines of the traceback hold the assertion and the answer; the frames above are noise
-            details.append("--- %s\n%s" % (test.id(), "\n".join(trace.strip().splitlines()[-6:])))
+            details.append("--- %s\n%s" % (failing.id(), "\n".join(trace.strip().splitlines()[-6:])))
 
 if details:
     print("\n" + "\n".join(details))

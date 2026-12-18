@@ -3,7 +3,8 @@
 Regression tests for the HTTP API: they call a running server and check what it answers, against the contract
 (`www_data/api/moncycle_app_open_api.yaml`). They do not look inside the code, so a refactor that keeps the contract keeps them green.
 
-About 130 tests, 8 seconds, standard library only.
+About 290 tests, 5 seconds, standard library only. The tests run side by side (10 at a time: `MONCYCLE_TEST_JOBS`): each makes its own accounts and shares nothing
+with the others, except a class that sets itself up once (`setUpClass`), which stays in one piece. A test that needs the server's state to be as it found it does not belong here.
 
 ## Run them
 
@@ -14,7 +15,7 @@ tests/run.sh                 # everything
 tests/run.sh day token       # only the files whose name contains "day" or "token"
 tests/run.sh -v              # one line per test
 tests/run.sh --keep          # leave the server up afterwards: http://127.0.0.1:8190
-tests/static_checks.sh       # PHP syntax of every file + the layout rules of AGENT.md (no server needed)
+tests/static_checks.sh       # PHP syntax of every file + the layout rules of AGENTS.md (no server needed)
 ```
 
 A green run prints one line per file and `ALL GREEN`; a red one prints, per failed test, the assertion and the answer of the server.
@@ -42,7 +43,7 @@ SMTP (`SMTP_URL=smtps://tests%40moncycle.test@127.0.0.1:1`), the default passwor
 | File | Covers |
 |---|---|
 | `api/test_public.py` | `server_info`, `health_check`, `pub_stat`, 401/404/405/415/403 shared by all endpoints |
-| `api/test_infra.py` | the ids (`BIGINT UNSIGNED`, whole through the API), the keys the reads count on, how `SMTP_URL` is read |
+| `api/test_infra.py` | the ids (`BIGINT UNSIGNED`, whole through the API), the keys the reads count on, the connection's UTC clock, how `SMTP_URL` is read, how a mail is built (the real PHPMailer, not sent) |
 | `api/test_days.py` | `GET/POST/DELETE /day`: replace-whole-day, validation, ranges, late writes (409), revisions and `If-Match` (412), the cleaning of texts |
 | `api/test_descriptions.py` | `/description`: create, rename, retype, delete, uniqueness, isolation between accounts |
 | `api/test_cycles.py` | `/cycle` and the cycles of the days: `cycleFirstDay`, `409 cycle_has_content`, create, move, `cycle_exists`, `If-Match` (412) and clocks (409), the frozen type of a finished cycle, the current one following the account, isolation between accounts |
@@ -59,7 +60,8 @@ SMTP (`SMTP_URL=smtps://tests%40moncycle.test@127.0.0.1:1`), the default passwor
 | `support/router.php` | the test server's router: Apache's MultiViews, and the fixtures under `/_test/` |
 | `support/reset_db.php` | empties the `test_*` database before `db_init.php` rebuilds it |
 | `mail_preview/run.sh` | renders every mail to `mail_preview/out/index.html` (light, dark, phone), sends nothing; checks the language file against the code |
-| `static/check_structure.php` | the layout rules of AGENT.md |
+| `static/check_structure.php` | the layout rules of AGENTS.md |
+| `migration/check.sh` | replays the migration from the previous release on the test database (old schema from its git tag + `migration/seed_vN.php`, rows that hurt): it runs, a second run changes nothing, and the migrated schema equals `schema.sql` (not part of `run.sh`: it takes the test database for itself) |
 
 ## Reading and writing a test
 

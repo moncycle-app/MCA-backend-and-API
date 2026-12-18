@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# The checks that need no server: PHP syntax of every file, and the layout rules of AGENT.md (tests/static/check_structure.php).
+# The checks that need no server: PHP syntax of every file, and the layout rules of AGENTS.md (tests/static/check_structure.php).
 #
 #   tests/static_checks.sh
 #

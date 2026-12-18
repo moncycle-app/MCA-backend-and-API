@@ -44,34 +44,42 @@ function mail_smtp_settings(#[\SensitiveParameter] string $url): array {
 	];
 }
 
-// Sends one mail. $kind names it in the log, which keeps nothing else of it but how many addresses and files (never an address, a
-// subject or a body: several hold a link that opens an account). $body is the slots of the template (the subject added), or a whole HTML
-// page of its own. $text is the plain-text part: with slots, its body only (the frame adds greeting, link, sign-off
-// and footer, layout.txt; null = the "content" slot as text), otherwise the whole text. Empty addresses are skipped; $attachments is [file name => content];
-// $log_fields is what the caller adds to the log line. An answer goes to MAIL_REPLY_TO. True when the SMTP server took it; never throws.
+// The message of mail_send(), everything but the network: SMTP settings from SMTP_URL, sender, Reply-To to MAIL_REPLY_TO, recipients (empty
+// addresses skipped), HTML and plain-text parts, attachments ([file name => content]). $body is the slots of the template (the subject added),
+// or a whole HTML page of its own. $text is the plain-text part: with slots, its body only (the frame adds greeting, link, sign-off
+// and footer, layout.txt; null = the "content" slot as text), otherwise the whole text. Throws what the settings or the template refuse.
+function mail_compose(array $to, string $subject, array|string $body, ?string $text = null, array $attachments = []): PHPMailer {
+	$smtp = mail_smtp_settings(SMTP_URL);
+	$mail = new PHPMailer();
+	$mail->isSMTP();
+	$mail->Host       = $smtp["host"];
+	$mail->SMTPAuth   = true;
+	$mail->Username   = $smtp["login"];
+	$mail->Password   = $smtp["password"];
+	$mail->SMTPSecure = $smtp["implicit_tls"] ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
+	$mail->Port       = $smtp["port"];
+	$mail->Timeout    = 10;   // seconds; PHPMailer's 300 would hold a worker for minutes on a stalled server
+	$mail->CharSet    = 'UTF-8';
+	$mail->XMailer    = null;   // no X-Mailer header ('' is PHPMailer's default one): it would tell every recipient which library and version sends
+	$mail->setFrom($smtp["from"], 'MONCYCLE.APP');
+	$mail->addReplyTo(MAIL_REPLY_TO, 'MONCYCLE.APP');
+
+	foreach (array_filter($to) as $address) $mail->addAddress($address, $address);
+	$mail->isHTML(true);
+	$mail->Subject = $subject;
+	$mail->Body = is_array($body) ? mail_render(["subject" => $subject] + $body) : $body;
+	$mail->AltBody = is_array($body) ? mail_render(["text" => $text ?? mail_text_from_html($body["content"] ?? "")] + mail_text_slots($body), false) : (string) $text;
+	foreach ($attachments as $file_name => $content) $mail->addStringAttachment($content, $file_name);
+	return $mail;
+}
+
+// Sends one mail (mail_compose()). $kind names it in the log, which keeps nothing else of it but how many addresses and files (never an
+// address, a subject or a body: several hold a link that opens an account). $log_fields is what the caller adds to the log line.
+// True when the SMTP server took it; never throws.
 function mail_send(string $kind, array $to, string $subject, array|string $body, ?string $text = null, array $attachments = [], array $log_fields = []): bool {
 	$log = ["kind" => $kind, "to" => count(array_filter($to)), "fil" => count($attachments)] + $log_fields;
 	try {
-		$smtp = mail_smtp_settings(SMTP_URL);
-		$mail = new PHPMailer();
-		$mail->isSMTP();
-		$mail->Host       = $smtp["host"];
-		$mail->SMTPAuth   = true;
-		$mail->Username   = $smtp["login"];
-		$mail->Password   = $smtp["password"];
-		$mail->SMTPSecure = $smtp["implicit_tls"] ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
-		$mail->Port       = $smtp["port"];
-		$mail->Timeout    = 10;   // seconds; PHPMailer's 300 would hold a worker for minutes on a stalled server
-		$mail->CharSet    = 'UTF-8';
-		$mail->setFrom($smtp["from"], 'MONCYCLE.APP');
-		$mail->addReplyTo(MAIL_REPLY_TO, 'MONCYCLE.APP');
-
-		foreach (array_filter($to) as $address) $mail->addAddress($address, $address);
-		$mail->isHTML(true);
-		$mail->Subject = $subject;
-		$mail->Body = is_array($body) ? mail_render(["subject" => $subject] + $body) : $body;
-		$mail->AltBody = is_array($body) ? mail_render(["text" => $text ?? mail_text_from_html($body["content"] ?? "")] + mail_text_slots($body), false) : (string) $text;
-		foreach ($attachments as $file_name => $content) $mail->addStringAttachment($content, $file_name);
+		$mail = mail_compose($to, $subject, $body, $text, $attachments);
 
 		if ($mail->send()) {
 			log_event("mail.sent", $log);

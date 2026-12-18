@@ -2,7 +2,7 @@
 // Structure check for moncycle.app -- run from the host, nothing is written:
 //   docker exec -i macbook_moncycle_app php < tests/static/check_structure.php
 //
-// Rules (AGENT.md "Code layout"):
+// Rules (AGENTS.md "Code layout"):
 //   1. functions and classes are defined in lib/ only        (api/, script/, config*, constants.php: none)
 //   2. constants are defined in constants.php only           (config*.php hold the operator settings; the
 //      lib/ exceptions are listed in ALLOWED_CONST)

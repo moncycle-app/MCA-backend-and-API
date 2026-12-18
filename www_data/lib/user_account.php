@@ -255,7 +255,7 @@ function user_account_update($db, array $user_account, array $body, array $issue
 		}
 	}
 
-	$totp_active = $user_account["totp_state"] == TOTP_STATE_ACTIVE;
+	$totp_active = sec_totp_active($user_account);
 	if (!is_null($new_login_email) && $totp_active && array_key_exists("code", $body) && !is_string($body["code"]) && !is_int($body["code"])) {
 		input_wrong_type($issues, "code", $body["code"], "a string of digits (the one-time code)");
 	}

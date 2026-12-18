@@ -113,6 +113,16 @@ case "smtp_settings":
 	}
 	break;
 
+case "mail_message":
+	// The message mail_send() would hand to the SMTP server, built by the real PHPMailer and not sent: the settings of the test server's SMTP_URL.
+	try {
+		$mail = mail_compose((array) ($in["to"] ?? []), (string) $in["subject"], (string) $in["body"], (string) ($in["text"] ?? ""), (array) ($in["attachments"] ?? []));
+		$out = ["built" => $mail->preSend(), "raw" => $mail->getSentMIMEMessage()];
+	} catch (\Throwable $e) {
+		$out = ["refused" => get_class($e)];
+	}
+	break;
+
 case "thermal_average":
 	// The rule of the thermal average line alone: {temperatures: {date: Celsius}, peak: date or null, unit: "C" or "F"}.
 	$celsius = doc_thermal_average(array_map(fn($t) => is_null($t) ? null : (float) $t, $in["temperatures"] ?? []), $in["peak"] ?? null);

@@ -89,6 +89,20 @@ class SmtpUrl(ApiTest):
         s = self.settings("smtps://login@mail.example.org:2465?from=hello%40example.org")
         self.assertEqual((s["port"], s["login"], s["from"]), (2465, "login", "hello@example.org"))
 
+    def test_a_mail_is_built_as_the_app_means_it(self):
+        # the real PHPMailer, not sent (a dead SMTP port): what a recipient sees of the sender, the library and the files
+        m = fixture("mail_message", to=["a@example.org", "", "b@example.org"], subject="Votre cycle — été", body="<p>Bonjour</p>", text="Bonjour",
+                    attachments={"cycle.csv": "a;b\n1;2\n"})
+        self.assertTrue(m["built"], m)
+        raw = m["raw"]
+        self.assertIn("Reply-To: ", raw)
+        self.assertNotIn("X-Mailer", raw, "no header tells the library and its version")
+        self.assertIn("Subject: =?UTF-8?", raw)
+        self.assertIn('filename=cycle.csv', raw.replace('"', ""))
+        self.assertEqual(raw.count("\nTo: "), 1)
+        self.assertIn("a@example.org", raw.split("\nTo: ")[1].split("\n")[0])
+        self.assertIn("b@example.org", raw.split("\nTo: ")[1].split("\n")[0])
+
     def test_anything_else_is_refused_and_the_refusal_does_not_repeat_the_url(self):
         for url in ("", "http://login:s3cret@mail.example.org", "smtps://", "smtps://login:s3cret@mail@example.org"):
             refused = self.settings(url).get("refused", "")

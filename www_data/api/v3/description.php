@@ -66,7 +66,7 @@ else {
 	if ($name === "") $issues[] = input_issue("name", "invalid_value", "'name' must not be empty.");
 	elseif ($creates) input_require($body, "name", $issues);
 
-	// "undefined" is only what older labels are: a label is never made, or made again, with it.
+	// "undefined" is not a choice: a label is never made, or retyped, to it (one that has it keeps it until it is retyped).
 	$type_name = input_choice($body, "type", array_diff(DESCRIPTION_TYPE_NAMES, [DESCRIPTION_TYPE_NAMES[DESCRIPTION_TYPE_UNDEFINED]]), $issues, $creates);
 	$type = is_null($type_name) ? null : array_search($type_name, DESCRIPTION_TYPE_NAMES, true);
 	if (!$creates && !array_key_exists("name", $body) && !array_key_exists("type", $body)) {

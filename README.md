@@ -326,7 +326,7 @@ for a script to read) and sends its requests with credentials; nothing in the co
   `PHP_SECURE_COOKIES` to `false` on plain HTTP, and `DEMO_ENABLED` to `true` to sign in without a mail server.
 - **With Docker:** see the README of **MCA-Docker-image** (production by default; `dev.env` for development; bind-mount `www_data` over
   `/var/www/html` and the web app's `src` over `/var/www/webapp`). Update dependencies on purpose with `composer update` and commit the lock.
-- **Conventions and layout:** [AGENT.md](AGENT.md) describes where code goes and the rules the codebase keeps, for people as much as
+- **Conventions and layout:** [AGENTS.md](AGENTS.md) describes where code goes and the rules the codebase keeps, for people as much as
   for coding agents.
 - There is no automated test suite in this repository: check a change by calling the endpoints.
 

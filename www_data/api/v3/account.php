@@ -39,7 +39,7 @@ if ($path === ["deletion"]) {
 	input_query([], $issues);
 	$body = input_body(["password", "code"], $issues);
 	$password = input_password($body, "password", $issues);
-	$totp_active = $user_account["totp_state"] == TOTP_STATE_ACTIVE;
+	$totp_active = sec_totp_active($user_account);
 	$code = $totp_active ? input_code($body, $issues, false) : null;
 	input_exit_if_issues($issues);
 

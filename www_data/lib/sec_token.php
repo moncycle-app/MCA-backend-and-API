@@ -75,7 +75,7 @@ function sec_token_set_cookie(string $token, int $expires): void {
 	}
 }
 
-// Both names, whichever the settings use now: the browser may hold the other from before.
+// Both names, whichever the settings use: the browser may hold either.
 function sec_token_clear_cookie(): void {
 	foreach ([COOKIE_AUTH_TOKEN_HOST, COOKIE_AUTH_TOKEN] as $name) sec_token_cookie($name, '', -1);
 }
@@ -309,7 +309,7 @@ function sec_token_login_outcome($db, array $body, array $token_options): array 
 			return $refuse(403, "email_not_verified", "Verify your email address first: the link was sent to it when the account was created.");
 		}
 
-		$totp_active = $user_account["totp_state"] == TOTP_STATE_ACTIVE;
+		$totp_active = sec_totp_active($user_account);
 		$code = $body["code"] ?? "";
 		if (!is_string($code) && !is_int($code)) $code = "";
 		if ($totp_active && $account_locked) return $locked();

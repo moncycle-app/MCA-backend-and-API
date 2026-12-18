@@ -6,8 +6,8 @@
 -- statement that rewrites a table is atomic): a second run finishes what the first one left. v15_to_v16.php has done what is not
 -- in this file (the table renames, the foreign keys dropped, the orphan rows deleted, the FertilityCare columns).
 
--- Every mail used to be in French, and the language was stored only: an account still on the default (EN) or with none chose no other
--- language, so it keeps getting French; one that picked another language keeps it.
+-- v15 mailed in French whatever the language stored: an account on the default (EN) or with none chose no other language, so it keeps
+-- getting French; one that picked another language keeps it.
 UPDATE `user_account` SET `language` = 'FR' WHERE `language` IN ('EN', '');
 
 -- Every id is a BIGINT UNSIGNED: an id is never given twice, so MEDIUMINT (16.7 million days, all accounts together) would run out. Changing the
@@ -133,7 +133,7 @@ ALTER TABLE `day_timeline`
 DROP IF EXISTS `fc_score`,
 ALGORITHM=INSTANT;
 
--- union_sex is English now (a rename, same type and place; INSTANT; IF EXISTS makes a second run harmless).
+-- union_sex becomes intercourse (a rename, same type and place; INSTANT; IF EXISTS makes a second run harmless).
 ALTER TABLE `day_timeline`
 CHANGE IF EXISTS `union_sex` `intercourse` tinyint(1) unsigned DEFAULT NULL,
 ALGORITHM=INSTANT;
@@ -165,11 +165,6 @@ ALTER TABLE `cycle`
 ADD CONSTRAINT `fk_cycle_user_account` FOREIGN KEY (`no_user_account`) REFERENCES `user_account` (`no_user_account`) ON DELETE CASCADE,
 ADD CONSTRAINT `fk_cycle_day_timeline` FOREIGN KEY (`no_day`) REFERENCES `day_timeline` (`no_day`) ON DELETE CASCADE,
 ALGORITHM=COPY, LOCK=SHARED;
-
--- A cycle has no title: a database migrated by an earlier 16dev build has the column, which goes.
-ALTER TABLE `cycle`
-DROP COLUMN IF EXISTS `title`,
-ALGORITHM=INSTANT;
 
 -- One cycle per day flagged cycle_1st_day, with the account's method of today as its type (no earlier one was kept) and the day's moments.
 -- The flag is dropped just below: once it is gone the copy was done; a second run before that copies only the days not copied yet.

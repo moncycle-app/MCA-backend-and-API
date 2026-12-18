@@ -33,7 +33,7 @@ $step = $path[0] ?? "";
 if (!in_array($step, ["", "confirm", "disable"], true)) http_exit_not_found();
 if (http_method() !== 'POST') http_exit_method_not_allowed(["POST"]);
 
-$is_active = $user_account["totp_state"] == TOTP_STATE_ACTIVE;
+$is_active = sec_totp_active($user_account);
 $issues = [];
 input_query([], $issues);
 

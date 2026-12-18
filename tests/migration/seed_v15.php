@@ -1,0 +1,56 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The v15 database tests/migration/check.sh migrates: `$schema` (v15's schema.sql, from its git tag) is defined before this file, which empties the
+// test database, loads it and adds rows that hurt: the two old demo accounts, real accounts with days under and over id 10000, mixed settings, a list
+// of notification addresses longer than 255 characters, FertilityCare notes of every shape (and two no code explains), labels with `%` and `_`, and
+// orphans the v16 foreign keys refuse (a day, a session, a label and links with no owner). Refuses any database whose name does not start with test_.
+require "/var/www/html/config.php";
+require "/var/www/html/lib/db_ops.php";
+$db = db_ops_connect([PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+if (!str_starts_with(strval($db->query("SELECT DATABASE()")->fetchColumn()), "test_")) exit("seed_v15: not a test_* database: refused\n");
+
+$db->exec("SET FOREIGN_KEY_CHECKS = 0");
+foreach ($db->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN) as $table) $db->exec("DROP TABLE `$table`");
+$db->exec("SET FOREIGN_KEY_CHECKS = 1");
+db_ops_exec_script($db, $schema);
+
+$hash = '$2y$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234';
+$account = $db->prepare("INSERT INTO user_account (no_user_account, name, nfp_method, age, login_email, notification_emails, password, language, totp_state, totp_secret, timeline_asc, auto_mail_export, research, email_verified_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())");
+$long = implode(";", array_map(fn($i) => "someone-with-a-long-address-$i@example-domain-number-$i.org", range(1, 16)));   // 1000 characters
+$account->execute([2, "demo", 1, 1990, "demo.bl@moncycle.app", null, $hash, "FR", null, null, 1, 0, 0]);
+$account->execute([3, "demo", 3, 1990, "demo.fc@moncycle.app", null, $hash, "EN", null, null, 1, 0, 0]);
+$account->execute([21, "Real_%One", 4, 1985, "real.one@example.org", $long, $hash, "EN", 2, "JBSWY3DPEHPK3PXP", 0, 1, 1]);
+$account->execute([22, "Real Two", 3, 1992, "real.two@example.org", "a@b.org;c@d.org", $hash, "", null, null, 1, 1, 0]);
+$account->execute([23, "Real Three", 1, 1992, "real.three@example.org", "", $hash, "FR", 1, null, 1, 0, 0]);
+
+$day = $db->prepare("INSERT INTO day_timeline (no_day, no_user_account, date_obs, day_not_observed, fc_score, fc_arrow, stamp, temperature, is_peak, union_sex, cycle_1st_day, observation_paused, comment) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)");
+foreach ([[1, 2, "2026-01-01"], [2, 2, "2026-01-02"], [1001, 3, "2026-01-01"]] as [$id, $owner, $date]) {
+    $day->execute([$id, $owner, $date, null, null, null, "R", null, null, null, $id === 1 ? 1 : null, null, "demo"]);
+}
+$notes = ["H", "VLB", "MB", "6C/K", "10DL KL X2", "12KL", "LAP", "RAP 2W", "BL", "B", "8PY X3 AD", "0", "", "weird !! text"];
+$no_day = 5;
+foreach ($notes as $i => $note) {
+    $day->execute([$no_day++, 21, date("Y-m-d", strtotime("2026-02-01 +$i day")), null, $note === "" ? null : $note, null, "G", 36.55, null, $i % 2,
+        $i === 0 || $i === 7 ? 1 : null, $i === 12 ? 1 : null, $i % 3 ? "c%_$i" : str_repeat("é", 250)]);
+}
+$day->execute([50000, 22, "2026-03-01", 1, null, "↑", "Y", null, 1, null, 1, null, null]);
+$day->execute([50001, 22, "2026-03-02", null, "H", null, "BB", null, null, null, null, 1, "x"]);
+$day->execute([9998, 23, "2026-04-01", null, null, null, "", null, null, null, 1, null, null]);   // a real account, just under the demo range
+$day->execute([60000, 23, "2026-04-02", null, null, null, "R", null, null, null, null, null, null]);
+
+$label = $db->prepare("INSERT INTO description (no_description, no_user_account, name, type) VALUES (?,?,?,?)");
+foreach ([[1, 2, "demo label", 1], [60, 21, "100% sure_", 2], [61, 21, "undefined", 0], [62, 22, "x", 1], [63, null, "orphan label", 1]] as $row) $label->execute($row);
+$link = $db->prepare("INSERT INTO link_day_timeline_description (no_day, no_description) VALUES (?,?)");
+foreach ([[1, 1], [5, 60], [6, 60], [6, 61], [50000, 62], [9998, 62]] as $row) $link->execute($row);
+
+$db->exec("SET FOREIGN_KEY_CHECKS = 0");
+$db->exec("INSERT INTO day_timeline (no_day, no_user_account, date_obs, stamp) VALUES (70000, 999, '2026-05-01', 'R')");
+$db->exec("INSERT INTO link_day_timeline_description (no_day, no_description) VALUES (70000, 60), (5, 9999), (88888, 60)");
+$db->exec("INSERT INTO auth_token (no_user_account, name, scope, expire, auth_token_str, auth_token_prefix) VALUES (999, 'ghost', 2, 0, '" . str_repeat("f", 64) . "', 'ghost')");
+$db->exec("SET FOREIGN_KEY_CHECKS = 1");
+$db->exec("INSERT INTO auth_token (no_user_account, name, scope, expire, auth_token_str, auth_token_prefix) VALUES (21, 'laptop', 2, 0, '" . str_repeat("a", 64) . "', 'aaaaa'), (22, 'phone', 1, 1, '" . str_repeat("b", 64) . "', 'bbbbb')");
+$db->exec("INSERT INTO login_attempt_ip (ip_address) VALUES ('1.2.3.4'), ('5.6.7.8')");
+
+foreach (["user_account", "day_timeline", "description", "link_day_timeline_description", "auth_token"] as $table) {
+    echo "  v15 $table: ", $db->query("SELECT COUNT(*) FROM `$table`")->fetchColumn(), " rows\n";
+}

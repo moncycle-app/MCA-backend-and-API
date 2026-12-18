@@ -18,7 +18,7 @@ declare(strict_types=1);
 // The FertilityCare chart (nfp_method 3 and 4): a grid, A3 landscape, in mm. A row per cycle, DOC_FC_DAYS_PER_ROW days wide (a longer
 // cycle carries on in the next row); a day is a column of cells: stamp, baby, peak, date, bleeding, mucus, other (arrow, pain, union),
 // [temperature,] comment. That grid was set with FertilityCare: its rows and cells stay as they are. The page title is the mucus chart's, and so
-// are the stamps' colours and the baby. The words are in the language of the account. A cycle's title and comment are written in a box over the
+// are the stamps' colours and the baby. The words are in the language of the account. A cycle's comment is written in a box over the
 // empty cells after its last day, when there are DOC_FC_NOTE_MIN_CELLS of them at least: the grid has no other room.
 
 require_once __DIR__ . "/user_account.php";

@@ -131,6 +131,11 @@ function sec_totp_state_name(mixed $state): string {
 	return is_int($state) ? TOTP_STATE_NAMES[$state] ?? "unknown" : "unknown";
 }
 
+// Does the account's sign-in ask for a code? $user_account: a row that has the state joined (no row of the setting is not active).
+function sec_totp_active(array $user_account): bool {
+	return intval($user_account["totp_state"] ?? TOTP_STATE_NEVER_USED) === TOTP_STATE_ACTIVE;
+}
+
 // A new secret, stored in state "init", with what an authenticator app needs to add it.
 function sec_totp_begin($db, array $user_account): array {
 	$totp = TOTP::generate();
