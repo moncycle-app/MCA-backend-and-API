@@ -50,6 +50,17 @@ class Result(unittest.TestResult):
         super().addError(test, err)
         self.lines.append("      ERR  " + test.id().split(".", 1)[1])
 
+    def addSubTest(self, test, subtest, err):
+        # a test whose failures are all in subtests gets neither addFailure nor addSuccess: its line is written at its first one
+        super().addSubTest(test, subtest, err)
+        line = "      FAIL " + test.id().split(".", 1)[1]
+        if err is not None and line not in self.lines:
+            self.lines.append(line)
+
+    def failed_tests(self):
+        """The tests that failed, each once however many of its subtests did."""
+        return {getattr(failing, "test_case", failing).id() for failing, _ in self.failures + self.errors}
+
 
 def tests_of(suite):
     for item in suite:
@@ -96,7 +107,7 @@ with ThreadPoolExecutor(JOBS) as pool:
 for name in files:
     mine = [outcome for owner, outcome in outcomes if owner == name]
     seconds = sum(took for _, took in mine)
-    bad = sum(len(result.failures) + len(result.errors) for result, _ in mine)
+    bad = sum(len(result.failed_tests()) for result, _ in mine)
     total, failed = total + len(tests_by_file[name]), failed + bad
     print("%-4s %-28s %3d tests  %.1fs" % ("FAIL" if bad else "ok", name, len(tests_by_file[name]), seconds))
     if verbose:

@@ -7,10 +7,14 @@ named test_*, with a dead SMTP port, and offers the fixtures of tests/support/ro
 import json
 import os
 import random
+import re
 import string
 import unittest
 import urllib.error
 import urllib.request
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "www_data")
+SPEC = open(os.path.join(ROOT, "api", "moncycle_app_open_api.yaml"), encoding="utf-8").read()   # the contract
 
 BASE = os.environ.get("MONCYCLE_TEST_URL", "http://127.0.0.1:8190").rstrip("/")
 # A second server on the same database with COOKIE_HOST_PREFIX on (tests/run.sh starts it); None on a server of your own.
@@ -92,6 +96,23 @@ def unique(prefix="t"):
     return prefix + "".join(random.choices(string.ascii_lowercase + string.digits, k=10))
 
 
+def contract_operations():
+    """[(verb, path, operationId, public)] from the `paths:` section of the contract, read as text (no YAML library needed). public: the
+    operation says `security: []`; the others take the file's global security, a token or the session cookie. operationId is None when missing."""
+    paths = SPEC[SPEC.index("\npaths:\n"):SPEC.index("\ncomponents:\n")]
+    found, path = [], None
+    for line in paths.splitlines():
+        if m := re.match(r"^  (/\S*):\s*$", line):
+            path = m.group(1)
+        elif m := re.match(r"^    (get|post|delete|put|patch):\s*$", line):
+            found.append([m.group(1).upper(), path, None, False])
+        elif m := re.match(r"^      operationId:\s*(\S+)", line):
+            found[-1][2] = m.group(1)
+        elif re.match(r"^      security:\s*\[\]\s*$", line):
+            found[-1][3] = True
+    return [tuple(op) for op in found]
+
+
 class Account:
     """A verified account with a read-write token. method: 1-4 (see `method` in the contract: 1 and 2 cervical mucus,
     3 FertilityCare, 4 FertilityCare + temperature)."""
@@ -121,6 +142,15 @@ class Account:
     def sign_in(self, **extra):
         """POST /token with this account's address and password."""
         return request("POST", "token", dict({"email": self.email, "password": self.password}, **extra), ip=self.ip)
+
+
+def totp_on():
+    """An account with two-factor on, and its secret."""
+    a = Account()
+    secret = a.post("totp").data["initSecret"]
+    code = fixture("totp", secret=secret)["code"]
+    assert a.post("totp/confirm", {"code": code, "password": a.password}).status == 200
+    return a, secret
 
 
 class ApiTest(unittest.TestCase):

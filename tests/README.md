@@ -3,7 +3,7 @@
 Regression tests for the HTTP API: they call a running server and check what it answers, against the contract
 (`www_data/api/moncycle_app_open_api.yaml`). They do not look inside the code, so a refactor that keeps the contract keeps them green.
 
-About 290 tests, 5 seconds, standard library only. The tests run side by side (10 at a time: `MONCYCLE_TEST_JOBS`): each makes its own accounts and shares nothing
+About 325 tests, 6 seconds, standard library only. The tests run side by side (10 at a time: `MONCYCLE_TEST_JOBS`): each makes its own accounts and shares nothing
 with the others, except a class that sets itself up once (`setUpClass`), which stays in one piece. A test that needs the server's state to be as it found it does not belong here.
 
 ## Run them
@@ -56,6 +56,7 @@ SMTP (`SMTP_URL=smtps://tests%40moncycle.test@127.0.0.1:1`), the default passwor
 | `api/test_files.py` | exports (CSV, PDF, NFP; each cycle in its own type), NFP import (dry run, override, refusals, the cycles it makes, changes and deletes), raw data export |
 | `api/test_thermal_average.py` | the thermal average line: its rule (fixture `thermal_average`) and what the mucus PDF draws (fixture `mucus_chart`: the scale and each cycle's line) |
 | `api/test_contract.py` | the OpenAPI file against the server: every route and verb, every endpoint documented |
+| `api/test_security.py` | each promise on every operation of the contract at once: nothing without a live credential (none, forged, logged out, revoked, expired, idle, disabled or deleted account), a token reaches its own account only (ids, dates, names, answers, import, address change), a read-only token writes nothing, no write from a foreign page (sign-in included), and the sign-up, mail links, lock and two-factor flows; every refusal also leaves the account as it was |
 | `api/moncycle.py` | what the tests share: HTTP client, `Account`, assertions |
 | `support/router.php` | the test server's router: Apache's MultiViews, and the fixtures under `/_test/` |
 | `support/reset_db.php` | empties the `test_*` database before `db_init.php` rebuilds it |
@@ -81,11 +82,13 @@ def test_a_new_day_is_201_with_its_address_then_a_replacement_is_200(self):
 - `assertError(r, status, code)` and `assertIssues(r, "field", ...)` check the failure envelope of the contract.
 - Fixtures the API cannot give (`moncycle.py`): `fixture("email_token", ...)` is the link a mail would have held,
   `fixture("totp", secret=...)` the current one-time code, `fixture("captcha", ...)` an answerable captcha, `sql("SELECT ...", params)` a read
-  (or an `UPDATE`) of the test database.
+  (or an `UPDATE`) of the test database. `totp_on()` is an account with two-factor on, and its secret.
+- `contract_operations()` lists the operations of the contract, `(verb, path, operationId, public)`: a test that loops over it covers a
+  new operation as soon as it is documented.
 - Every test makes its own accounts and never depends on another test or on the order, so the files run side by side.
 - Each client call has a random public `X-Forwarded-For`: the sign-in throttling is per address, and one test failing sign-ins
   must not lock out the others.
 - A new endpoint or a changed contract: change `www_data/api/moncycle_app_open_api.yaml` first, then add the tests; `test_contract.py` fails
-  until the file and the endpoint files agree.
+  until the file and the endpoint files agree, and `test_security.py` until `calls()` there says how the owner of an account calls the new operation.
 - A test records what the contract says or what the server must keep doing, not an accident. If you meet a behaviour that looks
   wrong, do not write a test that fixes it in place: report it.

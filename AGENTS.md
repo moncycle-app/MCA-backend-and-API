@@ -147,7 +147,7 @@ Read the real schema (`SHOW CREATE TABLE`, `SHOW INDEX`) before writing a query.
 
 ## Running and checking a change
 
-`tests/run.sh` (about 290 tests in 5 seconds, needs Docker and Python 3, own throwaway server and database) and `tests/static_checks.sh` (syntax, layout rules). Run both after any change to `lib/`, `api/v3/`, `script/` or `constants.php`.
+`tests/run.sh` (about 325 tests in 6 seconds, needs Docker and Python 3, own throwaway server and database) and `tests/static_checks.sh` (syntax, layout rules). Run both after any change to `lib/`, `api/v3/`, `script/` or `constants.php`.
 A new endpoint, field or rule gets its tests in `tests/api/`, in the style of the neighbours (one behaviour per test, named as a sentence). See [tests/README.md](tests/README.md).
 A change to a migration or to `schema.sql` is checked with `tests/migration/check.sh` (a new release adds its `seed_vN.php`).
 

@@ -7,22 +7,10 @@ import re
 
 from moncycle import *
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "www_data")
-SPEC = open(os.path.join(ROOT, "api", "moncycle_app_open_api.yaml"), encoding="utf-8").read()
-
 
 def documented_operations():
     """[(verb, path, operationId)] from the `paths:` section."""
-    paths = SPEC[SPEC.index("\npaths:\n"):SPEC.index("\ncomponents:\n")]
-    found, path, verb = [], None, None
-    for line in paths.splitlines():
-        if m := re.match(r"^  (/\S*):\s*$", line):
-            path = m.group(1)
-        elif m := re.match(r"^    (get|post|delete|put|patch):\s*$", line):
-            verb = m.group(1)
-        elif m := re.match(r"^      operationId:\s*(\S+)", line):
-            found.append((verb.upper(), path, m.group(1)))
-    return found
+    return [(verb, path, op) for verb, path, op, _ in contract_operations()]
 
 
 def plain_values_that_are_not_yaml():
@@ -57,6 +45,7 @@ class Contract(ApiTest):
 
     def test_every_operation_has_its_own_operation_id(self):
         ids = [o[2] for o in documented_operations()]
+        self.assertNotIn(None, ids)
         self.assertEqual(len(ids), len(set(ids)))
 
     def test_every_documented_route_exists_and_takes_its_verb(self):

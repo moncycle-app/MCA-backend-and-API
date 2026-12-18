@@ -3,15 +3,6 @@
 from moncycle import *
 
 
-def totp_on():
-    """An account with two-factor on, and its secret."""
-    a = Account()
-    secret = a.post("totp").data["initSecret"]
-    code = fixture("totp", secret=secret)["code"]
-    assert a.post("totp/confirm", {"code": code, "password": a.password}).status == 200
-    return a, secret
-
-
 class Totp(ApiTest):
     def test_setup_gives_a_secret_a_link_and_a_qr_code(self):
         a = Account()
