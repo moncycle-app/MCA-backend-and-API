@@ -701,6 +701,7 @@ paths:
         | `temperatureTracking` | boolean | No | `true` for symptothermal methods: also record basal body temperature. Default `false`. |
         | `discoveredComment` | string (max 255) | No | How the user found the app. |
         | `okForResearch` | boolean | No | Consent to share anonymous data with research. Default `false`. |
+        | `autoMailExport` | boolean | No | Mail the export of each finished cycle to the login address, as a backup. Default `false`. |
       security: []
       requestBody:
         required: true
@@ -760,6 +761,10 @@ paths:
                   type: boolean
                   default: false
                   description: Consent to share anonymous data with research. Can be changed later (`research` in `POST /account`).
+                autoMailExport:
+                  type: boolean
+                  default: false
+                  description: Mail the export of each finished cycle (PDF, CSV and NFP file) to the login address, as a backup. Off unless the user asks for it. Can be changed later (`autoMailExport` in `POST /account`). Ignored when the address already has an account.
                 termsAccepted:
                   type: boolean
                   description: "Must be `true`: the user accepts the terms of service (`termsOfServiceUrl` in `GET /server_info`). `false` is refused with the issue `terms_not_accepted`."

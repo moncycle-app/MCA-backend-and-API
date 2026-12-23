@@ -44,6 +44,23 @@ class Register(ApiTest):
         self.assertEqual(sql("SELECT password FROM user_account WHERE login_email = ?", a.email), before)
         self.assertStatus(a.sign_in(), 201)
 
+    def test_the_cycle_export_by_mail_is_off_unless_asked_for_at_registration(self):
+        for extra, stored in (({}, []), ({"autoMailExport": None}, []), ({"autoMailExport": True}, [1]), ({"autoMailExport": False}, [0])):
+            email, ip = unique("reg.") + "@example.invalid", random_ip()
+            self.assertStatus(request("POST", "register", register_body(email, ip, **extra), ip=ip), 202)
+            rows = sql("SELECT value_int AS v FROM user_setting WHERE no_user_account = ? AND name = 'auto_mail_export'", account_row(email)[0]["id"])
+            self.assertEqual([int(r["v"]) for r in rows], stored, extra)
+
+    def test_the_cycle_export_by_mail_must_be_a_boolean(self):
+        email, ip = unique("reg.") + "@example.invalid", random_ip()
+        self.assertIssues(request("POST", "register", register_body(email, ip, autoMailExport="yes"), ip=ip), "autoMailExport")
+        self.assertEqual(account_row(email), [])
+
+    def test_registering_an_existing_address_does_not_turn_on_its_cycle_export(self):
+        a = Account()
+        self.assertStatus(request("POST", "register", register_body(a.email, a.ip, autoMailExport=True), ip=a.ip), 202)
+        self.assertEqual(a.get("account").data["settings"]["autoMailExport"], {"value": False, "isSet": False, "default": False})
+
     def test_the_terms_must_be_accepted(self):
         email, ip = unique("reg.") + "@example.invalid", random_ip()
         self.assertIssues(request("POST", "register", register_body(email, ip, termsAccepted=False), ip=ip), "termsAccepted")

@@ -102,7 +102,8 @@ function user_account_notification_emails_parse(mixed $value): ?string {
 
 // A new address gets an account that cannot be used until the address is proved, and the link that proves it. An address that has an
 // account (proved or not) is left exactly as it is, and its owner gets a link to choose a new password: nothing a stranger types reaches
-// an account, and the answer is the same either way. $new: nickname, email, password, birth_year, nfp_method, comment, research, language.
+// an account, and the answer is the same either way. $new: nickname, email, password, birth_year, nfp_method, comment, research, language,
+// settings (what user_setting_check_body() answered).
 // Answers ["captcha" => verdict, "account" => [no_user_account, name, login_email, language] or null, "token" => for the mail or null,
 // "created" => bool]; the mail is the caller's, once this has committed. The captcha is checked first (a refused one costs no hash),
 // and again under the lock of an existing account: of requests that come together with one captcha, one mail.
@@ -123,6 +124,7 @@ function user_account_register($db, array $new, mixed $captcha_token, mixed $cap
 			if (is_null($existing)) {
 				$no_user_account = db_querie_insert_user_account($db, $new["nickname"], $new["nfp_method"], $new["birth_year"], $new["email"], $password_hash, $new["comment"], $new["research"], $new["language"]);
 				if (is_null($no_user_account)) return null;   // taken since the read
+				user_setting_save($db, intval($no_user_account), $new["settings"]);
 
 				log_context(["uid" => intval($no_user_account)]);
 				log_event("account.registered", ["nfp" => $new["nfp_method"]]);

@@ -80,7 +80,7 @@ Start with the introduction of [`moncycle_app_open_api.yaml`](../www_data/api/mo
   (`no_description` is `no_day_description`).
 - The API is served under `/api/v3/`; `/api/v2/` answers 404. The proxy, the health check and the web app must use the new address.
   `GET /account` changes shape: see the YAML.
-- `autoMailExport` (`auto_mail_export`) now defaults to **off**: an account without a row gets no cycle export by mail. Migrated accounts keep their stored value; accounts created from now on start with no mail.
+- `autoMailExport` (`auto_mail_export`) now defaults to **off**: an account without a row gets no cycle export by mail. Migrated accounts keep their stored value; accounts created from now on start with no mail, unless `POST /register` sends `autoMailExport: true` (optional).
 - **PHP 8.5.** The image is built on it; without Docker, install it first (`composer install` refuses an older one).
 - **The database and the mail server are one string each**, and the old settings are not read any more:
 
