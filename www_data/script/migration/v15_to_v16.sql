@@ -195,6 +195,29 @@ ALGORITHM=INSTANT;
 -- nothing new, so no sync sends it again.
 DELETE FROM `user_account` WHERE `no_user_account` IN (2, 3) AND `login_email` IN ('demo.bl@moncycle.app', 'demo.fc@moncycle.app');
 
+-- The account ids under 100 are the demo accounts' too (the counter starts at 100): a real account that sits there moves above every
+-- id in use, with every row that names it, in one transaction. Its sessions and links stay good; its `userId`, as the API and the NFP
+-- file tell it, changes. A second run moves nothing.
+BEGIN NOT ATOMIC
+  DECLARE `account_shift` bigint(20) unsigned;
+  IF EXISTS (SELECT 1 FROM `user_account` WHERE `no_user_account` < 100 AND `no_user_account` NOT IN (2, 3)) THEN
+    SET `account_shift` = GREATEST(100, (SELECT MAX(`no_user_account`) FROM `user_account`) + 1);
+    SET foreign_key_checks = 0;
+    START TRANSACTION;
+    UPDATE `user_setting` SET `no_user_account` = `no_user_account` + `account_shift`, `last_write_db` = `last_write_db` WHERE `no_user_account` < 100 AND `no_user_account` NOT IN (2, 3);
+    UPDATE `day_timeline` SET `no_user_account` = `no_user_account` + `account_shift`, `last_write_db` = `last_write_db` WHERE `no_user_account` < 100 AND `no_user_account` NOT IN (2, 3);
+    UPDATE `cycle` SET `no_user_account` = `no_user_account` + `account_shift`, `last_write_db` = `last_write_db` WHERE `no_user_account` < 100 AND `no_user_account` NOT IN (2, 3);
+    UPDATE `auth_token` SET `no_user_account` = `no_user_account` + `account_shift`, `last_write_db` = `last_write_db` WHERE `no_user_account` < 100 AND `no_user_account` NOT IN (2, 3);
+    UPDATE `day_description` SET `no_user_account` = `no_user_account` + `account_shift`, `last_write_db` = `last_write_db` WHERE `no_user_account` < 100 AND `no_user_account` NOT IN (2, 3);
+    UPDATE `user_account` SET `no_user_account` = `no_user_account` + `account_shift`, `last_write_db` = `last_write_db` WHERE `no_user_account` < 100 AND `no_user_account` NOT IN (2, 3);
+    COMMIT;
+    SET foreign_key_checks = 1;
+  END IF;
+END;
+
+-- An UPDATE does not move the counter: this puts it past the ids just given, 100 at least.
+ALTER TABLE `user_account` AUTO_INCREMENT = 100, ALGORITHM=INPLACE, LOCK=NONE;
+
 BEGIN NOT ATOMIC
   DECLARE `id_shift` bigint(20) unsigned;
   IF EXISTS (SELECT 1 FROM `day_timeline` WHERE `no_day` < 10000 AND `no_user_account` NOT IN (2, 3)) THEN

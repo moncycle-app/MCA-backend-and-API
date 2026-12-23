@@ -78,8 +78,8 @@ try {
             ADD IF NOT EXISTS `fc_number_observations` set('X1','X2','X3','AD') COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_mucus_observation`,
             ADD IF NOT EXISTS `fc_pain` set('AP','RAP','LAP') COLLATE utf8mb4_bin DEFAULT NULL AFTER `fc_number_observations`,
             ALGORITHM=INSTANT");
-        // The note of a day: 512 characters instead of 256, now and not in the .sql: a FertilityCare note that no code explains is added to
-        // the comment below (a varchar that grows within the same length prefix, so INSTANT is not available but INPLACE does not copy the table).
+        // The note of a day: 512 characters instead of 256, now and not in the .sql: what a FertilityCare note holds outside the notation is
+        // added to the comment below (a varchar that grows within the same length prefix, so INSTANT is not available but INPLACE does not copy the table).
         $db->exec("ALTER TABLE `day_timeline` MODIFY `comment` varchar(512) COLLATE utf8mb4_bin DEFAULT NULL, ALGORITHM=INPLACE, LOCK=NONE");
         upgrade_say("day_timeline: FertilityCare columns added, comment widened to 512 characters");
     }
@@ -124,7 +124,7 @@ try {
         $fc_split = upgrade_split_fc_score($db);
         $line = $fc_split["read"] . " FertilityCare notes split in columns";
         if ($fc_split["unexplained"] !== []) {
-            $line .= "; " . count($fc_split["unexplained"]) . " held a part that is no code, and the whole note was added to the day's comment"
+            $line .= "; " . count($fc_split["unexplained"]) . " held something outside the notation, added to the day's comment"
                 . ($fc_split["appended"] < count($fc_split["unexplained"]) ? " (" . $fc_split["appended"] . " now, the others by an earlier run)" : "")
                 . " (days " . upgrade_list($fc_split["unexplained"]) . ")";
         }

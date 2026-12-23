@@ -22,6 +22,9 @@ def account_row(email):
 
 
 class Register(ApiTest):
+    def test_the_account_ids_under_100_are_kept_for_the_demo_accounts(self):
+        self.assertGreaterEqual(Account().id, 100)
+
     def test_a_new_address_gets_an_account_that_cannot_sign_in_until_the_link_is_used(self):
         email, ip = unique("reg.") + "@example.invalid", random_ip()
         self.assertStatus(request("POST", "register", register_body(email.upper(), ip), ip=ip), 202)   # stored in lower case

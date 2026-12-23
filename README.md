@@ -227,7 +227,8 @@ sign-in page has one demo button that picks the account of the page's language (
 (ending yesterday) in cycles of the three types: its three latest cycles are of three types (the one in progress symptomatic with the temperature, the one before symptomatic, the one before that FertilityCare), the older ones keep alternating the same three. They are
 made by [`demo.sql`](www_data/script/db/demo.sql), which `python3 tools/gen_demo.py > www_data/script/db/demo.sql` writes: the ids of its days
 are given (French 1-500, English 1001-1500), not counted, because the first 10000 ids of `day_timeline` are the demo's (`schema.sql` starts the
-counter at 10000; 2001-9999 wait for other languages). `DEMO_ENABLED` (off by default) is their switch:
+counter at 10000; 2001-9999 wait for other languages). The account ids under 100 are theirs too: real accounts start at 100.
+`DEMO_ENABLED` (off by default) is their switch:
 
 - **On.** They can sign in. Every hour `script/demo_reset.php` deletes and recreates both accounts, with days dated from the day of
   the run: whatever a visitor wrote is gone and **a visitor is signed out at the next hour**. The Docker image schedules it unless

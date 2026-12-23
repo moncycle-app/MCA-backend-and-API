@@ -110,8 +110,9 @@ const ACCOUNT_LANGUAGES = ["EN", "FR", "ES", "DE", "IT", "PL", "PT"];   // user_
 const ACCOUNT_DEFAULT_LANGUAGE = "EN";   // user_account.language of an account that did not say
 const SERVER_MESSAGE_MAX_CHARS = 500;   // the longest "important information" of the server, per language (SERVER_MESSAGES of the config)
 // The public demo accounts, one a language (script/db/demo.sql): never reminded, warned or erased, left out of the statistics. DEMO_ENABLED
-// (config) decides whether they can sign in and whether script/demo_reset.php puts them back every hour. The first 10000 ids of day_timeline
-// are theirs too (a range of 1000 each: 1-1000 the French one, 1001-2000 the English one, the rest for other languages): schema.sql starts the counter at 10000.
+// (config) decides whether they can sign in and whether script/demo_reset.php puts them back every hour. The account ids under 100 are
+// theirs (schema.sql starts the counter at 100), and so are the first 10000 ids of day_timeline (a range of 1000 each: 1-1000 the French one,
+// 1001-2000 the English one, the rest for other languages; the counter starts at 10000).
 const ACCOUNT_DEMO_ID_FR = 2;
 const ACCOUNT_DEMO_ID_EN = 3;
 const ACCOUNT_DEMO_IDS = [ACCOUNT_DEMO_ID_FR, ACCOUNT_DEMO_ID_EN];
@@ -249,7 +250,7 @@ const UPGRADE_UNVERSIONED_VERSION = 14;
 // Name of the server lock that lets one instance at a time upgrade the database, and how long another waits for it.
 const UPGRADE_LOCK_NAME = "moncycle_upgrade";
 const UPGRADE_LOCK_WAIT_SECONDS = 600;
-// What the migration from v15 puts before a FertilityCare note it could not read whole, in the day's comment (what a user reads: French).
+// What the migration from v15 puts before what a FertilityCare note held outside the notation, in the day's comment (what a user reads: French).
 const UPGRADE_FC_SCORE_COMMENT = "Note FC d'origine : ";
 // How many items (account or day numbers) a line of a migration's output names before it says "(+N more)": the log stays short whatever the data.
 const UPGRADE_LIST_MAX = 8;

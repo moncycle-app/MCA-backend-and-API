@@ -60,6 +60,12 @@ upgrade > "$WORK/run1.txt" 2>&1 || { tail -20 "$WORK/run1.txt"; echo "FAIL: the 
 grep -E "rows (before|after)|deleted|split|DONE|cut to" "$WORK/run1.txt" | cut -c1-240
 dump schema > "$WORK/schema_migrated.txt"
 dump data > "$WORK/data_1.txt"
+status=0
+# a seed that knows what its rows must become checks them when asked to (CHECK_ROWS)
+if grep -q CHECK_ROWS "$SEED"; then
+	echo "== rows against what the seed expects"
+	{ echo '<?php'; tail -n +2 "$SEED"; } | docker exec -i -e "DB_DSN=$DSN" -e CHECK_ROWS=1 "$C" php -d open_basedir= || status=1
+fi
 
 echo "== second run (the version set back to $OLD_VERSION)"
 in_php <<EOF
@@ -70,10 +76,10 @@ EOF
 upgrade > "$WORK/run2.txt" 2>&1 || { tail -20 "$WORK/run2.txt"; echo "FAIL: the second run failed" >&2; exit 1; }
 dump data > "$WORK/data_2.txt"
 dump schema > "$WORK/schema_2.txt"
-status=0
-diff "$WORK/schema_migrated.txt" "$WORK/schema_2.txt" > "$WORK/d.txt" || { echo "FAIL: the second run changed the schema"; head -20 "$WORK/d.txt"; status=1; }
-diff "$WORK/data_1.txt" "$WORK/data_2.txt" > "$WORK/d.txt" || { echo "FAIL: the second run changed the rows"; head -20 "$WORK/d.txt"; status=1; }
-[ $status != 0 ] || echo "ok: nothing changed"
+same=1
+diff "$WORK/schema_migrated.txt" "$WORK/schema_2.txt" > "$WORK/d.txt" || { echo "FAIL: the second run changed the schema"; head -20 "$WORK/d.txt"; same=0; status=1; }
+diff "$WORK/data_1.txt" "$WORK/data_2.txt" > "$WORK/d.txt" || { echo "FAIL: the second run changed the rows"; head -20 "$WORK/d.txt"; same=0; status=1; }
+[ $same = 0 ] || echo "ok: nothing changed"
 
 echo "== schema of the migrated database against schema.sql"
 in_php <<'EOF'

@@ -30,7 +30,7 @@ CREATE TABLE `user_account` (
   UNIQUE KEY `email_token_hash` (`email_token_hash`),
   KEY `inscription_date` (`inscription_date`),
   KEY `email_verified_at_inscription_date` (`email_verified_at`,`inscription_date`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+) ENGINE=InnoDB AUTO_INCREMENT=100 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE `user_setting` (
   `no_user_setting` bigint(20) unsigned NOT NULL AUTO_INCREMENT,

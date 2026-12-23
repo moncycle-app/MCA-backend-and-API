@@ -92,8 +92,15 @@ Start with the introduction of [`moncycle_app_open_api.yaml`](../www_data/api/mo
   `DB_PASSWORD_FILE` and `SMTP_PASSWORD_FILE` do not change, nor do the secret files. A container started with the old settings has no database:
   it stops at `db_init` with "the setting DB_DSN is empty". `CREATION_COMPTE` and `CONNEXION_COMPTE` are gone: use `REGISTRATION_ENABLED`
   and `LOGIN_ENABLED`.
+- **The FertilityCare note is split into a column per part** (`day_timeline.fc_score` is dropped). The note is cut at its spaces and a word goes
+  to the parts only when the whole of it reads as codes of the notation ("8KL", "C/K", "X2"). Anything else ("12KL", "H+", words of the user's)
+  is added under the day's comment, after "Note FC d'origine : ", and the day is sent again by the next sync. A lone letter or number in the middle
+  of a sentence ("à 6 h") stays with it. The migration says how many days are concerned.
 - **Every id becomes a `BIGINT UNSIGNED`.** That rewrites the tables: `day_timeline` took about a minute for 7 million days (on a laptop, time it on
   your copy, step 1), and writes wait meanwhile. Stay in maintenance. The disk needs room for a second copy of each table during the rewrite.
+- **Account ids under 100 are kept for the demo accounts**, and new accounts start at 100. A real account under 100 moves after the last id
+  in use, with its days, cycles, labels, settings and sessions: nobody is signed out. Its `userId` (API, and `identifier` of the NFP file)
+  changes, so a client that keeps data by `userId` takes it for another account, and log lines from before name it by its old id.
 - **New keys** make the reads of a sync and of the cron answer from an index. For 7.4 million days, the 15-year account: a sync's list of written dates went from 200 ms to 0.07 ms,
   its cycles from 160 ms to 0.09 ms, the cron's list of inactive accounts from 110 s to 2 s. They cost disk (the keys of `day_timeline` went from 343 MB to 1.1 GB, ids included) and
   about 10 % on a write of a day.
@@ -112,8 +119,8 @@ Start with the introduction of [`moncycle_app_open_api.yaml`](../www_data/api/mo
 
 **Reading the output.** About 40 lines whatever the size of the database, one per step, each with the seconds it took (`[+1.2s]`): the rows of
 every table before and after (what the steps deleted is the difference), the zone of the server, the notes and lists that were changed (a list
-names its first 8 accounts or days, then "+N more"), and each statement of `v15_to_v16.sql` as `sql 4/24 ...`. A failure is one line,
+names its first 8 accounts or days, then "+N more"), and each statement of `v15_to_v16.sql` as `sql 4/25 ...`. A failure is one line,
 `v15_to_v16 stopped in step "..." after Ns: <error of the server>`: the step tells what was running (the numbered `sql n/24` is the n-th
 statement of the file), and the line is the same in `docker logs`. Fix the cause and run it again: this migration finishes what it left
-(tested by stopping it after each of its 24 statements, and by killing its connection in the middle of the note split: the database
+(tested by stopping it after each of its 25 statements, and by killing its connection in the middle of the note split: the database
 ends the same as after one clean run). On a 61 MB copy (315 000 days, 130 000 FertilityCare notes) it takes 14 seconds, 11 of them the notes.

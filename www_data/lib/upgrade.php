@@ -198,52 +198,103 @@ function upgrade_drop_foreign_keys($db): int {
 	return count($keys);
 }
 
-// The note v15 kept in one string (day_timeline.fc_score) as the columns of v16, the way v15 read it. The tables are written out here and
-// not taken from constants.php: what a v15 string means does not change with the notation of later versions. Every code found is kept
-// (a part holds several codes, in the order of the notation). 'unexplained' tells that the string held characters no code explains ("12KL"
-// is 2KL, the 1 is no code): the caller keeps the whole string where the user will read it (the day's comment), nothing is lost.
+// A word of a v15 note read whole as codes: a list of [column of v16, code]. Null when anything in it is no code, or is a code where the
+// notation never writes it, so that "6h", "gym" or "2024" stay the words they are. $first: nothing comes before the word in the note;
+// $head: only the bleeding does.
+function upgrade_fc_score_word(string $word, bool $first, bool $head): ?array {
+	// a longer code first: "10DL" is not "10" and letters, "LAP" is not "L" and "AP"
+	$code_pattern = '10DL|10SL|10WL|RAP|LAP|X[123]|AD|AP|VL|VH|2W|10|[HMLBCGKPYR02468]';
+	$read = [];
+	$mucus = false;
+	$after_flow = false;
+	// "C/K", "H,AP" and "8KL-X2" are codes too; a "+" or a "-" at an end ("H+") is not
+	foreach (preg_split('~[/,;.+-]~', rtrim(strtoupper($word), '.,;')) as $piece) {
+		if (preg_match('/^(?:' . $code_pattern . ')+$/', $piece) !== 1) return null;
+		preg_match_all('/' . $code_pattern . '/', $piece, $codes);
+		$previous = '';
+		foreach ($codes[0] as $code) {
+			// numbers written together only go up ("26": two sensations ticked), "100" or "2024" are no codes
+			if (ctype_digit($code) && ctype_digit($previous) && intval($code) <= intval($previous)) return null;
+			// "L" is the light flow when it opens the note, the lubrication letter anywhere else
+			if (in_array($code, ['VH', 'H', 'M', 'VL'], true) || ($code === 'L' && $first && $read === [])) {
+				if ($mucus) return null;   // a flow opens a word
+				$column = 'fc_bleeding';
+			}
+			// "B" after a flow, or with only the bleeding before it, is brown; further on ("6BC") it is a letter of the mucus
+			elseif ($code === 'B' && ($after_flow || ($head && !$mucus))) {
+				$column = 'fc_bleeding_brown';
+			}
+			else {
+				$column = match (true) {
+					in_array($code, ['X1', 'X2', 'X3', 'AD'], true) => 'fc_number_observations',
+					in_array($code, ['AP', 'RAP', 'LAP'], true) => 'fc_pain',
+					ctype_digit($code[0]) => 'fc_mucus_sensation',
+					default => 'fc_mucus_observation',
+				};
+				$mucus = true;
+			}
+			$after_flow = $column === 'fc_bleeding';
+			$previous = $code;
+			$read[] = [$column, $code];
+		}
+	}
+	return $read;
+}
+
+// The note v15 kept in one string (day_timeline.fc_score) as the columns of v16, and in 'rest' what of it is outside the notation (null:
+// nothing). The note is cut at its spaces: a word goes to the columns only when the whole of it reads as codes, so that no letter is
+// picked out of a word of the user's ("douleur" holds no red "R"). The tables are written out here and not taken from constants.php: what
+// a v15 string means does not change with the notation of later versions. A part holds several codes, in the order of the notation.
 function upgrade_fc_score_parts(string $fc_score): array {
-	$rest = strtoupper(trim($fc_score));
+	// "X 2", "10 DL" and "2 W" are one code written with a space
+	$note = preg_replace('/(?<![\p{L}\p{N}])(?:(X)\s+(?=[123](?![\p{L}\p{N}]))|(10)\s+(?=[DSW]L(?![\p{L}\p{N}]))|(2)\s+(?=W(?![\p{L}\p{N}])))/iu', '$1$2$3', $fc_score);
 
-	// B beside the flow, at the head of the note, is the bleeding; further on ("6BC") it is a letter of the mucus
-	$brown = preg_match('/^(VH|VL|H|M|L(?!AP))?\s*B/', $rest) === 1;
-	// a leading L (not the start of LAP) is the light flow; any other L is the lubrication letter
-	$light = str_starts_with($rest, 'L') && !str_starts_with($rest, 'LAP');
-	if ($light) $rest = substr($rest, 1);
-
-	// a longer code first ("10DL" is not "10" and "L"), each taken out once found (R after RAP: a lone R is the red letter)
 	$found = [];
-	foreach (['10DL', '10SL', '10WL', 'RAP', 'LAP', 'X1', 'X2', 'X3', 'AD', 'AP', 'VL', 'VH', '2W', '10', 'H', 'M', 'L', 'B', '0', '2', '4', '6', '8', 'C', 'G', 'K', 'P', 'Y', 'R'] as $code) {
-		if (!str_contains($rest, $code)) continue;
-		$found[$code] = true;
-		$rest = str_replace($code, '', $rest);
+	$rest = [];
+	$writing = false;       // the last word went to 'rest'
+	$separators = [];       // "+", "-" or "/" alone after a word of the user's: theirs if another of their words follows
+	$in_sentence = false;   // the last words were the user's: a lone letter or number after them is one of them ("à 6 h")
+	foreach (preg_split('/\s+/u', $note, -1, PREG_SPLIT_NO_EMPTY) as $word) {
+		if (preg_match('~^[/,;.+-]+$~', $word) === 1) {
+			if ($writing) $separators[] = $word;
+			continue;
+		}
+
+		$first = $found === [] && $rest === [];
+		$head = array_diff(array_keys($found), ['fc_bleeding', 'fc_bleeding_brown']) === [];
+		$codes = upgrade_fc_score_word($word, $first, $head);
+		$held = $in_sentence && preg_match('/^(?:[HMLBCGKPYR02468]|10)[.,;]*$/i', $word) === 1;
+
+		if (!is_null($codes) && !$held) {
+			foreach ($codes as [$column, $code]) $found[$column][] = $code;
+			$writing = $in_sentence = false;
+			$separators = [];
+			continue;
+		}
+		// a word with a digit ("12KL") is a code gone wrong, not the start of a sentence
+		if (is_null($codes)) $in_sentence = preg_match('/\p{L}/u', $word) === 1 && preg_match('/\d/', $word) !== 1;
+		$rest = [...$rest, ...$separators, $word];
+		$writing = true;
+		$separators = [];
 	}
 
-	$codes = fn(array $vocabulary, callable $kept) => array_values(array_filter($vocabulary, $kept));
-	$present = fn($code) => isset($found[$code]);
-	$flows = $codes(['VH', 'H', 'M', 'L', 'VL'], fn($code) => $code === 'L' ? $light : $present($code));
-	$sensations = $codes(['0', '2', '2W', '4', '6', '8', '10', '10DL', '10SL', '10WL'], $present);
-	$numbers = $codes(['X1', 'X2', 'X3', 'AD'], $present);
-	$pains = $codes(['AP', 'RAP', 'LAP'], $present);
-	$letters = $codes(['C', 'G', 'K', 'P', 'Y', 'R', 'L'], $present);
-	if (isset($found['B']) && !$brown) array_unshift($letters, 'B');
-
-	$list = fn(array $codes) => !empty($codes) ? implode(',', $codes) : null;
+	// the codes of a column once each, in the order of the notation (that of its SET)
+	$list = fn(string $column, array $vocabulary) => isset($found[$column]) ? implode(',', array_intersect($vocabulary, $found[$column])) : null;
 	return [
-		'fc_bleeding' => $list($flows),
-		'fc_bleeding_brown' => $brown ? 1 : null,
-		'fc_mucus_sensation' => $list($sensations),
-		'fc_mucus_observation' => $list($letters),
-		'fc_number_observations' => $list($numbers),
-		'fc_pain' => $list($pains),
-		'unexplained' => trim($rest, " /") !== '',   // the / of a C/K says nothing more
+		'fc_bleeding' => $list('fc_bleeding', ['VH', 'H', 'M', 'L', 'VL']),
+		'fc_bleeding_brown' => isset($found['fc_bleeding_brown']) ? 1 : null,
+		'fc_mucus_sensation' => $list('fc_mucus_sensation', ['0', '2', '2W', '4', '6', '8', '10', '10DL', '10SL', '10WL']),
+		'fc_mucus_observation' => $list('fc_mucus_observation', ['B', 'C', 'G', 'K', 'P', 'Y', 'R', 'L']),
+		'fc_number_observations' => $list('fc_number_observations', ['X1', 'X2', 'X3', 'AD']),
+		'fc_pain' => $list('fc_pain', ['AP', 'RAP', 'LAP']),
+		'rest' => $rest !== [] ? implode(' ', $rest) : null,
 	];
 }
 
-// Fills the columns of v16 from fc_score, page by page on the primary key. Answers the days read, the no_day of those with a part no
-// code explains and how many of their comments the note was added to just now: it is added to the day's comment (the user's own words,
+// Fills the columns of v16 from fc_score, page by page on the primary key. Answers the days read, the no_day of those with something
+// outside the notation and how many of their comments it was added to just now: it goes under the day's comment (the user's own words,
 // read as before the migration) and the day is stamped, so that every client reads the new comment. A run that stopped after this step
-// and is run again reads the notes again: the columns are written again with the same values, and a comment that has its note keeps it once.
+// and is run again reads the notes again: the columns are written again with the same values, and a comment that has its text keeps it once.
 function upgrade_split_fc_score($db): array {
 	$read = 0;
 	$unexplained = [];
@@ -253,12 +304,12 @@ function upgrade_split_fc_score($db): array {
 		foreach ($rows as $row) {
 			$after_no_day = intval($row["no_day"]);
 			$parts = upgrade_fc_score_parts($row["fc_score"]);
-			$is_unexplained = $parts["unexplained"];
-			unset($parts["unexplained"]);
+			$outside = $parts["rest"];
+			unset($parts["rest"]);
 			db_querie_update_day_timeline_fc_parts($db, $after_no_day, $parts);
-			if ($is_unexplained) {
+			if (!is_null($outside)) {
 				$unexplained[] = $after_no_day;
-				$appended += db_querie_update_day_timeline_comment_append($db, $after_no_day, UPGRADE_FC_SCORE_COMMENT . trim($row["fc_score"]));
+				$appended += db_querie_update_day_timeline_comment_append($db, $after_no_day, UPGRADE_FC_SCORE_COMMENT . $outside);
 			}
 			$read++;
 		}
