@@ -92,6 +92,12 @@ function http_error(int $status, string $code, string $message, array $details =
 	http_respond($status, ["error" => $error]);
 }
 
+// A 304, with no body: what the client holds is still right.
+function http_not_modified(): never {
+	http_response_code(304);
+	exit;
+}
+
 // The refusal of a guarded write of a day or a cycle (data_day_for_write(), cycle_for_write()): $thing "day" or "cycle", $done "saved",
 // "cleared" or "deleted". One wording for every endpoint, as the contract gives it.
 function http_exit_if_write_refused(array $result, string $thing, string $done): void {

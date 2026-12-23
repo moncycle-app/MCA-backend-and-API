@@ -34,6 +34,8 @@ $from_timestamp = SYNC_FROM_START;
 if (trim($query["since"] ?? "") !== "") $from_timestamp = input_timestamp(trim($query["since"]), "query.since", $issues) ?? SYNC_FROM_START;
 input_exit_if_issues($issues);
 
+if (!data_sync_changed($db, $user_account, $from_timestamp)) http_not_modified();
+
 $sync = data_sync($db, $user_account, $from_timestamp);
 log_note(["n" => count($sync["days"]), "nds" => count($sync["descriptions"]), "ncy" => count($sync["cycles"]), "full" => $from_timestamp === SYNC_FROM_START]);
 http_data(200, $sync);

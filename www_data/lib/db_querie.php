@@ -220,6 +220,11 @@ function db_querie_update_is_inactive($db, $no_user_account, int $is_inactive): 
 	return db_ops_exec($db, "UPDATE user_account SET is_inactive = :is_inactive WHERE no_user_account = :no_user_account", ["is_inactive" => $is_inactive, "no_user_account" => $no_user_account]);
 }
 
+// last_write_db alone, for a change that may leave no other row to see it by (db_querie_select_sync_changed()).
+function db_querie_update_user_account_touch($db, int $no_user_account): int {
+	return db_ops_exec($db, "UPDATE user_account SET last_write_db = CURRENT_TIMESTAMP WHERE no_user_account = :no_user_account", ["no_user_account" => $no_user_account]);
+}
+
 function db_querie_select_user_account_auth_token($db, string $auth_token_str): ?array {
 	return db_ops_row($db,
 		"SELECT J.no_user_account, J.no_auth_token, J.auth_token_prefix AS prefix_auth_token, C.name AS name_user_account,
@@ -472,6 +477,20 @@ function db_querie_select_day_timeline_dates_written_since($db, string $since, i
 		ORDER BY date_obs ASC",
 		["no_user_account" => $no_user_account, "since" => $since, "overlap_seconds" => $overlap_seconds]
 	);
+}
+
+// Whether anything behind a sync was written since a moment less $overlap_seconds: a day (also stamped by a label renamed or deleted on
+// it, and by a cycle made, moved or deleted), a label, a cycle, or the account's row (stamped when a label is deleted, which leaves no
+// other trace when no day carries it). The row is also written by a sign-in or a setting: the answer then errs towards "changed".
+function db_querie_select_sync_changed($db, string $since, int $overlap_seconds, $no_user_account): bool {
+	// each table is asked with the account itself, not through a join: the day index is then ranged on last_write_db too
+	return boolval(db_ops_value($db,
+		"SELECT EXISTS (SELECT 1 FROM user_account AS u WHERE u.no_user_account = :no_user_account AND u.last_write_db >= :since - INTERVAL :overlap_seconds SECOND)
+		OR EXISTS (SELECT 1 FROM day_timeline AS dt WHERE dt.no_user_account = :no_user_account AND (dt.last_write_db IS NULL OR dt.last_write_db >= :since - INTERVAL :overlap_seconds SECOND))
+		OR EXISTS (SELECT 1 FROM day_description AS d WHERE d.no_user_account = :no_user_account AND d.last_write_db >= :since - INTERVAL :overlap_seconds SECOND)
+		OR EXISTS (SELECT 1 FROM cycle AS cy WHERE cy.no_user_account = :no_user_account AND cy.last_write_db >= :since - INTERVAL :overlap_seconds SECOND)",
+		["since" => $since, "overlap_seconds" => $overlap_seconds, "no_user_account" => $no_user_account]
+	));
 }
 
 // The days from $start_date up to $end_date excluded (null: no end), with the columns a day shows, and of the cycle a day starts its id,

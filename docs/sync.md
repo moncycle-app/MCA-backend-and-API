@@ -60,6 +60,12 @@ next sync. The 120-second overlap catches writes stamped just before the cursor 
 days twice** and its merge must tolerate that (replacing the stored day is enough). The client's clock (`lastWriteClientUtc`) is
 stored and returned but never selects anything (`test_the_clock_of_the_client_does_not_decide_what_is_sent`).
 
+**Nothing new.** With `since`, the server first asks whether anything behind the answer was written since `since - 120 seconds`
+(`data_sync_changed()`: a day, a label, a cycle, or the account row), and answers **`304`** with no body when nothing was. The
+client keeps its copy and its cursor. A deleted label that no day carries leaves no row behind, so every label deletion stamps the
+account row; a sign-in or a setting writes that row too, which costs one `200` with nothing new. A call without `since` is always
+`200`. **Every client must read `304` as "nothing changed"** before a server answering it is deployed.
+
 **The rest of the cycle.** Setting or clearing a first day changes `cycleStartDate` / `cycleDay` of every following day without
 writing their rows. So `data_sync_days()` returns, for each written date, **every day up to the next cycle start**
 (`data_cycle_tails()` folds them into a few ranges). A client never has to compute a cycle to show what the server says. The first
@@ -102,6 +108,7 @@ The contract gives this loop. Each step makes the next one safe:
                              cycle_has_content (the write would delete a cycle with a comment): ask the person
 2. ACCOUNT GET /account with If-None-Match        (304 when nothing changed)
 3. PULL    GET /timeline_sync?since=<lastSync>    (first time: no parameter)
+             304  -> nothing changed: keep lastSync, stop here
 4. MERGE   returned days replace yours (an empty day = forget it); labels, cycles, starts and pauses replace yours;
            EXCEPT what you changed after step 1 or put aside in step 1: keep yours and its base revision
 5. SAVE    syncTimestamp as lastSync, only once step 4 is stored
@@ -164,10 +171,10 @@ Where they differ, the difference is deliberate unless the [findings](#audit-fin
 
 | | Web app | iOS | Android |
 |---|---|---|---|
-| Local store | `localStorage`, in the API's own JSON (`data_day_YYYY-MM-DD`, `data_account`...); memory only on a public device | SwiftData, file protection `Complete` (no sync while the phone is locked) | Room: **one database per account** (a "data space"; `cycle_database` is the local, no-account space), with `day_sync_meta`, `sync_state`, `sync_outbox`, `day_conflict` |
+| Local store | `localStorage`, in the API's own JSON (`data_day_YYYY-MM-DD`, `data_account`...); memory only on a public device | SwiftData, file protection `Complete` (no sync while the phone is locked; a run stops if the phone locks during a request) | Room: **one database per account** (a "data space"; `cycle_database` is the local, no-account space), with `day_sync_meta`, `sync_state`, `sync_outbox`, `day_conflict` |
 | Works with no account | No | **Yes** | **Yes** (the local space) |
 | Where unsent changes wait | `data_pending` (days), `data_pending_descriptions`, `data_pending_cycles` | on the day (`hasUnsentChanges`, `baseRevision`), `PendingLabelOperation`, `StoredCycle.pending` | `sync_outbox`: intentions (day write, clear, **move**; cycle comment, move, delete; a setting), the attempt recorded **before** the call |
-| Cursor | `data_last_sync`, after the merge | `SyncState.cursor`, **in the merge's transaction** | `sync_state`, **in the merge's transaction** |
+| Cursor | `data_last_sync`, after the merge; kept on a `304`. A change refused or undone here sets `data_full_pull`: the server did not change, so the next pull omits `since` until such an answer is merged | `SyncState.cursor`, **in the merge's transaction** | `sync_state`, **in the merge's transaction** |
 | End of session | `localStorage` erased, **unsent changes and conflicts included** (a warning only when the page is closed with changes waiting) | token, cursor, ETag go; **data and queue stay** unless the person erases them | the token lives **in memory only** and is bound to its account's database: every app restart ends the session. Sign-out returns to the local space and **removes the account's database when everything in it is on the server**; with changes still unsent, the person chooses (try again, log out and keep them, cancel), and kept changes stay in that account's own database until it signs in again |
 
 ### When a sync runs
@@ -210,7 +217,7 @@ Why the differences:
 | Make a cycle | `POST /cycle` (the answer's id replaces the local one) | `POST /cycle`, or the day write when the day is being edited | **never `POST /cycle`**: the write of the first day (`cycleFirstDay`) makes it; a comment waits until the next pull gives the cycle its id |
 | Change, move, delete a cycle | `POST` / `DELETE /cycle/{id}` with `If-Match`; a **release** first when a cycle with a comment is deleted through its first day | the same | `POST` / `DELETE /cycle/{id}` with `If-Match`, then re-reads the first day(s) it touched |
 | `409 cycle_has_content` | the form asks before such a write; otherwise the change is dropped, the cycle restored, the person told | the same; listed under "Cycles" in "Days to check" | a conflict for the person: keep the server's cycle, or delete it |
-| `409 cycle_exists` / `cycle_finished` | change dropped, cycles read again, person told | change dropped, person told | change **held** for the person |
+| `409 cycle_exists` / `cycle_finished` | change dropped, cycles read again (and a full pull next, in case that read fails), person told | change dropped, person told | change **held** for the person |
 | `409 stale_write` | change dropped, day downloaded again | the server's day replaces it, person told | never sent without `If-Match` against a v3 server |
 | Other `4xx` (`validation_failed`...) | change dropped, person told, day downloaded again | day **kept** and marked (`syncRefusal`), not sent until edited | change kept, marked as a permanent error, not retried |
 | Answer lost (timeout, app killed) | stays queued, sent again | stays queued, sent again | the next run **reads** the day: revision unchanged = replay; moved = its own write (acknowledged) or someone else's (merge or conflict) |
@@ -299,8 +306,7 @@ never bypassed, nothing is lost) but decides more on its own. Most important fir
    (`doc_days_without_paused()`), `cycles` marks it `finished`, but a day's place in its cycle comes from cycle starts only
    (`data_day()`). Clients that compute cycles themselves must pick one reading.
 9. **Small things.** The web app's `CLAUDE.md` names `src/js/store.js` in its store test command; the file is
-   `src/js/model/store.js`. `data_delete_description()` does not take the account lock the other label writes take (it inserts
-   nothing, so the one-writer rule does not require it, but it would be consistent). Android's architecture document
+   `src/js/model/store.js`. Android's architecture document
    (`docs/ARCHITECTURE_CIBLE_SYNCHRONISATION_V3.md`) predates revisions, last write wins and the write clock; since 16 December
    2026 it carries a warning at its head that points to `DECISIONS_ARCHITECTURE_SYNC_V3.md` §§ 24-25, and its code is the reference.
 
@@ -331,7 +337,7 @@ Invariants any change must keep:
 
 | Part | Server (`www_data/`) | Web app (`src/`) | iOS (`moncycle/`) | Android (`app/src/main/java/.../mycycle/`) |
 |---|---|---|---|---|
-| Pull | `api/v3/timeline_sync.php`, `data_sync()`, `data_sync_days()`, `data_cycle_tails()` | `pull()`, `merge()` (`js/model/store.js`) | `SyncEngine.steps()`, `SyncMerge.mergeTimeline()`, `ItemActor+Sync.applyTimeline()` | `SyncEngine.pull()`, `SyncLocalStore.applyRemoteBatch()` |
+| Pull | `api/v3/timeline_sync.php`, `data_sync()`, `data_sync_days()`, `data_cycle_tails()` | `pull()`, `merge()`, `need_full_pull()` (`js/model/store.js`) | `SyncEngine.steps()`, `SyncMerge.mergeTimeline()`, `ItemActor+Sync.applyTimeline()` | `SyncEngine.pull()`, `SyncLocalStore.applyRemoteBatch()` |
 | Write a day | `api/v3/day.php`, `data_save_day()`, `data_clear_day()`, `data_day_for_write()` | `queue_day()`, `flush_queue()`, `send()` | `SyncEngine.send(_:)`, `APIClient.writeDay()` | `SyncEngine.pushDay()`, `upsertConditional()`, `SyncLocalStore.preparePush()` |
 | Revisions | `input_if_match()`, `http_etag()` | `base_of()`, `revision_answered()` | `Day.baseRevision`, `DayRevision` | `db/sync/DaySyncMetaEntity` |
 | Conflicts | `412` with `details.current` | `mismatch()`, `keep_mine()`, `keep_server()`, `screens/conflicts/` | `recordConflict`, `SyncController.resolveConflicts`, `ConflictReviewView` | `tools/LastWriteWins`, `tools/EditClock`, `SyncLocalStore.applyStaleWrite()`, `resolveKeepRemote()`, `ui/sync/` |

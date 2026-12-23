@@ -245,10 +245,13 @@ function data_save_description($db, int $no_user_account, ?int $no_day_descripti
 	return $saved;
 }
 
-// The days it is on are stamped first (the links go with it), so that the sync reports them without it.
+// The days it is on are stamped first (the links go with it), so that the sync reports them without it. The account is stamped too, as a
+// label on no day leaves nothing else to see its deletion by (data_sync_changed()), and before any day: its row is the lock the other
+// writes take first.
 function data_delete_description($db, int $no_user_account, int $no_day_description): void {
 	log_context(["dsc" => $no_day_description]);
 	$touched = db_ops_transaction($db, function () use ($db, $no_user_account, $no_day_description) {
+		db_querie_update_user_account_touch($db, $no_user_account);
 		$touched = db_querie_update_day_timeline_touch_day_description($db, $no_user_account, $no_day_description);
 		db_querie_delete_day_descriptions($db, $no_day_description, $no_user_account);
 		return $touched;
@@ -296,6 +299,12 @@ function data_sync_days($db, int $no_user_account, string $from_timestamp, array
 		}
 	}
 	return $days;
+}
+
+// Whether a sync from $from_timestamp has something to tell. From the start it always has: the client has no cursor yet. The same
+// overlap as the days, or a write still in flight when the cursor was read would be answered "nothing new".
+function data_sync_changed($db, array $user_account, string $from_timestamp): bool {
+	return $from_timestamp === SYNC_FROM_START || db_querie_select_sync_changed($db, $from_timestamp, SYNC_OVERLAP_SECONDS, intval($user_account["no_user_account"]));
 }
 
 // The cursor for next time (the DB clock, read first, so that what is written meanwhile comes next time), the days, and every

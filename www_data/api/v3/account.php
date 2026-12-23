@@ -72,10 +72,7 @@ if ($method === "GET") {
 	// a client that keeps the account sends back the ETag it was given and is told when nothing changed
 	$etag = 'W/"' . md5((string) json_encode($account)) . '"';
 	header("ETag: $etag");
-	if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? "") === $etag) {
-		http_response_code(304);
-		exit;
-	}
+	if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? "") === $etag) http_not_modified();
 	http_data(200, $account);
 }
 

@@ -73,6 +73,7 @@ info:
 
     | Status | Meaning |
     |---|---|
+    | `304` | Not an error, and no body: nothing changed (`GET /account` with `If-None-Match`, `GET /timeline_sync` with `since`) |
     | `400` | The request is not valid (`validation_failed`, `invalid_json`), see below |
     | `401` | Not signed in (`unauthorized`) |
     | `403` | Refused: `read_only_token`, `cross_origin_refused`, `account_locked`... |
@@ -376,6 +377,7 @@ info:
          A day answered 409 cycle_has_content would delete a cycle that has a comment: ask the user.
     2. GET /account                         (send its ETag back to get a 304)
     3. GET /timeline_sync?since=<lastSync>  (first time: no parameter)
+         304: nothing changed. There is no body: keep your copy and your lastSync, and skip 4 and 5.
     4. Merge into your copy:
          - each returned day replaces yours; an empty day means "forget this day";
          - the returned labels, cycles and lists of cycle starts and pauses replace yours;
@@ -418,6 +420,9 @@ info:
 
     - Take the cursor from `syncTimestamp` only, and hand it back unchanged.
     - The server re-sends the last 120 seconds, so **your merge must tolerate a day received twice** (replacing it is enough).
+    - The server decides whether anything changed: a call with `since` answers `304` when nothing of the answer was
+      written since then, the same 120 seconds included (so a change still answers `200` for a while). A `200` does not
+      promise that something differs from your copy. A call without `since` is never a `304`.
     - `DELETE /day/{date}` keeps the row: the day comes back empty in `days`, with a new `revision`. A deleted label is
       simply absent from `descriptions`. Renaming, retyping or deleting a label also returns the days that carry it,
       with a new `revision`.
@@ -1852,6 +1857,7 @@ paths:
         - Some days come back again: **replace what you hold, do not append**.
         - A cleared day comes back empty, a deleted label is absent from `descriptions`, a deleted cycle from `cycles`, and a
           change of cycle start brings back the days that follow it.
+        - `304`, with no body, means nothing changed since `since`: keep your copy, and send the same `since` next time.
 
         `days` is a flat array in date order, each day as `GET /day/{date}` shows it (`cycleStartDate` and `cycleDay`
         included). `descriptions` is what `GET /description` returns, `cycles` what `GET /cycle` returns. `cycles`,
@@ -1879,6 +1885,10 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/TimelineSync'
+        "304":
+          description: |-
+            Nothing changed since `since`: no day was written, and no label, cycle or pause was made, changed or deleted. No body,
+            so no `syncTimestamp`. Only when `since` is given.
         "400":
           $ref: '#/components/responses/ValidationFailed'
         "401":
