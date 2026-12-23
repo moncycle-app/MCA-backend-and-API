@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Replays the migration from an older release on the TEST database, and checks it three ways:
 #
-#   tests/migration/check.sh [vN]        vN: the git tag to migrate from (default v15; it needs tests/migration/seed_vN.php)
+#   tests/migration/check.sh [vN]        vN: the git tag to migrate from (default v16, the previous release; it needs tests/migration/seed_vN.php)
 #
 #   1. the old schema (git show vN:www_data/script/db/schema.sql) is loaded with the rows of seed_vN.php, script/auto_upgrade.php runs;
 #   2. the version is set back and it runs again: a second run finishes a half-run one, so it must change nothing;
@@ -15,7 +15,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 C="${MONCYCLE_DEV_CONTAINER:-macbook_moncycle_app}"
 DB="${MONCYCLE_TEST_DB:-test_db_moncycle}"
-FROM=v15
+FROM=v16
 VERBOSE=0
 for a in "$@"; do
 	case "$a" in -v) VERBOSE=1 ;; v[0-9]*) FROM="$a" ;; *) echo "usage: tests/migration/check.sh [-v] [vN]" >&2; exit 2 ;; esac

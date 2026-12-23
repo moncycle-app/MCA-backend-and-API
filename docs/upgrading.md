@@ -7,6 +7,7 @@ one version at a time, and the app runs them for you at start-up.
 - [The version of the schema](#the-version-of-the-schema)
 - [From v14 to v15](#from-v14-to-v15)
 - [From v15 to v16](#from-v15-to-v16)
+- [From v16 to v17](#from-v16-to-v17)
 
 ## Procedure
 
@@ -125,3 +126,7 @@ names its first 8 accounts or days, then "+N more"), and each statement of `v15_
 statement of the file), and the line is the same in `docker logs`. Fix the cause and run it again: this migration finishes what it left
 (tested by stopping it after each of its 25 statements, and by killing its connection in the middle of the note split: the database
 ends the same as after one clean run). On a 61 MB copy (315 000 days, 130 000 FertilityCare notes) it takes 14 seconds, 11 of them the notes.
+
+## From v16 to v17
+
+`script/migration/v16_to_v17` changes no table and no row: it sets the version of the schema.
