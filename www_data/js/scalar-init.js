@@ -1,4 +1,4 @@
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -13,7 +13,7 @@
 // Not the id "api-reference": the bundle starts a second, unconfigured instance on an element that has it.
 // Nothing on this page may call Scalar's own servers: no web fonts, no telemetry, no AI agent, no hosted client.
 Scalar.createApiReference("#app", {
-	url: "moncycle_app_open_api.yaml",
+	url: "laetitia_open_api.yaml",
 	// the relative server of the file (./v3): Scalar would read it from the root of the site, not from this page
 	servers: [{ url: new URL("v3", location.href).href, description: "This server" }],
 	withDefaultFonts: false,

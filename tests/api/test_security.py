@@ -166,7 +166,7 @@ class NoLiveCredential(ApiTest):
         a = Victim()
         before = snapshot(a)
         self.assertRefusedEverywhere(a, token=random_token())
-        for name in ("MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"):
+        for name in ("LAETITIA_TOKEN", "__Host-LAETITIA_TOKEN"):
             with self.subTest(cookie=name):
                 self.assertRefusedEverywhere(a, headers={"Cookie": "%s=%s" % (name, random_token())})
         self.assertEqual(snapshot(a), before)
@@ -185,7 +185,7 @@ class NoLiveCredential(ApiTest):
         basic = base64.b64encode(("%s:%s" % (a.email, a.password)).encode()).decode()
         for headers, what in (({"Authorization": a.token}, "no scheme"), ({"Authorization": "Basic " + basic}, "basic"),
                               ({"X-Auth-Token": a.token}, "another header"), ({"Cookie": "token=" + a.token}, "another cookie"),
-                              ({"Cookie": "MONCYCLEAPP_TOKEN[]=" + a.token}, "a cookie list")):
+                              ({"Cookie": "LAETITIA_TOKEN[]=" + a.token}, "a cookie list")):
             with self.subTest(credential=what):
                 self.assertRefusedEverywhere(a, headers=headers)
         for query in ("token", "access_token"):
@@ -371,7 +371,7 @@ class ForeignPage(ApiTest):
     def test_every_write_from_a_page_of_another_origin_is_refused_before_anything_is_read(self):
         a = Victim()
         before = snapshot(a)
-        cookie = "MONCYCLEAPP_TOKEN=" + a.token   # the browser sends it along whatever page asks
+        cookie = "LAETITIA_TOKEN=" + a.token   # the browser sends it along whatever page asks
         for (verb, path), (url, body) in calls(a).items():
             if verb == "GET":
                 continue

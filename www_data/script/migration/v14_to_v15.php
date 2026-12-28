@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -25,7 +25,7 @@ require_once __DIR__ . "/../../lib/db_ops.php";
 require_once __DIR__ . "/../../lib/sec.php";
 require_once __DIR__ . "/../../lib/sec_token.php";
 
-print("MONCYCLE.APP");
+print("Laetitia");
 print(PHP_EOL);
 
 print("DB migration script from v14 to v15.");

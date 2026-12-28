@@ -1,15 +1,15 @@
 openapi: 3.0.3
 
 info:
-  title: moncycle.app API
+  title: Laetitia API
   version: "3.0"
-  termsOfService: https://moncycle.app/en/term_of_service.html
+  termsOfService: https://get.laetitia.app/en/term_of_service.html
   license:
     name: AGPL-3.0-or-later
     url: https://www.gnu.org/licenses/agpl-3.0.html
   description: |-
     This API stores **daily fertility observations** for one person, or for one couple sharing
-    an account. It is the backend of the moncycle.app web app; mobile apps, scripts and research
+    an account. It is the backend of the Laetitia web app; mobile apps, scripts and research
     tools can use it too.
 
     Using the API means accepting the terms of service (`termsOfService` above). A server may publish its own:
@@ -143,12 +143,14 @@ info:
 
     ```
     Authorization: Bearer <token>          <- apps, scripts, mobile clients
-    Cookie: MONCYCLEAPP_TOKEN=<token>      <- browsers (the server sets it when you ask)
+    Cookie: LAETITIA_TOKEN=<token>      <- browsers (the server sets it when you ask)
     ```
 
-    If both are sent, only the `Authorization` header is looked at. The cookie is called `MONCYCLEAPP_TOKEN`, or
-    `__Host-MONCYCLEAPP_TOKEN` on a server whose operator turned that on (`Secure`, `Path=/`, no `Domain`): a browser
+    If both are sent, only the `Authorization` header is looked at. The cookie is called `LAETITIA_TOKEN`, or
+    `__Host-LAETITIA_TOKEN` on a server whose operator turned that on (`Secure`, `Path=/`, no `Domain`): a browser
     sends it back by itself, and a client that is not a browser never has to know which. The server accepts both names.
+    A cookie under the app's former name (`MONCYCLEAPP_TOKEN`, with or without `__Host-`) is still accepted: the answer
+    sets the same token under the current name and clears the former one.
 
     - **Lifetime.** A token made with `expiresInMinutes` (1 to 525600: 365 days, the longest a token lives) dies exactly
       that many minutes after its creation, whatever its use. A token made without it is deleted after 40 days without
@@ -175,7 +177,7 @@ info:
 
     ```bash
     curl -s http://localhost:8003/api/v3/server_info
-    # -> 200 {"data":{"app":"moncycle.app","appVersion":"15","maintenanceMode":false,"registrationEnabled":true,"limits":{...},...}}
+    # -> 200 {"data":{"app":"Laetitia","appVersion":"15","maintenanceMode":false,"registrationEnabled":true,"limits":{...},...}}
     ```
 
     Creating an account needs a captcha: `POST /captcha` gives a picture and a signed token; send the token back with
@@ -310,7 +312,7 @@ info:
     are accepted but the app does not show them. Both notations use `stampColor`, `stampBaby`, `isPeak`, `cycleFirstDay`,
     `sexUnion`, `temperature`, `comment`... With temperature, the app draws the curve and does not interpret it.
 
-    A client that shows these choices should also say that moncycle.app is independent: it is not linked to any
+    A client that shows these choices should also say that Laetitia is independent: it is not linked to any
     organisation that teaches a method, and none has approved it.
 
     ### Each cycle has its own type
@@ -490,13 +492,13 @@ info:
     | **Upsert** | A write that creates the record or replaces it. |
 
 externalDocs:
-  description: moncycle.app website
-  url: https://www.moncycle.app
+  description: Laetitia website
+  url: https://get.laetitia.app
 
 servers:
   - url: ./v3
     description: The server this documentation page is served from (relative paths).
-  - url: https://tableau.moncycle.app/api/v3
+  - url: https://api.laetitia.app/v3
     description: Production.
   - url: http://localhost:8003/api/v3
     description: Local development (docker).
@@ -1082,7 +1084,7 @@ paths:
           description: Signed in. A token was made.
           headers:
             Set-Cookie:
-              description: "`MONCYCLEAPP_TOKEN=<token>`, or `__Host-MONCYCLEAPP_TOKEN=<token>` (`Secure`, `Path=/`, no `Domain`) when the operator turned that on. HttpOnly, SameSite=Strict by default (`COOKIE_SAMESITE`). It expires when the token does (`expiresAt`). Only with `tokenDelivery: cookie`."
+              description: "`LAETITIA_TOKEN=<token>`, or `__Host-LAETITIA_TOKEN=<token>` (`Secure`, `Path=/`, no `Domain`) when the operator turned that on. HttpOnly, SameSite=Strict by default (`COOKIE_SAMESITE`). It expires when the token does (`expiresAt`). Only with `tokenDelivery: cookie`."
               schema:
                 type: string
           content:
@@ -1208,7 +1210,7 @@ paths:
           description: Logged out. Also returned when you were not logged in.
           headers:
             Set-Cookie:
-              description: Expires `MONCYCLEAPP_TOKEN` and `__Host-MONCYCLEAPP_TOKEN` (both names, whichever the server uses).
+              description: Expires `LAETITIA_TOKEN` and `__Host-LAETITIA_TOKEN` (both names, whichever the server uses, and the two former `MONCYCLEAPP_TOKEN` ones).
               schema:
                 type: string
         "200":
@@ -1418,7 +1420,7 @@ paths:
                       otpauth:
                         type: string
                         description: "`otpauth://` provisioning URI. Secret value — do not log it."
-                        example: otpauth://totp/marie%40example.org?issuer=MONCYCLE.APP&secret=JBSWY3DPEHPK3PXP
+                        example: otpauth://totp/marie%40example.org?issuer=Laetitia%20App&secret=JBSWY3DPEHPK3PXP
                       qrcode:
                         type: string
                         description: A full SVG document, as a string.
@@ -2810,7 +2812,7 @@ paths:
           Observations are unchanged. Use it before sharing the file. It does nothing for `csv`.
         - `inline=true` (`nfp` only) returns indented JSON in the response instead of a download.
 
-        The response is an attachment named `moncycle_app_<date>.<ext>` (except `nfp` with `inline=true`).
+        The response is an attachment named `laetitia_<date>.<ext>` (except `nfp` with `inline=true`).
 
         ### CSV
 
@@ -2907,7 +2909,7 @@ paths:
           description: The file.
           headers:
             Content-Disposition:
-              description: "`attachment; filename=\"moncycle_app_<date>.<ext>\"`. Absent when `inline=true`."
+              description: "`attachment; filename=\"laetitia_<date>.<ext>\"`. Absent when `inline=true`."
               schema:
                 type: string
           content:
@@ -3148,7 +3150,7 @@ paths:
           description: The CSV file.
           headers:
             Content-Disposition:
-              description: '`attachment; filename="export_moncycle_app.csv"`'
+              description: '`attachment; filename="export_laetitia.csv"`'
               schema:
                 type: string
           content:
@@ -3512,7 +3514,7 @@ components:
           type: string
           format: email
           description: The login address of the account. Not case-sensitive, spaces around it are ignored.
-          example: demo.en@moncycle.app
+          example: demo.en@laetitia.app
         password:
           type: string
           format: password
@@ -3565,7 +3567,7 @@ components:
         name:
           type: string
           description: What the client called it. The client's word, not a proof.
-          example: WEB-APP moncycle.app
+          example: WEB-APP Laetitia
         scope:
           type: string
           enum: [readWrite, readOnly]
@@ -4159,7 +4161,7 @@ components:
           type: string
           maxLength: 255
           description: The app that wrote the file.
-          example: moncycle.app
+          example: Laetitia
         sourceAppVersion:
           type: string
           maxLength: 64
@@ -4180,7 +4182,7 @@ components:
         identifier:
           type: string
           maxLength: 255
-          description: The writing app's own id for the user. moncycle.app writes the account id.
+          description: The writing app's own id for the user. Laetitia writes the account id.
           example: "1042"
         email:
           type: string
@@ -4196,7 +4198,7 @@ components:
         birthDate:
           type: string
           maxLength: 32
-          description: '`YYYY-MM-DD`. moncycle.app never writes it: it only stores a birth year.'
+          description: '`YYYY-MM-DD`. Laetitia never writes it: it only stores a birth year.'
           example: "1995-12-31"
         comment:
           type: string
@@ -4480,7 +4482,7 @@ components:
         sourceApp:
           type: string
           description: The app the file says wrote it.
-          example: moncycle.app
+          example: Laetitia
         cyclesRead:
           type: integer
           description: Cycles found in the file.
@@ -4611,7 +4613,7 @@ components:
       properties:
         app:
           type: string
-          example: moncycle.app
+          example: Laetitia
         appVersion:
           type: string
           description: The version of the app the server runs. It changes with each release; the version of the contract is the `v3` of the address.
@@ -4648,7 +4650,7 @@ components:
           format: uri
           nullable: true
           description: "The default https page of the terms of service (English on the official instance): the one for a language that has no page in `termsOfServiceUrls`. `POST /register` requires `termsAccepted: true`: a client that signs people up shows or links the page of the user's language beside the box to tick. `null` when there is none."
-          example: https://moncycle.app/en/term_of_service.html
+          example: https://get.laetitia.app/en/term_of_service.html
         termsOfServiceUrls:
           type: object
           description: "The pages of the terms of service that are not the default one: the key is a lower case language code (`fr`, `de`, `pt-br`...), the value an https page. A client takes the page of its user's language, else `termsOfServiceUrl`. Only the languages the server has a page for are listed; empty when there are none."
@@ -4656,7 +4658,7 @@ components:
             type: string
             format: uri
           example:
-            fr: https://moncycle.app/ToS/term_of_service_fr.html
+            fr: https://get.laetitia.app/ToS/term_of_service_fr.html
         passwordPolicyRegex:
           type: string
           description: The regex (no delimiters; PCRE and JavaScript syntax) a new password must match, else `400` with the issue `password_too_weak`. By default 10 characters at least, a lower case letter, an upper case letter and a digit. A form can use it as a `pattern`.
@@ -4952,7 +4954,7 @@ components:
     HTTPcookie:
       type: apiKey
       in: cookie
-      name: MONCYCLEAPP_TOKEN
+      name: LAETITIA_TOKEN
       description: |-
         The same token, in a cookie. `POST /token` sets it when you ask (`tokenDelivery: cookie`; HttpOnly, SameSite=Strict by default), so a browser client has nothing to store.
-        The cookie is called `__Host-MONCYCLEAPP_TOKEN` on a server whose operator turned that on (OpenAPI cannot name two); the server reads both.
+        The cookie is called `__Host-LAETITIA_TOKEN` on a server whose operator turned that on (OpenAPI cannot name two); the server reads both, and the former `MONCYCLEAPP_TOKEN` ones.

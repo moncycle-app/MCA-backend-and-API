@@ -1,5 +1,5 @@
 <?php
-/* MONCYCLE.APP
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -132,7 +132,7 @@ function nfp_export_cycles($db, string $start_date, string $end_date, array $use
 function nfp_export_file($db, string $start_date, string $end_date, array $user_account, bool $anonymous, ?int &$rows_read = null): array {
 	$file = [
 		"schemaVersion" => NFP_SCHEMA_VERSION,
-		"fileInformation" => ["sourceApp" => "moncycle.app", "sourceAppVersion" => (string) APP_VERSION, "fileCreationTimestamp" => date('c')],
+		"fileInformation" => ["sourceApp" => APP_NAME, "sourceAppVersion" => (string) APP_VERSION, "fileCreationTimestamp" => date('c')],
 	];
 	if (!$anonymous) {
 		// no birthDate: the account holds a birth year, and the format wants a full date

@@ -25,7 +25,7 @@ class Export(ApiTest):
         r = self.a.get("export/csv" + FROM_TO)
         self.assertStatus(r, 200)
         self.assertTrue(r.headers["Content-Type"].startswith("text/csv"))
-        self.assertIn("attachment", r.headers["Content-Disposition"])
+        self.assertTrue(r.headers["Content-Disposition"].startswith('attachment; filename="laetitia_'), r.headers["Content-Disposition"])
         text = r.body.decode("utf-8-sig")
         self.assertIn("2026-09-20", text)
         self.assertIn("first day", text)
@@ -64,7 +64,7 @@ class Export(ApiTest):
     def test_nfp_has_the_cycles_and_the_days(self):
         f = self.a.get("export/nfp" + FROM_TO).json
         self.assertEqual(f["schemaVersion"], "1.0")
-        self.assertEqual(f["fileInformation"]["sourceApp"], "moncycle.app")
+        self.assertEqual(f["fileInformation"]["sourceApp"], "Laetitia")
         self.assertEqual(f["cycles"][0]["cycleStartDate"], "2026-09-20")
         self.assertEqual(f["cycles"][0]["days"][0]["stampColor"], "Red")
 

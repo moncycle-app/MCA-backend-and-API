@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -26,7 +26,7 @@ return [
 	"layout.lang" => "pl",
 	"layout.signoff" => "Do zobaczenia,",
 	"layout.button_fallback" => "Jeśli przycisk nie działa, skopiuj ten link do przeglądarki:",
-	"layout.footer_auto" => "Ta wiadomość została wysłana automatycznie przez MONCYCLE.APP. Masz pytanie? Po prostu odpowiedz na tę wiadomość.",
+	"layout.footer_auto" => "Ta wiadomość została wysłana automatycznie przez aplikację Laetitia. Masz pytanie? Po prostu odpowiedz na tę wiadomość.",
 
 	// Words and phrases said in several mails: written once here, used as {@key} (or by the code)
 	"app.settings" => "„⚙️\u{a0}Ustawienia”",
@@ -63,13 +63,13 @@ return [
 
 	// Why a mail came: "Otrzymujesz tę wiadomość, ponieważ {because}." and the reasons that complete it
 	"why.lead" => "Otrzymujesz tę wiadomość, ponieważ {because}.",
-	"why.necessary" => "Otrzymywanie wiadomości e-mail jest niezbędne do prawidłowego działania aplikacji. Jeśli nie chcesz już otrzymywać od nas wiadomości, prosimy o zaprzestanie korzystania z MONCYCLE.APP.",
-	"why.account" => "masz konto w MONCYCLE.APP",
-	"why.account_created" => "z tym adresem e-mail utworzono konto w MONCYCLE.APP",
-	"why.account_left" => "z tym adresem e-mail było powiązane konto w MONCYCLE.APP",
-	"why.address_asked" => "ktoś poprosił o użycie tego adresu e-mail dla konta w MONCYCLE.APP",
+	"why.necessary" => "Otrzymywanie wiadomości e-mail jest niezbędne do prawidłowego działania aplikacji. Jeśli nie chcesz już otrzymywać od nas wiadomości, prosimy o zaprzestanie korzystania z aplikacji Laetitia.",
+	"why.account" => "masz konto w aplikacji Laetitia",
+	"why.account_created" => "z tym adresem e-mail utworzono konto w aplikacji Laetitia",
+	"why.account_left" => "z tym adresem e-mail było powiązane konto w aplikacji Laetitia",
+	"why.address_asked" => "ktoś poprosił o użycie tego adresu e-mail dla konta w aplikacji Laetitia",
 	"why.terms" => "{@why.account} i musimy poinformować Cię o tej zmianie",
-	"why.inactive" => "masz nieaktywne konto w MONCYCLE.APP; ta wiadomość jest wymagana, aby zgodnie z RODO poinformować Cię o zbliżającym się usunięciu Twoich danych w przypadku braku aktywności",
+	"why.inactive" => "masz nieaktywne konto w aplikacji Laetitia; ta wiadomość jest wymagana, aby zgodnie z RODO poinformować Cię o zbliżającym się usunięciu Twoich danych w przypadku braku aktywności",
 	"why.cycle" => "na Twoim koncie jest włączona automatyczna wysyłka cykli",
 
 	// The four mails of a link
@@ -80,10 +80,10 @@ return [
 	"link.ps_ignore_password" => "{@notice.not_you} Zignoruj tę wiadomość: Twoje hasło nie zostało zmienione.",
 	"link.ps_ignore_email" => "{@notice.not_you} Zignoruj tę wiadomość: nic nie zostanie zmienione.",
 
-	"verify_email.preheader" => "Jedno kliknięcie, aby aktywować konto w MONCYCLE.APP.",
+	"verify_email.preheader" => "Jedno kliknięcie, aby aktywować konto w aplikacji Laetitia.",
 	"verify_email.eyebrow" => "Witamy",
 	"verify_email.title" => "Potwierdź swój adres e-mail",
-	"verify_email.intro" => "Witamy w MONCYCLE.APP! Aby aktywować konto, potwierdź swój adres e-mail.",
+	"verify_email.intro" => "Witamy w aplikacji Laetitia! Aby aktywować konto, potwierdź swój adres e-mail.",
 	"verify_email.tip" => "<strong>Wskazówka:</strong> po zalogowaniu włącz uwierzytelnianie wieloskładnikowe na stronie {@app.settings}, aby chronić swoje dane.",
 	"verify_email.button" => "Potwierdź adres e-mail",
 
@@ -100,10 +100,10 @@ return [
 	"reset_password.intro" => "Otrzymaliśmy prośbę o zmianę Twojego hasła. Aby ustawić nowe, użyj tego przycisku:",
 	"reset_password.button" => "{@action.choose_password}",
 
-	"confirm_email.preheader" => "Potwierdź ten adres e-mail, aby logować się do MONCYCLE.APP.",
+	"confirm_email.preheader" => "Potwierdź ten adres e-mail, aby logować się do aplikacji Laetitia.",
 	"confirm_email.eyebrow" => "{@eyebrow.email}",
 	"confirm_email.title" => "Potwierdź nowy adres e-mail",
-	"confirm_email.intro" => "Konto <strong>{name}</strong> w MONCYCLE.APP będzie używać tego adresu e-mail do logowania i otrzymywania cykli.",
+	"confirm_email.intro" => "Konto <strong>{name}</strong> w aplikacji Laetitia będzie używać tego adresu e-mail do logowania i otrzymywania cykli.",
 	"confirm_email.button" => "{@confirm_email.title}",
 
 	// Security notices
@@ -154,13 +154,13 @@ return [
 	"reminder.pause" => "Jeśli robisz sobie przerwę, nic nie szkodzi: Twoje obserwacje są zachowane i możesz wrócić, kiedy zechcesz.",
 	"reminder.feedback" => "<strong>Twoja opinia nam pomaga.</strong> Masz pytanie, pomysł albo coś w aplikacji Ci nie odpowiada? {@contact.reply} Czytamy każdą wiadomość.",
 	"reminder.button" => "Otwórz moją kartę",
-	"reminder.ps" => "Nie chcesz już korzystać z MONCYCLE.APP? Zignoruj tę wiadomość, nie otrzymasz kolejnej.",
+	"reminder.ps" => "Nie chcesz już korzystać z aplikacji Laetitia? Zignoruj tę wiadomość, nie otrzymasz kolejnej.",
 
 	"deletion_warning.subject" => "Usunięcie Twojego konta: {date}",
 	"deletion_warning.preheader" => "Zaloguj się w ciągu {days} dni, aby zachować konto.",
 	"deletion_warning.eyebrow" => "Nieaktywne konto",
 	"deletion_warning.title" => "Twoje konto wkrótce zostanie usunięte",
-	"deletion_warning.intro" => "Od dłuższego czasu nie odnotowaliśmy żadnej aktywności na Twoim koncie w MONCYCLE.APP.",
+	"deletion_warning.intro" => "Od dłuższego czasu nie odnotowaliśmy żadnej aktywności na Twoim koncie w aplikacji Laetitia.",
 	"deletion_warning.warning" => "Zgodnie z naszą polityką przechowywania danych (RODO) Twoje konto i wszystkie powiązane z nim dane zostaną <strong>trwale usunięte za {days} dni</strong>, jeśli do tego czasu nie zostanie odnotowana żadna aktywność.",
 	"deletion_warning.keep" => "Aby zachować konto, wystarczy się zalogować.",
 	"deletion_warning.button" => "Zaloguj się",
@@ -170,8 +170,8 @@ return [
 	"terms_update.preheader" => "Nowe warunki wchodzą w życie {day}.",
 	"terms_update.eyebrow" => "Warunki korzystania",
 	"terms_update.title" => "Zmieniamy nasze warunki korzystania",
-	"terms_update.intro" => "Aktualizujemy warunki korzystania z MONCYCLE.APP. Nowe warunki wchodzą w życie <strong>{day}</strong>.",
-	"terms_update.accept" => "Korzystając z MONCYCLE.APP po tej dacie, akceptujesz te zmiany. Jeśli ich nie akceptujesz, prosimy o zaprzestanie korzystania z aplikacji: konto możesz usunąć na stronie {@app.settings}.",
+	"terms_update.intro" => "Aktualizujemy warunki korzystania z aplikacji Laetitia. Nowe warunki wchodzą w życie <strong>{day}</strong>.",
+	"terms_update.accept" => "Korzystając z aplikacji Laetitia po tej dacie, akceptujesz te zmiany. Jeśli ich nie akceptujesz, prosimy o zaprzestanie korzystania z aplikacji: konto możesz usunąć na stronie {@app.settings}.",
 	"terms_update.button" => "Przeczytaj nowe warunki",
 
 	// A finished cycle, with its files
@@ -187,7 +187,7 @@ return [
 	"cycle.attachments" => "W załącznikach",
 	"cycle.about_pdf" => "Karta Twojego cyklu do udostępnienia instruktorce lub instruktorowi.",
 	"cycle.about_csv" => "Twoje obserwacje dzień po dniu, do otwarcia w LibreOffice lub Microsoft Excel w celu dokładniejszej analizy.",
-	"cycle.about_nfp" => "Plik NFP zawiera wszystkie dane tego cyklu w formacie wymiany: zachowaj go jako kopię zapasową; możesz go ponownie zaimportować do moncycle.app na stronie {@app.settings}, w sekcji „Importuj plik NFP”. Działa też z innymi aplikacjami, jeśli chcesz przenieść swoje dane.",
+	"cycle.about_nfp" => "Plik NFP zawiera wszystkie dane tego cyklu w formacie wymiany: zachowaj go jako kopię zapasową; możesz go ponownie zaimportować do aplikacji Laetitia na stronie {@app.settings}, w sekcji „Importuj plik NFP”. Działa też z innymi aplikacjami, jeśli chcesz przenieść swoje dane.",
 	"cycle.opt_out" => "Ta wysyłka jest automatyczna. Możesz ją w każdej chwili wyłączyć: otwórz „Ustawienia”, sekcję „{@app.cycles_by_email}”, a następnie odznacz „Otrzymuj każdy cykl e-mailem”.",
 	"cycle.manage" => "Zarządzaj tą wysyłką",
 ];

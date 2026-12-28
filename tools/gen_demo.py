@@ -22,11 +22,11 @@ PASSWORD_HASH = "$argon2id$v=19$m=47104,t=4,p=1$YVVFdlVUS1hTVXVZWC95SQ$ZXkJ7fb0E
 TYPE_SIMPLE, TYPE_TEMPERATURE, TYPE_FC = 2, 1, 3     # nfp_method ids (NFP_METHOD_BY_ID in constants.php)
 
 ACCOUNTS = [
-    dict(no=2, language="FR", name="Démo", email="demo.fr@moncycle.app", first_day_id=1, first_description_id=1, seed=20261,
+    dict(no=2, language="FR", name="Démo", email="demo.fr@laetitia.app", first_day_id=1, first_description_id=1, seed=20261,
          dry="sec", damp="humide", wet="mouillé", slippery="glissant",
          nothing="rien", brown="brun", pasty="pâteux", sticky="collant", creamy="crémeux", white="blanc", stringy="filant",
          transparent="transparent", stretchy="élastique"),
-    dict(no=3, language="EN", name="Demo", email="demo.en@moncycle.app", first_day_id=1001, first_description_id=14, seed=20262,
+    dict(no=3, language="EN", name="Demo", email="demo.en@laetitia.app", first_day_id=1001, first_description_id=14, seed=20262,
          dry="dry", damp="damp", wet="wet", slippery="slippery",
          nothing="nothing", brown="brown", pasty="pasty", sticky="sticky", creamy="creamy", white="white", stringy="stringy",
          transparent="transparent", stretchy="stretchy"),

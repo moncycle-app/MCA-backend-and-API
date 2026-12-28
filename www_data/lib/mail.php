@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -61,8 +61,8 @@ function mail_compose(array $to, string $subject, array|string $body, ?string $t
 	$mail->Timeout    = 10;   // seconds; PHPMailer's 300 would hold a worker for minutes on a stalled server
 	$mail->CharSet    = 'UTF-8';
 	$mail->XMailer    = null;   // no X-Mailer header ('' is PHPMailer's default one): it would tell every recipient which library and version sends
-	$mail->setFrom($smtp["from"], 'MONCYCLE.APP');
-	$mail->addReplyTo(MAIL_REPLY_TO, 'MONCYCLE.APP');
+	$mail->setFrom($smtp["from"], APP_LONG_NAME);
+	$mail->addReplyTo(MAIL_REPLY_TO, APP_LONG_NAME);
 
 	foreach (array_filter($to) as $address) $mail->addAddress($address, $address);
 	$mail->isHTML(true);

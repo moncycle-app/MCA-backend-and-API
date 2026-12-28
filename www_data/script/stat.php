@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -21,7 +21,7 @@ require_once __DIR__ . "/../lib/db_querie.php";
 
 header("Content-Type: text/plain");
 
-// one metric per line, "moncycle_app_<name> <value>"; gauges, percentages are 0-100
+// one metric per line, "laetitia_<name> <value>"; gauges, percentages are 0-100
 $metrics = ["maintenance" => MAINTENANCE_MODE ? 1 : 0];
 
 // OPcache lives in the web server's memory, so it is read here, over HTTP, and not from the command line (off there)
@@ -125,4 +125,7 @@ if (!MAINTENANCE_MODE) {
 	}
 }
 
-foreach ($metrics as $name => $value) echo "moncycle_app_$name $value" . PHP_EOL;
+// Each under the app's prefix, then again under its former one, for the dashboards and alerts that have not moved yet.
+foreach (["laetitia_", "moncycle_app_"] as $prefix) {
+	foreach ($metrics as $name => $value) echo "$prefix$name $value" . PHP_EOL;
+}

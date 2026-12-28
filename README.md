@@ -1,4 +1,4 @@
-# moncycle.app
+# Laetitia
 
 A menstrual cycle tracking app designed for natural birth control methods (aka natural family planning): an HTTP API and a web app
 that you can host yourself. This repository is the API (**MCA-backend-and-API**); the web app is **MCA-web-APP** and the Docker image
@@ -6,7 +6,7 @@ that serves both is **MCA-Docker-image**.
 
 Maintained by [Tech 4 Fertility](https://tech4fertility.org/), a French non-profit organisation.
 
-[Website](https://moncycle.app) · [Source code](https://github.com/moncycle-app/backend-api-web-app)
+[Website](https://get.laetitia.app) · [Source code](https://github.com/moncycle-app/backend-api-web-app)
 
 - [What is in this repository](#what-is-in-this-repository)
 - [Install](#install): [Docker](#with-docker) · [without Docker](#without-docker) · [YunoHost](#yunohost)
@@ -22,7 +22,7 @@ Maintained by [Tech 4 Fertility](https://tech4fertility.org/), a French non-prof
 | Path | What |
 |---|---|
 | `www_data/` | The API: the HTTP endpoints (`api/v3/`), the PHP library (`lib/`), the scheduled and maintenance scripts (`script/`), the settings (`config*.php`, `constants.php`). |
-| `www_data/api/moncycle_app_open_api.yaml` | The API's OpenAPI 3.0 description: **the contract** between this API and its clients, the web app included. |
+| `www_data/api/laetitia_open_api.yaml` | The API's OpenAPI 3.0 description: **the contract** between this API and its clients, the web app included. |
 | `docs/` | Security, deployment, upgrading, monitoring and the log reference. |
 
 The web app (static HTML, CSS and JavaScript) is in **MCA-web-APP**. The image, Apache and PHP settings, the entrypoint, the crontabs and
@@ -114,15 +114,15 @@ constants of the app (database codes, API vocabularies, limits, PDF layouts) are
 
 | Setting | Default | Description |
 |---|---|---|
-| `APP_URL` | `https://tableau.moncycle.app/` | Public URL of your instance, **with a trailing `/`**. It builds the links in mails and the TOTP QR code: set it, or they point to the official instance. |
+| `APP_URL` | `https://chart.laetitia.app/` | Public URL of your instance, **with a trailing `/`**. It builds the links in mails and the TOTP QR code: set it, or they point to the official instance. |
 | `REGISTRATION_ENABLED` | `true` | Allow account creation. |
 | `LOGIN_ENABLED` | `true` | Allow sign-in. |
 | `DEMO_ENABLED` | `false` | The two public demo accounts. See [Demo accounts](#demo-accounts). |
 | `MAINTENANCE_MODE` | `false` | Every endpoint answers `503 maintenance` and the cron refuses to run. See [Maintenance mode](#maintenance-mode). |
 | `NEWS_URL` | `https://tech4fertility.org/latest-news.json` | JSON file of the news banner (`{"fr": {"title", "description", "url", "pubDate"}, ...}`), fetched by the browser. https, or `http://localhost:PORT/...` for development. **Empty: no banner.** |
 | `SERVER_MESSAGE_EN`, `SERVER_MESSAGE_FR`, … | – | The "important information" box of the web app (maintenance, update, incident; not the Tech 4 Fertility news): one **plain text** per language, one variable per code of `ACCOUNT_LANGUAGES` (`SERVER_MESSAGE_ES`, `_DE`, …), 500 characters at most, no markup. A language with no text shows the English one. Told by `server_info` as `importantMessages`. **All empty: no box.** |
-| `TERMS_OF_SERVICE_URL` | `https://moncycle.app/en/term_of_service.html` | The **default** https page of your terms of service (English): shown in an iframe on the sign-up page (the box to tick is required by `POST /api/v3/register`), linked from the settings page and told by `GET /api/v3/server_info` (`termsOfServiceUrl`). It is the page of every language that has none in `TERMS_OF_SERVICE_URLS`. Empty: no default page. Change `info.termsOfService` in the OpenAPI file too. A page that forbids framing cannot be shown. |
-| `TERMS_OF_SERVICE_URLS` | `fr=https://moncycle.app/ToS/term_of_service_fr.html` | One page per language, `fr=https://...,de=https://...` (language code in lower case, https only; a bad pair is ignored). Told by `server_info` as `termsOfServiceUrls`; a client shows the page of its user's language, else the default. A new language is one more pair. Empty: only the default page. |
+| `TERMS_OF_SERVICE_URL` | `https://get.laetitia.app/en/term_of_service.html` | The **default** https page of your terms of service (English): shown in an iframe on the sign-up page (the box to tick is required by `POST /api/v3/register`), linked from the settings page and told by `GET /api/v3/server_info` (`termsOfServiceUrl`). It is the page of every language that has none in `TERMS_OF_SERVICE_URLS`. Empty: no default page. Change `info.termsOfService` in the OpenAPI file too. A page that forbids framing cannot be shown. |
+| `TERMS_OF_SERVICE_URLS` | `fr=https://get.laetitia.app/ToS/term_of_service_fr.html` | One page per language, `fr=https://...,de=https://...` (language code in lower case, https only; a bad pair is ignored). Told by `server_info` as `termsOfServiceUrls`; a client shows the page of its user's language, else the default. A new language is one more pair. Empty: only the default page. |
 | `CRON_ENABLED` † | `true` | The container runs the daily cron (and the hourly demo reset when `DEMO_ENABLED`). `false`: schedule them yourself, never both. See [Cron](#cron). |
 
 **Database and mail**
@@ -148,7 +148,7 @@ that a look at the container's settings tells where it connects and nothing more
 | `TRUSTED_PROXIES` | – | Reverse proxies in front of the app (addresses or CIDR ranges, comma separated) whose `X-Forwarded-For` is believed. Empty: the client is the peer of the connection. |
 | `WEB_APP_ORIGINS` | – | Browser origins (`https://app.example.org`, comma separated) allowed to write to the API besides its own host and `APP_URL`'s. Any other origin gets a 403. |
 | `COOKIE_SAMESITE` | `strict` | `SameSite` of the session cookie: `strict`, `lax` or `none` (`none` needs `PHP_SECURE_COOKIES`, otherwise it is `lax`). A web app on a sibling subdomain of the API is the same site: `strict` works for it. |
-| `COOKIE_HOST_PREFIX` | `false` | Name the session cookie `__Host-MONCYCLEAPP_TOKEN` instead of `MONCYCLEAPP_TOKEN`: a browser keeps that name only when the cookie is `Secure`, `Path=/` and has no `Domain`, so a sibling subdomain cannot set or overwrite it. Needs `PHP_SECURE_COOKIES` (without it, it has no effect). **A web application firewall in front of the API that refuses any cookie name but `MONCYCLEAPP_TOKEN` must accept the new name before this is turned on**, or every browser session is refused. Nobody is signed out when it is turned on or off: both names are read, and a browser that sends the old one gets the same token back under the new name on its next call. |
+| `COOKIE_HOST_PREFIX` | `false` | Name the session cookie `__Host-LAETITIA_TOKEN` instead of `LAETITIA_TOKEN`: a browser keeps that name only when the cookie is `Secure`, `Path=/` and has no `Domain`, so a sibling subdomain cannot set or overwrite it. Needs `PHP_SECURE_COOKIES` (without it, it has no effect). **A web application firewall in front of the API that refuses any cookie name but `LAETITIA_TOKEN` must accept the new name before this is turned on**, or every browser session is refused. Nobody is signed out when it is turned on or off: both names are read, and a browser that sends the old one gets the same token back under the new name on its next call. |
 | `PHP_SECURE_COOKIES` | `true` | Send cookies over HTTPS only. Turn off for plain-HTTP development. Also what lets `COOKIE_SAMESITE=none` and `COOKIE_HOST_PREFIX` work. |
 | `APP_SCRIPT_ALLOW` † | `127.0.0.1 ::1` | IPs allowed to call `script/` over HTTP, space separated; everyone else gets a 403. |
 
@@ -222,7 +222,7 @@ not verified within 7 days (`ACCOUNT_INACTIVITY_DELETE_YEARS`, `ACCOUNT_UNVERIFI
 
 ### Demo accounts
 
-One public account a language: 2 (`demo.fr@moncycle.app`, French) and 3 (`demo.en@moncycle.app`, English). The password is `demo`, and the
+One public account a language: 2 (`demo.fr@laetitia.app`, French) and 3 (`demo.en@laetitia.app`, English). The password is `demo`, and the
 sign-in page has one demo button that picks the account of the page's language (English when there is none). Each holds 500 days
 (ending yesterday) in cycles of the three types: its three latest cycles are of three types (the one in progress symptomatic with the temperature, the one before symptomatic, the one before that FertilityCare), the older ones keep alternating the same three. They are
 made by [`demo.sql`](www_data/script/db/demo.sql), which `python3 tools/gen_demo.py > www_data/script/db/demo.sql` writes: the ids of its days
@@ -274,12 +274,12 @@ tasks: [docs/security.md](docs/security.md) and [docs/deployment.md](docs/deploy
 
 ## API
 
-The HTTP API is described in OpenAPI 3.0: [`www_data/api/moncycle_app_open_api.yaml`](www_data/api/moncycle_app_open_api.yaml). **The
+The HTTP API is described in OpenAPI 3.0: [`www_data/api/laetitia_open_api.yaml`](www_data/api/laetitia_open_api.yaml). **The
 spec is the contract:** change an endpoint and its YAML together.
 
 - **Interactive:** [Scalar](https://scalar.com/), served by the API itself at `<APP_URL>api/`; for the official instance,
-  [tableau.moncycle.app/api/](https://tableau.moncycle.app/api/). "Test Request" uses your session: sign in on the same instance first.
-- **Raw spec:** `<APP_URL>api/moncycle_app_open_api.yaml`, for code generators, Postman or Insomnia.
+  [api.laetitia.app/](https://api.laetitia.app/). "Test Request" uses your session: sign in on the same instance first.
+- **Raw spec:** `<APP_URL>api/laetitia_open_api.yaml`, for code generators, Postman or Insomnia.
 
 In four lines:
 
@@ -299,7 +299,7 @@ curl -s -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -X
 
 The integer at the start of `APP_VERSION` (`constants.php`: `16`, `16dev`) is the API generation, the database schema and the migration
 `vN` all at once; `GET /api/v3/server_info` tells it as `appVersion`. It goes up when the contract changes in a way an older client
-cannot follow. The contract is [`moncycle_app_open_api.yaml`](www_data/api/moncycle_app_open_api.yaml), which stays in this repository
+cannot follow. The contract is [`laetitia_open_api.yaml`](www_data/api/laetitia_open_api.yaml), which stays in this repository
 (a web app keeps no copy). A web app declares the range of generations it was tested with and compares it with `appVersion`.
 
 ### Remote web app
@@ -317,8 +317,9 @@ for a script to read) and sends its requests with credentials; nothing in the co
   on the same origins (never with `*`, never for an origin you do not list) and `COOKIE_SAMESITE` suited to it (`strict` for a sibling subdomain, `none`
   for another site); every origin you allow this way can act as the signed-in user, so list only your own. The Docker image does it from its
   `CORS_ALLOWED_ORIGINS` and `CORS_ALLOW_CREDENTIALS` settings (docker repository).
-- **`apiUrl`** in the web app's `config.json` is one of the `servers` of the YAML, e.g. `https://tableau.moncycle.app/api/v3`, never a link
-  without `/api/v3`.
+- **`apiUrl`** in the web app's `config.json` is one of the `servers` of the YAML, e.g. `https://api.laetitia.app/v3`, never a link
+  without the version (`/v3`). A host of its own for the API (`api.example.org/v3`) takes a rewrite in the web server or proxy: the files
+  are under `/api/`.
 - **`APP_URL`** is the web app's public URL: it builds the links of the mails and the TOTP image.
 
 ## Development

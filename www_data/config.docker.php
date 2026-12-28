@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -21,7 +21,7 @@ require_once __DIR__ . "/constants.php";
 // the typed readers of the environment variables below (env_string, env_int, env_bool)
 require_once __DIR__ . "/lib/env.php";
 
-define("APP_URL", env_string("APP_URL", "https://tableau.moncycle.app/"));
+define("APP_URL", env_string("APP_URL", "https://chart.laetitia.app/"));
 
 // The database, as one PDO string: "mysql:host=db;port=3306;dbname=moncycle;user=moncycle". The password is in it (password=..., a ";" in it
 // written ";;") or, better, in DB_PASSWORD. Each of the two can come from a Docker secret: DB_DSN_FILE, DB_PASSWORD_FILE.
@@ -29,7 +29,7 @@ define("DB_DSN", env_secret("DB_DSN"));
 define("DB_PASSWORD", env_secret("DB_PASSWORD"));
 
 // The mail server, as one URL: "smtps://login@host:465" (implicit TLS, the default port is 465) or "smtp://login@host:587" (STARTTLS, required).
-// A login or password with a special character is percent-encoded (bonjour%40moncycle.app). The sender is the login, or ?from=address. The
+// A login or password with a special character is percent-encoded (bonjour%40laetitia.app). The sender is the login, or ?from=address. The
 // password is in the URL or, better, in SMTP_PASSWORD. Each of the two can come from a Docker secret: SMTP_URL_FILE, SMTP_PASSWORD_FILE.
 define("SMTP_URL", env_secret("SMTP_URL"));
 define("SMTP_PASSWORD", env_secret("SMTP_PASSWORD"));
@@ -64,9 +64,9 @@ define("PHP_SECURE_COOKIES", env_bool("PHP_SECURE_COOKIES", true));
 // lax (page navigations) or none (requests from scripts; only with PHP_SECURE_COOKIES, else it is lax).
 define("COOKIE_SAMESITE", env_choice("COOKIE_SAMESITE", COOKIE_SAMESITE_VALUES, "strict"));
 
-// Name the session cookie "__Host-MONCYCLEAPP_TOKEN" instead of "MONCYCLEAPP_TOKEN": a browser only keeps that name when the cookie is
+// Name the session cookie "__Host-LAETITIA_TOKEN" instead of "LAETITIA_TOKEN": a browser only keeps that name when the cookie is
 // Secure, has Path=/ and no Domain, so a sibling subdomain cannot set or overwrite it. Takes effect only with PHP_SECURE_COOKIES. Off by
-// default: a web application firewall in front may refuse any cookie name but MONCYCLEAPP_TOKEN, so it must accept this one first.
+// default: a web application firewall in front may refuse any cookie name but LAETITIA_TOKEN, so it must accept this one first.
 // Nobody is signed out when it is turned on or off: both names are read, and a browser with the old one gets the new one on its next call.
 define("COOKIE_HOST_PREFIX", env_bool("COOKIE_HOST_PREFIX", false));
 
@@ -97,8 +97,8 @@ define("SERVER_MESSAGES", env_language_texts("SERVER_MESSAGE"));
 // TERMS_OF_SERVICE_URLS is a page per language, "fr=https://...,de=https://..." (language code in lower case): a new language is a new pair.
 // Unset: the official instance's. Set empty: none (with both empty there is no page to show or link, the box stays required).
 // The Docker image also reads them for the CSP (frame-src, server_conf/docker-entrypoint.sh).
-define("TERMS_OF_SERVICE_URL", getenv("TERMS_OF_SERVICE_URL") === false ? "https://moncycle.app/en/term_of_service.html" : trim(getenv("TERMS_OF_SERVICE_URL")));
-define("TERMS_OF_SERVICE_URLS", env_parse_language_urls(getenv("TERMS_OF_SERVICE_URLS") === false ? "fr=https://moncycle.app/ToS/term_of_service_fr.html" : getenv("TERMS_OF_SERVICE_URLS")));
+define("TERMS_OF_SERVICE_URL", getenv("TERMS_OF_SERVICE_URL") === false ? "https://get.laetitia.app/en/term_of_service.html" : trim(getenv("TERMS_OF_SERVICE_URL")));
+define("TERMS_OF_SERVICE_URLS", env_parse_language_urls(getenv("TERMS_OF_SERVICE_URLS") === false ? "fr=https://get.laetitia.app/ToS/term_of_service_fr.html" : getenv("TERMS_OF_SERVICE_URLS")));
 
 // The password policy: a regex, without delimiters (PCRE, and JavaScript for the `pattern` of a form), that a new password must match. Empty
 // or not a valid regex: the default, PASSWORD_POLICY_REGEX_DEFAULT of constants.php (10 characters at least, a lower case letter, an upper

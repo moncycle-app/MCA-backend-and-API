@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -26,7 +26,7 @@ require_once __DIR__ . "/../../lib/upgrade.php";
 
 // The output is short whatever the data: one line per step ("[+1.2s]" = seconds since the line before), lists capped (upgrade_list()),
 // and a failure says the step it stopped in (upgrade_failure()).
-print("MONCYCLE.APP: DB migration from v15 to v16, run by script/auto_upgrade.php (which checks the version of the database first: DO NOT RUN IT ASIDE).");
+print("Laetitia: DB migration from v15 to v16, run by script/auto_upgrade.php (which checks the version of the database first: DO NOT RUN IT ASIDE).");
 print(PHP_EOL);
 
 $db = db_ops_open();

@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -23,7 +23,7 @@ return [
 	"layout.lang" => "fr",
 	"layout.signoff" => "À bientôt,",
 	"layout.button_fallback" => "Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur\u{a0}:",
-	"layout.footer_auto" => "Ce mail a été envoyé automatiquement par MONCYCLE.APP. Une question\u{a0}? Répondez simplement à ce mail.",
+	"layout.footer_auto" => "Ce mail a été envoyé automatiquement par Laetitia App. Une question\u{a0}? Répondez simplement à ce mail.",
 
 	// Words and phrases said in several mails: written once here, used as {@key} (or by the code)
 	"app.settings" => "«\u{a0}⚙️ Réglages\u{a0}»",
@@ -60,13 +60,13 @@ return [
 
 	// Why a mail came: "Vous recevez ce mail car {because}." and the reasons that complete it
 	"why.lead" => "Vous recevez ce mail car {because}.",
-	"why.necessary" => "La réception d'emails est nécessaire au bon fonctionnement de l'application. Si vous ne souhaitez plus recevoir d'emails de notre part, merci de ne plus utiliser MONCYCLE.APP.",
-	"why.account" => "vous possédez un compte sur MONCYCLE.APP",
-	"why.account_created" => "un compte a été créé sur MONCYCLE.APP avec cette adresse e-mail",
-	"why.account_left" => "vous possédiez un compte sur MONCYCLE.APP avec cette adresse e-mail",
-	"why.address_asked" => "quelqu'un a demandé à utiliser cette adresse e-mail pour un compte MONCYCLE.APP",
+	"why.necessary" => "La réception d'emails est nécessaire au bon fonctionnement de l'application. Si vous ne souhaitez plus recevoir d'emails de notre part, merci de ne plus utiliser Laetitia.",
+	"why.account" => "vous possédez un compte sur Laetitia",
+	"why.account_created" => "un compte a été créé sur Laetitia avec cette adresse e-mail",
+	"why.account_left" => "vous possédiez un compte sur Laetitia avec cette adresse e-mail",
+	"why.address_asked" => "quelqu'un a demandé à utiliser cette adresse e-mail pour un compte Laetitia",
 	"why.terms" => "{@why.account} et que nous devons vous informer de ce changement",
-	"why.inactive" => "vous possédez un compte inactif sur MONCYCLE.APP; ce mail est nécessaire pour vous informer, conformément au RGPD, de la suppression prochaine de vos données en l'absence d'activité",
+	"why.inactive" => "vous possédez un compte inactif sur Laetitia; ce mail est nécessaire pour vous informer, conformément au RGPD, de la suppression prochaine de vos données en l'absence d'activité",
 	"why.cycle" => "l’envoi automatique des cycles est activé sur votre compte",
 
 	// The four mails of a link
@@ -77,10 +77,10 @@ return [
 	"link.ps_ignore_password" => "{@notice.not_you} Ignorez ce message\u{a0}: votre mot de passe n'a pas changé.",
 	"link.ps_ignore_email" => "{@notice.not_you} Ignorez ce message\u{a0}: rien ne sera changé.",
 
-	"verify_email.preheader" => "Un clic pour activer votre compte MONCYCLE.APP.",
+	"verify_email.preheader" => "Un clic pour activer votre compte Laetitia.",
 	"verify_email.eyebrow" => "Bienvenue",
 	"verify_email.title" => "Confirmez votre adresse e-mail",
-	"verify_email.intro" => "Bienvenue sur MONCYCLE.APP\u{a0}! Pour activer votre compte, confirmez votre adresse e-mail.",
+	"verify_email.intro" => "Bienvenue sur Laetitia\u{a0}! Pour activer votre compte, confirmez votre adresse e-mail.",
 	"verify_email.tip" => "<strong>Astuce\u{a0}:</strong> une fois connecté, activez l'authentification multifacteur dans {@app.settings} pour protéger vos données.",
 	"verify_email.button" => "Confirmer mon adresse e-mail",
 
@@ -97,10 +97,10 @@ return [
 	"reset_password.intro" => "Vous avez demandé à changer votre mot de passe. Pour en choisir un nouveau, utilisez ce bouton\u{a0}:",
 	"reset_password.button" => "{@action.choose_password}",
 
-	"confirm_email.preheader" => "Confirmez cette adresse e-mail pour vous connecter à MONCYCLE.APP.",
+	"confirm_email.preheader" => "Confirmez cette adresse e-mail pour vous connecter à Laetitia.",
 	"confirm_email.eyebrow" => "{@eyebrow.email}",
 	"confirm_email.title" => "Confirmez la nouvelle adresse e-mail",
-	"confirm_email.intro" => "Le compte de <strong>{name}</strong> sur MONCYCLE.APP va utiliser cette adresse e-mail pour se connecter et recevoir ses cycles.",
+	"confirm_email.intro" => "Le compte de <strong>{name}</strong> sur Laetitia va utiliser cette adresse e-mail pour se connecter et recevoir ses cycles.",
 	"confirm_email.button" => "{@confirm_email.title}",
 
 	// Security notices
@@ -151,13 +151,13 @@ return [
 	"reminder.pause" => "Si vous avez fait une pause, aucun souci\u{a0}: vos observations sont conservées et vous pouvez reprendre quand vous le souhaitez.",
 	"reminder.feedback" => "Une question, une idée, quelque chose qui ne vous convient pas dans l'application\u{a0}? {@contact.reply} Nous lisons tout.",
 	"reminder.button" => "Ouvrir mon tableau",
-	"reminder.ps" => "Vous ne souhaitez plus utiliser MONCYCLE.APP\u{a0}? Ignorez ce mail, vous n'en recevrez pas d'autre.",
+	"reminder.ps" => "Vous ne souhaitez plus utiliser Laetitia\u{a0}? Ignorez ce mail, vous n'en recevrez pas d'autre.",
 
 	"deletion_warning.subject" => "Suppression de votre compte le {date}",
 	"deletion_warning.preheader" => "Connectez-vous d'ici {days} jours pour conserver votre compte.",
 	"deletion_warning.eyebrow" => "Compte inactif",
 	"deletion_warning.title" => "Votre compte sera bientôt supprimé",
-	"deletion_warning.intro" => "Nous n'avons constaté aucune activité sur votre compte MONCYCLE.APP depuis longtemps.",
+	"deletion_warning.intro" => "Nous n'avons constaté aucune activité sur votre compte Laetitia depuis longtemps.",
 	"deletion_warning.warning" => "Conformément à notre politique de conservation des données (RGPD), votre compte et toutes les données associées seront <strong>définitivement supprimés dans {days} jours</strong> si aucune activité n'est détectée d'ici là.",
 	"deletion_warning.keep" => "Pour conserver votre compte, il vous suffit de vous connecter.",
 	"deletion_warning.button" => "Me connecter",
@@ -167,8 +167,8 @@ return [
 	"terms_update.preheader" => "Les nouvelles conditions entrent en vigueur le {day}.",
 	"terms_update.eyebrow" => "Conditions d'utilisation",
 	"terms_update.title" => "Nos conditions d'utilisation évoluent",
-	"terms_update.intro" => "Nous mettons à jour les conditions générales d'utilisation de MONCYCLE.APP. Les nouvelles conditions entrent en vigueur le <strong>{day}</strong>.",
-	"terms_update.accept" => "En continuant à utiliser MONCYCLE.APP après cette date, vous acceptez ces modifications. Si vous ne les acceptez pas, merci de ne plus utiliser l'application\u{a0}: vous pouvez supprimer votre compte depuis la page {@app.settings}.",
+	"terms_update.intro" => "Nous mettons à jour les conditions générales d'utilisation de Laetitia. Les nouvelles conditions entrent en vigueur le <strong>{day}</strong>.",
+	"terms_update.accept" => "En continuant à utiliser Laetitia après cette date, vous acceptez ces modifications. Si vous ne les acceptez pas, merci de ne plus utiliser l'application\u{a0}: vous pouvez supprimer votre compte depuis la page {@app.settings}.",
 	"terms_update.button" => "Lire les nouvelles conditions",
 
 	// A finished cycle, with its files

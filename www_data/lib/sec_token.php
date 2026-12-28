@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -41,17 +41,17 @@ function sec_token_hash(string $token): string {
 	return hash("sha256", $token);
 }
 
-// The name of the session cookie. COOKIE_HOST_PREFIX asks for "__Host-MONCYCLEAPP_TOKEN": a browser keeps a cookie of that name only when it
+// The name of the session cookie. COOKIE_HOST_PREFIX asks for "__Host-LAETITIA_TOKEN": a browser keeps a cookie of that name only when it
 // is Secure, has Path=/ and no Domain, so a sibling subdomain can neither set nor overwrite it. It cannot be Secure without
 // PHP_SECURE_COOKIES, so it takes effect only with it. The parameters are the settings, so that each combination can be tried.
 function sec_token_cookie_name(bool $host_prefix = COOKIE_HOST_PREFIX, bool $secure = PHP_SECURE_COOKIES): string {
 	return $host_prefix && $secure ? COOKIE_AUTH_TOKEN_HOST : COOKIE_AUTH_TOKEN;
 }
 
-// The session cookie the request carries, under either name whatever COOKIE_HOST_PREFIX says (turning it on or off signs nobody out), the
-// "__Host-" one first: [value, name], or ["", null] when there is none, or when it is a list ("MONCYCLEAPP_TOKEN[]=x").
+// The session cookie the request carries, under any of COOKIE_AUTH_TOKEN_NAMES whatever COOKIE_HOST_PREFIX says (turning it on or off signs
+// nobody out): [value, name], or ["", null] when there is none, or when it is a list ("LAETITIA_TOKEN[]=x").
 function sec_token_from_cookie(): array {
-	foreach ([COOKIE_AUTH_TOKEN_HOST, COOKIE_AUTH_TOKEN] as $name) {
+	foreach (COOKIE_AUTH_TOKEN_NAMES as $name) {
 		$token = $_COOKIE[$name] ?? "";
 		if (is_string($token) && $token !== "") return [$token, $name];
 	}
@@ -62,22 +62,26 @@ function sec_token_from_cookie(): array {
 // the setting says, or a browser would refuse it, its clearing included.
 function sec_token_cookie(string $name, string $value, int $expires): void {
 	$samesite = COOKIE_SAMESITE === "none" ? (PHP_SECURE_COOKIES ? "None" : "Lax") : (COOKIE_SAMESITE === "lax" ? "Lax" : "Strict");
-	setcookie($name, $value, ['expires' => $expires, 'path' => '/', 'secure' => PHP_SECURE_COOKIES || $name === COOKIE_AUTH_TOKEN_HOST, 'httponly' => true, 'samesite' => $samesite]);
+	setcookie($name, $value, ['expires' => $expires, 'path' => '/', 'secure' => PHP_SECURE_COOKIES || str_starts_with($name, "__Host-"), 'httponly' => true, 'samesite' => $samesite]);
 }
 
-// The session cookie under the name the settings want, expiring at $expires (a timestamp: its token's death). The other name is cleared
-// when the request carries it: a "__Host-" one left behind would be read first, an old one would sit beside the new.
-function sec_token_set_cookie(string $token, int $expires): void {
-	$name = sec_token_cookie_name();
-	sec_token_cookie($name, $token, $expires);
-	foreach ([COOKIE_AUTH_TOKEN_HOST, COOKIE_AUTH_TOKEN] as $other) {
+// Every session cookie the request carries but $name is cleared: one left behind could be read first, or sit beside the one in use.
+function sec_token_clear_other_cookies(string $name): void {
+	foreach (COOKIE_AUTH_TOKEN_NAMES as $other) {
 		if ($other !== $name && isset($_COOKIE[$other])) sec_token_cookie($other, '', -1);
 	}
 }
 
-// Both names, whichever the settings use: the browser may hold either.
+// The session cookie under the name the settings want, expiring at $expires (a timestamp: its token's death).
+function sec_token_set_cookie(string $token, int $expires): void {
+	$name = sec_token_cookie_name();
+	sec_token_cookie($name, $token, $expires);
+	sec_token_clear_other_cookies($name);
+}
+
+// Every name, whichever the settings use: the browser may hold any of them.
 function sec_token_clear_cookie(): void {
-	foreach ([COOKIE_AUTH_TOKEN_HOST, COOKIE_AUTH_TOKEN] as $name) sec_token_cookie($name, '', -1);
+	foreach (COOKIE_AUTH_TOKEN_NAMES as $name) sec_token_cookie($name, '', -1);
 }
 
 // When a token dies, "Y-m-d H:i:s" UTC (the API's expiresAt); null for one the operator made to last (expire 0, no date). $row: expire,
@@ -96,12 +100,12 @@ function sec_token_cookie_expires(array $row): int {
 	return is_null($death) ? time() + AUTH_TOKEN_EXPIRES_MINUTES_MAX * 60 : intval(strtotime($death . " UTC"));
 }
 
-// COOKIE_HOST_PREFIX is on and the browser still sends the old name: the same token goes under the new name, same value and same expiry,
-// and the old name is cleared, so that nobody signs in again. A request that already came with the new name only clears the old one.
+// The browser holds the session under a name no longer set: a former one, or the plain one while COOKIE_HOST_PREFIX is on. The same token
+// goes under the name the settings want, same value and same expiry, so that nobody signs in again. Under a current name (the "__Host-" one
+// stays good with the setting off) only the others are cleared.
 function sec_token_cookie_upgrade(string $token, string $cookie_name, array $user_account): void {
-	if (sec_token_cookie_name() !== COOKIE_AUTH_TOKEN_HOST || !isset($_COOKIE[COOKIE_AUTH_TOKEN])) return;
-	if ($cookie_name === COOKIE_AUTH_TOKEN) sec_token_set_cookie($token, sec_token_cookie_expires($user_account));
-	else sec_token_cookie(COOKIE_AUTH_TOKEN, '', -1);
+	if ($cookie_name === sec_token_cookie_name() || $cookie_name === COOKIE_AUTH_TOKEN_HOST) sec_token_clear_other_cookies($cookie_name);
+	else sec_token_set_cookie($token, sec_token_cookie_expires($user_account));
 }
 
 // The account of the token the request carries, or null; the account and the session then name every line of the request's log. A

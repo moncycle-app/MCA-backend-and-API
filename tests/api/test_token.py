@@ -56,7 +56,7 @@ class SignIn(ApiTest):
         a = Account()
         self.assertIsNone(a.sign_in().headers.get("Set-Cookie"))
         cookie = a.sign_in(tokenDelivery="cookie").headers.get("Set-Cookie")
-        self.assertIn("MONCYCLEAPP_TOKEN=", cookie)
+        self.assertIn("LAETITIA_TOKEN=", cookie)
         self.assertIn("HttpOnly", cookie)
 
     def test_the_cookie_signs_a_call_in(self):
@@ -124,8 +124,8 @@ class Delivery(ApiTest):
         r = a.sign_in(tokenDelivery="cookie")
         self.assertStatus(r, 201)
         cookies = set_cookies(r)
-        self.assertEqual(list(cookies), ["MONCYCLEAPP_TOKEN"])
-        cookie = cookies["MONCYCLEAPP_TOKEN"]
+        self.assertEqual(list(cookies), ["LAETITIA_TOKEN"])
+        cookie = cookies["LAETITIA_TOKEN"]
         self.assertEqual(len(cookie["value"]), 256)
         self.assertNotIn("token", r.data)
         self.assertNotIn(cookie["value"].encode(), r.body)   # in no part of the answer
@@ -136,7 +136,7 @@ class Delivery(ApiTest):
         self.assertIn("httponly", cookie["attributes"])
         self.assertIn("path=/", cookie["attributes"])
         self.assertFalse([x for x in cookie["attributes"] if x.startswith("domain")])
-        self.assertStatus(request("GET", "account", headers={"Cookie": "MONCYCLEAPP_TOKEN=" + cookie["value"]}), 200)
+        self.assertStatus(request("GET", "account", headers={"Cookie": "LAETITIA_TOKEN=" + cookie["value"]}), 200)
 
     def test_a_delivery_that_is_not_body_or_cookie_is_refused(self):
         for bad in ("header", "", "Cookie", 1, True, ["cookie"]):
@@ -148,7 +148,7 @@ class Delivery(ApiTest):
         for extra in ({}, {"expiresInMinutes": 90}, {"expiresInMinutes": 3 * 1440}):
             with self.subTest(extra=extra):
                 r = a.sign_in(tokenDelivery="cookie", **extra)
-                expires = set_cookies(r)["MONCYCLEAPP_TOKEN"]["expires"]
+                expires = set_cookies(r)["LAETITIA_TOKEN"]["expires"]
                 self.assertLessEqual(abs((expires - iso(r.data["expiresAt"])).total_seconds()), 1)
                 if extra:
                     self.assertLess(expires - iso(r.data["createdAt"]), datetime.timedelta(days=4))   # never the five years it used to be
@@ -156,8 +156,8 @@ class Delivery(ApiTest):
     def test_signing_in_again_with_a_cookie_ends_the_session_the_browser_held(self):
         a = Account()
         first = a.sign_in(tokenDelivery="cookie")
-        held = set_cookies(first)["MONCYCLEAPP_TOKEN"]["value"]
-        second = request("POST", "token", {"email": a.email, "password": a.password, "tokenDelivery": "cookie"}, headers={"Cookie": "MONCYCLEAPP_TOKEN=" + held}, ip=a.ip)
+        held = set_cookies(first)["LAETITIA_TOKEN"]["value"]
+        second = request("POST", "token", {"email": a.email, "password": a.password, "tokenDelivery": "cookie"}, headers={"Cookie": "LAETITIA_TOKEN=" + held}, ip=a.ip)
         self.assertStatus(second, 201)
         self.assertError(request("GET", "account", token=held), 401, "unauthorized")
 
@@ -168,31 +168,49 @@ class CookieName(ApiTest):
             for secure in (False, True):
                 with self.subTest(host_prefix=host_prefix, secure=secure):
                     name = fixture("cookie_name", hostPrefix=host_prefix, secure=secure)["name"]
-                    self.assertEqual(name, "__Host-MONCYCLEAPP_TOKEN" if host_prefix and secure else "MONCYCLEAPP_TOKEN")
+                    self.assertEqual(name, "__Host-LAETITIA_TOKEN" if host_prefix and secure else "LAETITIA_TOKEN")
 
     def test_either_name_signs_a_call_in(self):
         a = Account()
-        for name in ("MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"):
+        for name in ("LAETITIA_TOKEN", "__Host-LAETITIA_TOKEN"):
             with self.subTest(name=name):
                 self.assertStatus(request("GET", "account", headers={"Cookie": name + "=" + a.token}), 200)
 
     def test_the_host_name_is_read_first_so_a_cookie_planted_by_a_sibling_site_does_not_override_it(self):
         a = Account()
         planted = "x" * 256
-        self.assertStatus(request("GET", "account", headers={"Cookie": "__Host-MONCYCLEAPP_TOKEN=%s; MONCYCLEAPP_TOKEN=%s" % (a.token, planted)}), 200)
-        self.assertError(request("GET", "account", headers={"Cookie": "__Host-MONCYCLEAPP_TOKEN=%s; MONCYCLEAPP_TOKEN=%s" % (planted, a.token)}), 401, "unauthorized")
+        self.assertStatus(request("GET", "account", headers={"Cookie": "__Host-LAETITIA_TOKEN=%s; LAETITIA_TOKEN=%s" % (a.token, planted)}), 200)
+        self.assertError(request("GET", "account", headers={"Cookie": "__Host-LAETITIA_TOKEN=%s; LAETITIA_TOKEN=%s" % (planted, a.token)}), 401, "unauthorized")
 
-    def test_logging_out_clears_both_names(self):
+    def test_logging_out_clears_every_name(self):
         a = Account()
         r = a.delete("token")
         self.assertStatus(r, 204)
         cookies = set_cookies(r)
-        self.assertEqual(sorted(cookies), ["MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"])
+        self.assertEqual(sorted(cookies), ["LAETITIA_TOKEN", "MONCYCLEAPP_TOKEN", "__Host-LAETITIA_TOKEN", "__Host-MONCYCLEAPP_TOKEN"])
         self.assertTrue(all(is_cleared(c) for c in cookies.values()), cookies)
+
+    def test_a_cookie_under_a_former_name_gets_the_same_token_under_todays(self):
+        a = Account()
+        for former in ("MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"):
+            with self.subTest(former=former):
+                r = request("GET", "account", headers={"Cookie": former + "=" + a.token})
+                self.assertStatus(r, 200)
+                cookies = set_cookies(r)
+                self.assertEqual(sorted(cookies), sorted(["LAETITIA_TOKEN", former]))
+                self.assertEqual(cookies["LAETITIA_TOKEN"]["value"], a.token)
+                self.assertTrue(is_cleared(cookies[former]), cookies)
+
+    def test_todays_name_is_read_before_the_former_one(self):
+        a = Account()
+        stale = "x" * 256
+        r = request("GET", "account", headers={"Cookie": "MONCYCLEAPP_TOKEN=%s; LAETITIA_TOKEN=%s" % (stale, a.token)})
+        self.assertStatus(r, 200)
+        self.assertEqual(list(set_cookies(r)), ["MONCYCLEAPP_TOKEN"])
 
     def test_the_name_is_not_changed_while_the_setting_is_off(self):
         a = Account()
-        for name in ("MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"):
+        for name in ("LAETITIA_TOKEN", "__Host-LAETITIA_TOKEN"):
             with self.subTest(name=name):
                 self.assertIsNone(request("GET", "account", headers={"Cookie": name + "=" + a.token}).headers.get("Set-Cookie"))
 
@@ -216,13 +234,13 @@ class HostPrefix(ApiTest):
         r = self.sign_in(a, tokenDelivery="cookie")
         self.assertStatus(r, 201)
         cookies = set_cookies(r)
-        self.assertEqual(list(cookies), ["__Host-MONCYCLEAPP_TOKEN"])
-        attributes = cookies["__Host-MONCYCLEAPP_TOKEN"]["attributes"]
+        self.assertEqual(list(cookies), ["__Host-LAETITIA_TOKEN"])
+        attributes = cookies["__Host-LAETITIA_TOKEN"]["attributes"]
         for required in ("secure", "path=/", "httponly"):
             self.assertIn(required, attributes)
         self.assertFalse([x for x in attributes if x.startswith("domain")])
         self.assertNotIn("token", r.data)
-        self.assertStatus(self.call("GET", "account", headers={"Cookie": "__Host-MONCYCLEAPP_TOKEN=" + cookies["__Host-MONCYCLEAPP_TOKEN"]["value"]}), 200)
+        self.assertStatus(self.call("GET", "account", headers={"Cookie": "__Host-LAETITIA_TOKEN=" + cookies["__Host-LAETITIA_TOKEN"]["value"]}), 200)
 
     def test_a_browser_with_the_old_name_gets_the_same_token_under_the_new_one_with_the_same_expiry(self):
         a = Account()
@@ -234,57 +252,68 @@ class HostPrefix(ApiTest):
                 if token is None:
                     made = self.sign_in(a, expiresInMinutes=90)
                     token, expires_at = made.data["token"], iso(made.data["expiresAt"])
-                r = self.call("GET", "account", headers={"Cookie": "MONCYCLEAPP_TOKEN=" + token})
+                r = self.call("GET", "account", headers={"Cookie": "LAETITIA_TOKEN=" + token})
                 self.assertStatus(r, 200)
                 cookies = set_cookies(r)
-                self.assertEqual(sorted(cookies), ["MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"])
-                moved = cookies["__Host-MONCYCLEAPP_TOKEN"]
+                self.assertEqual(sorted(cookies), ["LAETITIA_TOKEN", "__Host-LAETITIA_TOKEN"])
+                moved = cookies["__Host-LAETITIA_TOKEN"]
                 self.assertEqual(moved["value"], token)
                 self.assertLessEqual(abs((moved["expires"] - expires_at).total_seconds()), 1)
-                self.assertTrue(is_cleared(cookies["MONCYCLEAPP_TOKEN"]), cookies)
+                self.assertTrue(is_cleared(cookies["LAETITIA_TOKEN"]), cookies)
+
+    def test_a_browser_with_a_former_name_gets_the_same_token_under_the_host_one(self):
+        a = Account()
+        for former in ("MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"):
+            with self.subTest(former=former):
+                r = self.call("GET", "account", headers={"Cookie": former + "=" + a.token})
+                self.assertStatus(r, 200)
+                cookies = set_cookies(r)
+                self.assertEqual(sorted(cookies), sorted(["__Host-LAETITIA_TOKEN", former]))
+                self.assertEqual(cookies["__Host-LAETITIA_TOKEN"]["value"], a.token)
+                self.assertTrue(is_cleared(cookies[former]), cookies)
 
     def test_a_browser_that_has_the_new_name_gets_nothing_back(self):
         a = Account()
-        r = self.call("GET", "account", headers={"Cookie": "__Host-MONCYCLEAPP_TOKEN=" + a.token})
+        r = self.call("GET", "account", headers={"Cookie": "__Host-LAETITIA_TOKEN=" + a.token})
         self.assertStatus(r, 200)
         self.assertIsNone(r.headers.get("Set-Cookie"))
 
     def test_a_browser_with_both_names_only_has_the_old_one_cleared(self):
         a = Account()
-        r = self.call("GET", "account", headers={"Cookie": "__Host-MONCYCLEAPP_TOKEN=%s; MONCYCLEAPP_TOKEN=%s" % (a.token, a.token)})
+        r = self.call("GET", "account", headers={"Cookie": "__Host-LAETITIA_TOKEN=%s; LAETITIA_TOKEN=%s" % (a.token, a.token)})
         self.assertStatus(r, 200)
         cookies = set_cookies(r)
-        self.assertEqual(list(cookies), ["MONCYCLEAPP_TOKEN"])
-        self.assertTrue(is_cleared(cookies["MONCYCLEAPP_TOKEN"]))
+        self.assertEqual(list(cookies), ["LAETITIA_TOKEN"])
+        self.assertTrue(is_cleared(cookies["LAETITIA_TOKEN"]))
 
     def test_a_bearer_call_is_not_the_cookies_session_and_moves_nothing(self):
         a = Account()
-        r = self.call("GET", "account", token=a.token, headers={"Cookie": "MONCYCLEAPP_TOKEN=" + a.token})
+        r = self.call("GET", "account", token=a.token, headers={"Cookie": "LAETITIA_TOKEN=" + a.token})
         self.assertStatus(r, 200)
         self.assertIsNone(r.headers.get("Set-Cookie"))
 
     def test_a_dead_cookie_is_not_moved(self):
-        r = self.call("GET", "account", headers={"Cookie": "MONCYCLEAPP_TOKEN=" + "x" * 256})
+        r = self.call("GET", "account", headers={"Cookie": "LAETITIA_TOKEN=" + "x" * 256})
         self.assertError(r, 401, "unauthorized")
         self.assertIsNone(r.headers.get("Set-Cookie"))
 
     def test_signing_in_again_replaces_the_old_cookie_with_the_new_name(self):
         a = Account()
         old = a.sign_in(tokenDelivery="cookie")   # on the server with the setting off: the old name
-        held = set_cookies(old)["MONCYCLEAPP_TOKEN"]["value"]
-        r = self.sign_in(a, cookie_header="MONCYCLEAPP_TOKEN=" + held, tokenDelivery="cookie")
+        held = set_cookies(old)["LAETITIA_TOKEN"]["value"]
+        r = self.sign_in(a, cookie_header="LAETITIA_TOKEN=" + held, tokenDelivery="cookie")
         self.assertStatus(r, 201)
         cookies = set_cookies(r)
-        self.assertEqual(sorted(cookies), ["MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"])
-        self.assertTrue(is_cleared(cookies["MONCYCLEAPP_TOKEN"]))
+        self.assertEqual(sorted(cookies), ["LAETITIA_TOKEN", "__Host-LAETITIA_TOKEN"])
+        self.assertTrue(is_cleared(cookies["LAETITIA_TOKEN"]))
         self.assertError(request("GET", "account", token=held), 401, "unauthorized")
 
-    def test_logging_out_clears_both_names(self):
+    def test_logging_out_clears_every_name(self):
         a = Account()
         r = self.call("DELETE", "token", token=a.token)
         self.assertStatus(r, 204)
         cookies = set_cookies(r)
-        self.assertEqual(sorted(cookies), ["MONCYCLEAPP_TOKEN", "__Host-MONCYCLEAPP_TOKEN"])
+        self.assertEqual(sorted(cookies), ["LAETITIA_TOKEN", "MONCYCLEAPP_TOKEN", "__Host-LAETITIA_TOKEN", "__Host-MONCYCLEAPP_TOKEN"])
         self.assertTrue(all(is_cleared(c) for c in cookies.values()), cookies)
 
 
@@ -294,7 +323,7 @@ class CookieAndOrigin(ApiTest):
 
     def test_a_write_with_a_valid_cookie_from_an_origin_that_is_not_allowed_is_refused(self):
         a = Account()
-        cookie = {"Cookie": "MONCYCLEAPP_TOKEN=" + a.token}
+        cookie = {"Cookie": "LAETITIA_TOKEN=" + a.token}
         host = BASE.split("//", 1)[1]
         # the request's own host is allowed under either scheme (behind a TLS proxy the app sees http): everything else is compared whole
         for origin in ("https://evil.example.org", "null", "http://sibling." + host, "http://" + host + ".evil.example", "http://" + host + "@evil.example",
@@ -307,14 +336,14 @@ class CookieAndOrigin(ApiTest):
         a = Account()
         for site in ("same-site", "cross-site"):
             with self.subTest(site=site):
-                r = request("POST", "account", {"nickname": "Changed"}, headers={"Cookie": "MONCYCLEAPP_TOKEN=" + a.token, "Sec-Fetch-Site": site}, ip=a.ip)
+                r = request("POST", "account", {"nickname": "Changed"}, headers={"Cookie": "LAETITIA_TOKEN=" + a.token, "Sec-Fetch-Site": site}, ip=a.ip)
                 self.assertError(r, 403, "cross_origin_refused")
 
     def test_the_servers_own_origin_is_allowed(self):
         a = Account()
         for headers in ({"Origin": BASE}, {"Origin": BASE.upper().replace("HTTP", "http")}, {"Sec-Fetch-Site": "same-origin"}):
             with self.subTest(headers=headers):
-                r = request("POST", "account", {"nickname": "Own"}, headers=dict(headers, Cookie="MONCYCLEAPP_TOKEN=" + a.token), ip=a.ip)
+                r = request("POST", "account", {"nickname": "Own"}, headers=dict(headers, Cookie="LAETITIA_TOKEN=" + a.token), ip=a.ip)
                 self.assertStatus(r, 200)
 
 
@@ -405,7 +434,7 @@ class Sessions(ApiTest):
 
 class Demo(ApiTest):
     def test_the_two_public_demo_accounts_sign_in_and_keep_their_password(self):
-        for email in ("demo.fr@moncycle.app", "demo.en@moncycle.app"):
+        for email in ("demo.fr@laetitia.app", "demo.en@laetitia.app"):
             with self.subTest(email=email):
                 r = request("POST", "token", {"email": email, "password": "demo"})
                 self.assertStatus(r, 201)
@@ -414,8 +443,15 @@ class Demo(ApiTest):
                 r = request("POST", "account", {"password": "demo", "newPassword": "Another-passw0rd"}, token=tok)
                 self.assertError(r, 403, "demo_account")   # its password is public
 
+    def test_a_former_demo_address_still_signs_in_its_account(self):
+        for former, email in (("demo.fr@moncycle.app", "demo.fr@laetitia.app"), ("demo.en@moncycle.app", "demo.en@laetitia.app")):
+            with self.subTest(email=former):
+                r = request("POST", "token", {"email": former, "password": "demo"})
+                self.assertStatus(r, 201)
+                self.assertEqual(request("GET", "account", token=r.data["token"]).data["loginEmail"], email)
+
     def test_each_demo_account_has_500_days_and_cycles_of_the_three_types(self):
-        for email, language in (("demo.fr@moncycle.app", "FR"), ("demo.en@moncycle.app", "EN")):
+        for email, language in (("demo.fr@laetitia.app", "FR"), ("demo.en@laetitia.app", "EN")):
             with self.subTest(email=email):
                 tok = request("POST", "token", {"email": email, "password": "demo"}).data["token"]
                 self.assertEqual(request("GET", "account", token=tok).data["language"], language)

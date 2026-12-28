@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -33,7 +33,7 @@ class DocPdf extends tFPDF {
 		$this->SetAutoPageBreak(false);   // the rows are measured first and the breaks decided from that, never in a MultiCell
 		$this->SetTitle($title, true);
 		$this->SetAuthor($author, true);
-		$this->SetCreator("moncycle.app", true);
+		$this->SetCreator(APP_NAME, true);
 		foreach (DOC_PDF_FONTS as [$family, $style, $file]) $this->AddFont($family, $style, $file, true);
 	}
 
@@ -275,7 +275,7 @@ class DocPdf extends tFPDF {
 		]));
 	}
 
-	// The top of a page, two lines that the logo spans on the right. First line: the name, and "mon<b>cycle</b>.app" on its baseline; second
+	// The top of a page, two lines that the logo spans on the right. First line: the name, and the app's name on its baseline; second
 	// line: $pieces (the first in a chip, the others after it, joined) and the page number under the app's name. The app's name and logo are a
 	// link: the chart is shared with people who do not know the app. $name is UTF-8; $page is "" on a chart of one page. Returns the x where
 	// the app's name and the page number start, what a chart may add to the second line ends before it.
@@ -287,7 +287,7 @@ class DocPdf extends tFPDF {
 		$line_baseline = DOC_PDF_MARGIN + DOC_PDF_TITLE_LINE_BASELINE;
 
 		// the app
-		$runs = [["title.link", "mon", 0], ["title.link_bold", "cycle", 0], ["title.link", ".app", 0]];
+		$runs = [["title.link", APP_NAME, 0]];
 		$link_w = $this->RunsWidth($runs);
 		$this->TextOnBaseline($right - $link_w, $name_baseline, $runs);
 		$this->Logo($logo_x, DOC_PDF_MARGIN + DOC_PDF_TITLE_LOGO_TOP, DOC_PDF_TITLE_LOGO_SIZE);

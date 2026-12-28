@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -18,7 +18,7 @@ declare(strict_types=1);
 // Every word of the PDF charts, in Spanish (one file per ACCOUNT_LANGUAGES code; read by res_t("pdf", ...) in lib/res.php). A string has {name} marks
 // the code fills, and may take another string of this file with {@key}. A heading is written as a word: the chart puts it in capitals.
 return [
-	"title" => "Tabla moncycle.app del {date}",
+	"title" => "Tabla Laetitia del {date}",
 	"anonymous" => "(anónimo)",
 	"page" => "página {page} de {count}",
 	// the days of the week from Sunday, one letter each

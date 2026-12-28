@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The OpenAPI file is THE contract between the clients and this server (www_data/api/moncycle_app_open_api.yaml).
+"""The OpenAPI file is THE contract between the clients and this server (www_data/api/laetitia_open_api.yaml).
 These tests read it as text (no YAML library needed) and hold the server to it: every route it documents exists with
 the verbs it documents, and every endpoint of the server is documented."""
 import os

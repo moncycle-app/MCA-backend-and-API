@@ -16,7 +16,7 @@
 {{/ps}}
 
 {{signoff}}
-MONCYCLE.APP
+Laetitia App
 {{site_url}}
 
 --

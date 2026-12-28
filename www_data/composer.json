@@ -1,7 +1,7 @@
 {
-	"name": "jean-io/moncycle.app",
+	"name": "jean-io/laetitia",
 	"description": "Application de suivi de cycle menstruel pour les méthodes naturelles de régulation de naissance.",
-	"homepage": "https://www.moncycle.app",
+	"homepage": "https://get.laetitia.app",
 	"license": "AGPL-3.0-or-later",
 	"repositories": [
 		{

@@ -76,7 +76,7 @@ Set in `server_conf/` (in MCA-Docker-image); they are part of the image.
   (`app.example.org` and `api.example.org`). Another site needs `lax` or `none` (which needs `PHP_SECURE_COOKIES=true`) and depends on the browser
   allowing third-party cookies: treat that as fragile. Between sibling subdomains the `Origin` check is the CSRF defence, not `SameSite`: list only
   your own web app's origin.
-- `COOKIE_HOST_PREFIX` (off) renames the cookie `__Host-MONCYCLEAPP_TOKEN`, which a sibling subdomain cannot plant. Check first that the firewall
+- `COOKIE_HOST_PREFIX` (off) renames the cookie `__Host-LAETITIA_TOKEN`, which a sibling subdomain cannot plant. Check first that the firewall
   in front accepts that cookie name.
 - Clients that are not browsers send no `Origin`, use `Authorization: Bearer <token>` and work from anywhere.
 

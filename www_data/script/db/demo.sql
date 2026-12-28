@@ -12,8 +12,8 @@ DELETE FROM `user_account` WHERE `no_user_account` IN (2, 3);
 
 INSERT INTO `user_account` (`no_user_account`, `name`, `nfp_method`, `age`, `login_email`, `password`, `language`, `email_verified_at`)
 VALUES
-	(2,'Démo',1,1990,'demo.fr@moncycle.app','$argon2id$v=19$m=47104,t=4,p=1$YVVFdlVUS1hTVXVZWC95SQ$ZXkJ7fb0EfJg5pMW0kjsf79C1Vp87yWId7qidOEgnV8','FR',NOW()),
-	(3,'Demo',1,1990,'demo.en@moncycle.app','$argon2id$v=19$m=47104,t=4,p=1$YVVFdlVUS1hTVXVZWC95SQ$ZXkJ7fb0EfJg5pMW0kjsf79C1Vp87yWId7qidOEgnV8','EN',NOW());
+	(2,'Démo',1,1990,'demo.fr@laetitia.app','$argon2id$v=19$m=47104,t=4,p=1$YVVFdlVUS1hTVXVZWC95SQ$ZXkJ7fb0EfJg5pMW0kjsf79C1Vp87yWId7qidOEgnV8','FR',NOW()),
+	(3,'Demo',1,1990,'demo.en@laetitia.app','$argon2id$v=19$m=47104,t=4,p=1$YVVFdlVUS1hTVXVZWC95SQ$ZXkJ7fb0EfJg5pMW0kjsf79C1Vp87yWId7qidOEgnV8','EN',NOW());
 
 -- no two-factor authentication on the demo accounts, and the thermal average line drawn on the curves
 INSERT INTO `user_setting` (`no_user_account`, `name`, `value_int`)

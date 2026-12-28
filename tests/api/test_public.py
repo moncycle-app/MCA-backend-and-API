@@ -8,7 +8,7 @@ class Public(ApiTest):
         r = request("GET", "server_info")
         self.assertStatus(r, 200)
         d = r.data
-        self.assertEqual(d["app"], "moncycle.app")
+        self.assertEqual(d["app"], "Laetitia")
         for key in ("appVersion", "maintenanceMode", "registrationEnabled", "demoEnabled", "captchaAvailable", "passwordPolicyRegex", "limits"):
             self.assertIn(key, d)
         self.assertIs(d["maintenanceMode"], False)
@@ -63,7 +63,7 @@ class Public(ApiTest):
         self.assertStatus(request("GET", "/api/index.html"), 200)
         self.assertStatus(request("GET", "/vendor/scalar/api-reference/dist/browser/standalone.js"), 200)
         self.assertStatus(request("GET", "/js/scalar-init.js"), 200)
-        self.assertStatus(request("GET", "/api/moncycle_app_open_api.yaml"), 200)
+        self.assertStatus(request("GET", "/api/laetitia_open_api.yaml"), 200)
 
 
 class PublicCounts(ApiTest):

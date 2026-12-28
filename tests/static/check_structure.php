@@ -1,5 +1,5 @@
 <?php
-// Structure check for moncycle.app -- run from the host, nothing is written:
+// Structure check for Laetitia -- run from the host, nothing is written:
 //   docker exec -i macbook_moncycle_app php < tests/static/check_structure.php
 //
 // Rules (AGENTS.md "Code layout"):

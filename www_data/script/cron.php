@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -38,7 +38,7 @@ $cron_started = microtime(true);
 header("Content-Type: text/plain");
 
 echo "............................................................................." . PHP_EOL;
-echo "moncycle.app cron worker" . ($dry_run ? " (DRY RUN: nothing is sent, deleted or written)" : "") . PHP_EOL;
+echo APP_NAME . " cron worker" . ($dry_run ? " (DRY RUN: nothing is sent, deleted or written)" : "") . PHP_EOL;
 
 // MAINTENANCE: the run fails before it touches the database or sends anything (a dry run too: the database may be
 // in the middle of a migration or a restore). A failed run, for the cron of the host: exit status 1, and 503 over HTTP.
@@ -78,7 +78,7 @@ foreach (db_querie_select_cycles_finished($db) as $account) {
 	// the NFP export reads the account the way a logged-in request gives it: the name is "name_user_account"
 	$nfp = nfp_export_json($db, $cycle_start, $account["cycle_complet"], $account + ["name_user_account" => $account["name"]], false);
 
-	$file_name = 'moncycle_app_' . date_human(new DateTime($cycle_start), '_');
+	$file_name = 'laetitia_' . date_human(new DateTime($cycle_start), '_');
 	$sent = mail_send_cycle(
 		$account, date_human(new DateTime($days[0]["date"])), date_human(new DateTime(end($days)["date"])), count($days),
 		["$file_name.pdf" => doc_export_pdf($days, $account["name"], $account["language"], $display)->Output('S'), "$file_name.csv" => stream_get_contents($csv), "$file_name.nfp" => $nfp],

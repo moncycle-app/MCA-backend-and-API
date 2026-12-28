@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -60,8 +60,12 @@ const TOTP_STATE_NAMES = [
 
 // The cookie of the session token (an Authorization: Bearer header carries the same), under its two names: the second is the one the
 // COOKIE_HOST_PREFIX setting turns on, which a browser only accepts Secure, with Path=/ and no Domain (lib/sec_token.php).
-const COOKIE_AUTH_TOKEN = "MONCYCLEAPP_TOKEN";
+const COOKIE_AUTH_TOKEN = "LAETITIA_TOKEN";
 const COOKIE_AUTH_TOKEN_HOST = "__Host-" . COOKIE_AUTH_TOKEN;
+// The app's former name: a cookie of these names is still read, never set, and its session goes on under a name above.
+const COOKIE_AUTH_TOKEN_FORMER = "MONCYCLEAPP_TOKEN";
+// Every name a session is read under, the preferred first: the "__Host-" ones, which a sibling subdomain cannot plant.
+const COOKIE_AUTH_TOKEN_NAMES = [COOKIE_AUTH_TOKEN_HOST, "__Host-" . COOKIE_AUTH_TOKEN_FORMER, COOKIE_AUTH_TOKEN, COOKIE_AUTH_TOKEN_FORMER];
 
 // The values the COOKIE_SAMESITE setting takes (the attribute is these with a capital: Strict, Lax, None).
 const COOKIE_SAMESITE_VALUES = ["strict", "lax", "none"];
@@ -117,6 +121,9 @@ const ACCOUNT_DEMO_ID_FR = 2;
 const ACCOUNT_DEMO_ID_EN = 3;
 const ACCOUNT_DEMO_IDS = [ACCOUNT_DEMO_ID_FR, ACCOUNT_DEMO_ID_EN];
 const ACCOUNT_DEMO_IDS_SQL = ACCOUNT_DEMO_ID_FR . ", " . ACCOUNT_DEMO_ID_EN;   // for NOT IN (...): a constant expression cannot implode()
+
+// The demo addresses under the app's former name, which published apps still sign in with: each stands for the one on the right.
+const ACCOUNT_DEMO_FORMER_EMAILS = ["demo.fr@moncycle.app" => "demo.fr@laetitia.app", "demo.en@moncycle.app" => "demo.en@laetitia.app"];
 
 // The widths of the columns of user_account, and the birth years a person can give.
 const ACCOUNT_LIMIT_NICKNAME_CHARS = 255;           // user_account.name varchar(255)
@@ -203,7 +210,7 @@ const MAIL_LAYOUT_TEXT = __DIR__ . "/mail/layout.txt";
 // Where an answer to any mail goes, and the address the mails give to write to the team.
 const MAIL_REPLY_TO = "hello@tech4fertility.org";
 // The site the logo and the sign-off link to.
-const MAIL_SITE_URL = "https://www.moncycle.app";
+const MAIL_SITE_URL = "https://get.laetitia.app";
 // How much of the user agent the "new login" mail quotes.
 const MAIL_USER_AGENT_CHARS = 120;
 
@@ -241,7 +248,10 @@ const NFP_METHOD_BY_ID = [
 // THE SERVER AND ITS CONTRACT -- GET /api/v3/server_info (api/v3/server_info.php, lib/server.php), what a request may say (lib/input.php)
 // ===========================================================================
 
-const APP_NAME = "moncycle.app";
+// The name a person reads, outside the texts of res/lang.
+const APP_NAME = "Laetitia";
+// Where the name stands alone and would read as a person's: the sender of a mail and the label in an authenticator app.
+const APP_LONG_NAME = "Laetitia App";
 
 // The row of key_value that holds the schema's version, which must be APP_VERSION.
 const SCHEMA_VERSION_KEY = "schema_version";
@@ -659,7 +669,7 @@ const DOC_DAY_CONTENT_FIELDS = [
 ];
 
 const DOC_PDF_MARGIN = 10;                                  // mm kept free on every side of the page, in both charts
-const DOC_APP_URL = "https://moncycle.app";                 // where the app's name and logo on a chart link to
+const DOC_APP_URL = "https://get.laetitia.app";                 // where the app's name and logo on a chart link to
 const DOC_PAUSE_COLOR = [130, 21, 33];                      // r, g, b of the pause "II" and "PAUSE" text, in both charts
 const DOC_MUCUS_TEMPERATURE_COLOR = [135, 67, 176];          // r, g, b of the temperature reading, its curve and its points
 const DOC_MUCUS_THERMAL_AVERAGE_TEXT_COLOR = [130, 95, 160];  // r, g, b of the value of the thermal average line: darker than the line, to be read at its size
@@ -700,7 +710,6 @@ const DOC_PDF_STYLES = [
 	'title.chip' => ['NotoSans', 'B', 8.5, [30, 30, 30]],
 	'title.line' => ['NotoSans', '', 8.5, [90, 90, 90]],
 	'title.link' => ['NotoSans', '', 11, [30, 30, 30]],
-	'title.link_bold' => ['NotoSans', 'B', 11, [30, 30, 30]],
 	'title.page' => ['NotoSans', '', 7.5, [140, 140, 140]],
 	'mucus.head' => ['NotoSans', 'B', 5.8, [120, 120, 120]],
 	'mucus.scale' => ['NotoSans', '', 5.5, [140, 140, 140]],

@@ -32,12 +32,14 @@ A token in the answer (`body`) could be read by a script injected into the page:
 ([Stored text and scripts](#stored-text-and-scripts)) is what stands in the way. In `cookie` mode the token is in no response body, no log line and
 no mail. The cookie expires when its token does (its `expiresAt`), never later. A dead token answers `401`; there is no refresh.
 
-**The cookie's name** is `MONCYCLEAPP_TOKEN`, or `__Host-MONCYCLEAPP_TOKEN` with `COOKIE_HOST_PREFIX` (and `PHP_SECURE_COOKIES`): a browser accepts
+**The cookie's name** is `LAETITIA_TOKEN`, or `__Host-LAETITIA_TOKEN` with `COOKIE_HOST_PREFIX` (and `PHP_SECURE_COOKIES`): a browser accepts
 the second only `Secure`, `Path=/` and with no `Domain`, so a page of a sibling subdomain cannot plant or overwrite it (without the prefix it can: that is
 cookie tossing, and the victim then works in the attacker's account). The server **reads both names whatever the setting says**, the `__Host-` one first,
-and answers a browser that still sends the old name with the same token under the new one (same expiry) and a clearing of the old, so turning the
-setting on signs nobody out. While the old name is accepted, a sibling subdomain can still plant it for a visitor who has no `__Host-` cookie yet:
-the old name can be dropped only after a year (`AUTH_TOKEN_EXPIRES_MINUTES_MAX`, the longest a token lives) has passed since the setting was turned on everywhere (see `TODO.md`).
+and answers a browser that still sends the plain name with the same token under the new one (same expiry) and a clearing of the old, so turning the
+setting on signs nobody out. While the plain name is accepted, a sibling subdomain can still plant it for a visitor who has no `__Host-` cookie yet:
+the plain name can be dropped only after a year (`AUTH_TOKEN_EXPIRES_MINUTES_MAX`, the longest a token lives) has passed since the setting was turned on everywhere (see `TODO.md`).
+The names from before the app was renamed (`MONCYCLEAPP_TOKEN`, with or without `__Host-`) are read too, after the current ones, and never
+set: a browser that sends one gets the same token under the current name, so the rename signs nobody out on the same domain.
 
 - `GET /api/v3/token` lists the account's tokens: `prefix` (first 5 characters, unique per account), name, scope, creation, last use
   (written at most every 5 minutes), expiry, and the user agent and network of the address (`a.b.c.0`, or the first 48 bits of IPv6).

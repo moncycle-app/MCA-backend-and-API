@@ -9,6 +9,14 @@ require "/var/www/html/lib/db_ops.php";
 $db = db_ops_connect([PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 if (!str_starts_with(strval($db->query("SELECT DATABASE()")->fetchColumn()), "test_")) exit("seed_v16: not a test_* database: refused\n");
 
+// with CHECK_ROWS set (after the migration) nothing is written: the demo accounts must have their new addresses
+if (getenv("CHECK_ROWS")) {
+    $emails = $db->query("SELECT login_email FROM user_account WHERE no_user_account IN (2, 3) ORDER BY no_user_account")->fetchAll(PDO::FETCH_COLUMN);
+    if ($emails !== ["demo.fr@laetitia.app", "demo.en@laetitia.app"]) exit("FAIL: demo addresses are " . implode(", ", $emails) . "\n");
+    echo "ok: the demo accounts have their new addresses\n";
+    exit;
+}
+
 $db->exec("SET FOREIGN_KEY_CHECKS = 0");
 foreach ($db->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN) as $table) $db->exec("DROP TABLE `$table`");
 $db->exec("SET FOREIGN_KEY_CHECKS = 1");
@@ -16,8 +24,8 @@ db_ops_exec_script($db, $schema);
 
 $hash = '$2y$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234';
 $account = $db->prepare("INSERT INTO user_account (no_user_account, name, nfp_method, age, login_email, password, language, research, email_verified_at) VALUES (?,?,?,?,?,?,?,?,NOW())");
-$account->execute([2, "demo", 1, 1990, "demo.bl@moncycle.app", $hash, "FR", 0]);
-$account->execute([3, "demo", 3, 1990, "demo.fc@moncycle.app", $hash, "EN", 0]);
+$account->execute([2, "demo", 1, 1990, "demo.fr@moncycle.app", $hash, "FR", 0]);
+$account->execute([3, "demo", 3, 1990, "demo.en@moncycle.app", $hash, "EN", 0]);
 $account->execute([100, "Real_%One", 4, 1985, "real.one@example.org", $hash, "EN", 1]);
 $account->execute([150, "Réal Two", 3, 1992, "real.two@example.org", $hash, "FR", 0]);
 

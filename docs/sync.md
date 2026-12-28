@@ -4,7 +4,7 @@ How a day written on one device reaches the others, and why a day is never lost 
 who works on the server or on a client (the web app, the iOS app, the Android app), or who wants to know what happens between a tap
 on a phone and the same day appearing in a browser.
 
-The rules come from the contract, [`moncycle_app_open_api.yaml`](../www_data/api/moncycle_app_open_api.yaml) (section 8, "Keeping a
+The rules come from the contract, [`laetitia_open_api.yaml`](../www_data/api/laetitia_open_api.yaml) (section 8, "Keeping a
 local copy in sync"), which is authoritative. This page explains it, says how each client applies it, and lists what an audit of
 the four code bases found (December 2026). The Android columns describe `moncycle-android-app` at commit `88ca5d1` (23 December
 2026).
@@ -244,7 +244,7 @@ Why the differences:
 | What the screens show meanwhile | the person's version | the person's version | **the server's version**; the person's is kept aside |
 | `412` without `details.current` | `GET /day/{date}` | `GET /day` or `GET /cycle` (`404`: the change is dropped) | `GET /day/{date}` |
 | Automatic settlement | the same day (`same_day()`) | the same day (`SyncMerge.isSameDay`, `CycleDTO.hasSameContent`) | the same day, **and** last write wins when an order can be shown (above) |
-| Where the person chooses | `screens/conflicts/`: day by day or in bulk; cycles first | `ConflictReviewView`, from the sync header ("N days to check"); cycles first | the Synchronisation screen: *Keep server* / *Re-apply mine* |
+| Where the person chooses | `screens/conflicts/`: day by day or in bulk; cycles first | `ConflictReviewView`, from the sync sheet of the account's button (marked "!"); cycles first | the Synchronisation screen: *Keep server* / *Re-apply mine* |
 
 ### Another account on the same device
 
@@ -329,7 +329,7 @@ never bypassed, nothing is lost) but does not read the `304` of the pull, and de
 The sync is shared by three clients released independently, so a change to it is a change to the contract:
 
 1. **Contract first**, additive only (a field, an optional parameter, an error `code`); a breaking change is `api/v4/`. Update
-   section 8 and the endpoints of `moncycle_app_open_api.yaml` in the same change. "Additive" is safe for the web and iOS apps,
+   section 8 and the endpoints of `laetitia_open_api.yaml` in the same change. "Additive" is safe for the web and iOS apps,
    which ignore a field they do not know; **Android holds a day that carries an unknown field with a value** (not sent, nothing
    lost, `UNKNOWN_REMOTE_FIELD`) until its build knows the field, so a new field on a day goes out with the Android change.
 2. **Server tests**: `tests/api/test_sync.py`, `test_days.py`, `test_descriptions.py`, `test_cycles.py`; then `tests/run.sh` and

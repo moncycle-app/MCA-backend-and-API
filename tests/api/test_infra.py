@@ -77,9 +77,9 @@ class SmtpUrl(ApiTest):
         return fixture("smtp_settings", url=url)
 
     def test_smtps_is_implicit_tls_on_465_and_the_login_is_the_sender(self):
-        s = self.settings("smtps://bonjour%40moncycle.app:pa%3Bss%40word@mail.example.org")
+        s = self.settings("smtps://bonjour%40laetitia.app:pa%3Bss%40word@mail.example.org")
         self.assertEqual((s["host"], s["port"], s["implicit_tls"]), ("mail.example.org", 465, True))
-        self.assertEqual((s["login"], s["password"], s["from"]), ("bonjour@moncycle.app", "pa;ss@word", "bonjour@moncycle.app"))
+        self.assertEqual((s["login"], s["password"], s["from"]), ("bonjour@laetitia.app", "pa;ss@word", "bonjour@laetitia.app"))
 
     def test_smtp_is_starttls_on_587(self):
         s = self.settings("smtp://login@mail.example.org")
@@ -95,7 +95,8 @@ class SmtpUrl(ApiTest):
                     attachments={"cycle.csv": "a;b\n1;2\n"})
         self.assertTrue(m["built"], m)
         raw = m["raw"]
-        self.assertIn("Reply-To: ", raw)
+        self.assertIn("\nFrom: Laetitia App <", raw)
+        self.assertIn("Reply-To: Laetitia App <", raw)
         self.assertNotIn("X-Mailer", raw, "no header tells the library and its version")
         self.assertIn("Subject: =?UTF-8?", raw)
         self.assertIn('filename=cycle.csv', raw.replace('"', ""))

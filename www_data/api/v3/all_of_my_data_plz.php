@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -41,11 +41,11 @@ $cycle_rows = db_querie_select_all_cycle($db, $no_user_account);
 
 log_event("export.raw_dump", ["n" => count($day_rows), "ntk" => count($session_rows), "ncy" => count($cycle_rows)]);
 header("content-type:application/csv;charset=UTF-8");
-header('Content-Disposition: attachment; filename="export_moncycle_app.csv"');
+header('Content-Disposition: attachment; filename="export_laetitia.csv"');
 
 $out = fopen('php://output', 'w');
 fputs($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-fputs($out, "Export des données MONCYCLE.APP de " . $user_account["name_user_account"] . PHP_EOL . PHP_EOL);
+fputs($out, "Export des données " . APP_NAME . " de " . $user_account["name_user_account"] . PHP_EOL . PHP_EOL);
 
 doc_csv_dump($out, [$account_row]);
 doc_csv_dump($out, $setting_rows);

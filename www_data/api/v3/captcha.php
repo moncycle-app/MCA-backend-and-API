@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -18,6 +18,7 @@ declare(strict_types=1);
 require_once __DIR__ . "/../../config.php";
 require_once __DIR__ . "/../../lib/api.php";
 require_once __DIR__ . "/../../lib/input.php";
+require_once __DIR__ . "/../../lib/sec.php";
 require_once __DIR__ . "/../../lib/sec_captcha.php";
 
 [$db] = api_start(false);
@@ -31,6 +32,7 @@ $body = input_body(["purpose", "email"], $issues);
 $purpose = input_choice($body, "purpose", CAPTCHA_PURPOSES, $issues);
 $email = input_email($body, "email", $issues);
 input_exit_if_issues($issues);
+$email = sec_email_current($email);
 
 if (!sec_captcha_ready()) http_error(503, "captcha_unavailable", "The captcha is not available.");
 

@@ -1,8 +1,11 @@
 # Monitoring
 
 `script/stat.php` is a web page that answers in the [Prometheus](https://prometheus.io) text format, one line per metric:
-`moncycle_app_<name> <value>`. Some lines carry a label, such as `moncycle_app_db_table_rows{table="day_timeline"} 99`. It is the only
+`laetitia_<name> <value>`. Some lines carry a label, such as `laetitia_db_table_rows{table="day_timeline"} 99`. It is the only
 place where the app is measured; what happened to whom is in the [log](logs.md).
+
+Every line is printed a second time under the former prefix, `moncycle_app_`, so that dashboards and alerts keep working while they move to
+`laetitia_`.
 
 - [Words used on this page](#words-used-on-this-page)
 - [Scraping it](#scraping-it)
@@ -34,10 +37,10 @@ place where the app is measured; what happened to whom is in the [log](logs.md).
 
 ```yaml
 scrape_configs:
-  - job_name: moncycle_app
+  - job_name: laetitia
     metrics_path: /script/stat.php
     static_configs:
-      - targets: ["moncycle.example:80"]
+      - targets: ["laetitia.example:80"]
 ```
 
 - **Not everyone may read it.** `script/` answers only to the addresses in `APP_SCRIPT_ALLOW` (default: the server itself,
@@ -171,18 +174,18 @@ Printed only when OPcache is on (it is in the Docker image). With PHP-FPM they a
 
 | Alert | Expression |
 |---|---|
-| The cron stopped | `moncycle_app_cron_last_success_age_seconds > 93600` (26 hours) |
-| The cron's metric is missing | `absent(moncycle_app_cron_last_success_timestamp_seconds)` for 2 days |
-| Maintenance left on | `moncycle_app_maintenance == 1` for 1 hour |
-| The scrape fails | `up{job="moncycle_app"} == 0` (the page is down, or `APP_SCRIPT_ALLOW` does not let Prometheus in) |
-| Connections near the limit | `moncycle_app_db_connections_used_percent > 80` |
-| Deadlocks | `increase(moncycle_app_db_innodb_deadlocks_total[1h]) > 0` |
-| Slow statements | `increase(moncycle_app_db_slow_queries_total[1h]) > 0` |
-| Database restarted | `moncycle_app_db_uptime_seconds < 300` |
-| OPcache restarting | `increase(moncycle_app_php_opcache_oom_restarts_total[1h]) + increase(moncycle_app_php_opcache_hash_restarts_total[1h]) > 0` |
-| Verification e-mails stuck | `moncycle_app_accounts_unverified_oldest_seconds > 8 * 86400` (above `ACCOUNT_UNVERIFIED_DELETE_DAYS` plus a day) |
-| OPcache nearly full | `moncycle_app_php_opcache_memory_used_percent > 90` or `moncycle_app_php_opcache_cached_scripts_percent > 80` |
-| Statements per second now | `rate(moncycle_app_db_questions_total[5m])`: a graph, not an alert |
+| The cron stopped | `laetitia_cron_last_success_age_seconds > 93600` (26 hours) |
+| The cron's metric is missing | `absent(laetitia_cron_last_success_timestamp_seconds)` for 2 days |
+| Maintenance left on | `laetitia_maintenance == 1` for 1 hour |
+| The scrape fails | `up{job="laetitia"} == 0` (the page is down, or `APP_SCRIPT_ALLOW` does not let Prometheus in) |
+| Connections near the limit | `laetitia_db_connections_used_percent > 80` |
+| Deadlocks | `increase(laetitia_db_innodb_deadlocks_total[1h]) > 0` |
+| Slow statements | `increase(laetitia_db_slow_queries_total[1h]) > 0` |
+| Database restarted | `laetitia_db_uptime_seconds < 300` |
+| OPcache restarting | `increase(laetitia_php_opcache_oom_restarts_total[1h]) + increase(laetitia_php_opcache_hash_restarts_total[1h]) > 0` |
+| Verification e-mails stuck | `laetitia_accounts_unverified_oldest_seconds > 8 * 86400` (above `ACCOUNT_UNVERIFIED_DELETE_DAYS` plus a day) |
+| OPcache nearly full | `laetitia_php_opcache_memory_used_percent > 90` or `laetitia_php_opcache_cached_scripts_percent > 80` |
+| Statements per second now | `rate(laetitia_db_questions_total[5m])`: a graph, not an alert |
 
 ## Adding a metric
 

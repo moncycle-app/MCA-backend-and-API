@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -77,7 +77,7 @@ log_event("export.file", [
 	"n" => $rows_read ?? doc_export_rows_read($days),
 ]);
 
-$filename = 'moncycle_app_' . (new DateTime($start_date))->format('d_m_y');
+$filename = 'laetitia_' . (new DateTime($start_date))->format('d_m_y');
 $display = user_setting_display(user_setting_load($db, intval($user_account["no_user_account"])));
 
 if ($type === EXPORT_TYPE_CSV) {

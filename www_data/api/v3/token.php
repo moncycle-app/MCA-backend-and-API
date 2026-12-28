@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -41,6 +41,7 @@ if ($method === 'POST') {
 	input_code($body, $issues, false);
 	$options = sec_token_parse_options($body, $issues);
 	input_exit_if_issues($issues);
+	$body["email"] = sec_email_current($body["email"]);
 
 	$login = sec_token_login($db, $body, $options);
 	if (!isset($login["data"])) http_error($login["status"], $login["code"], $login["message"], $login["meta"]);

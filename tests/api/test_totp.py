@@ -9,6 +9,7 @@ class Totp(ApiTest):
         d = a.post("totp").data
         self.assertEqual(d["totpState"], "init")
         self.assertTrue(d["otpauth"].startswith("otpauth://totp/"))
+        self.assertIn("issuer=Laetitia%20App&", d["otpauth"])
         self.assertIn("<svg", d["qrcode"])
         self.assertEqual(a.get("account").data["totpState"], "init")
 

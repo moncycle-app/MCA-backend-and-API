@@ -1,7 +1,7 @@
 # API tests
 
 Regression tests for the HTTP API: they call a running server and check what it answers, against the contract
-(`www_data/api/moncycle_app_open_api.yaml`). They do not look inside the code, so a refactor that keeps the contract keeps them green.
+(`www_data/api/laetitia_open_api.yaml`). They do not look inside the code, so a refactor that keeps the contract keeps them green.
 
 About 325 tests, 6 seconds, standard library only. The tests run side by side (10 at a time: `MONCYCLE_TEST_JOBS`): each makes its own accounts and shares nothing
 with the others, except a class that sets itself up once (`setUpClass`), which stays in one piece. A test that needs the server's state to be as it found it does not belong here.
@@ -88,7 +88,7 @@ def test_a_new_day_is_201_with_its_address_then_a_replacement_is_200(self):
 - Every test makes its own accounts and never depends on another test or on the order, so the files run side by side.
 - Each client call has a random public `X-Forwarded-For`: the sign-in throttling is per address, and one test failing sign-ins
   must not lock out the others.
-- A new endpoint or a changed contract: change `www_data/api/moncycle_app_open_api.yaml` first, then add the tests; `test_contract.py` fails
+- A new endpoint or a changed contract: change `www_data/api/laetitia_open_api.yaml` first, then add the tests; `test_contract.py` fails
   until the file and the endpoint files agree, and `test_security.py` until `calls()` there says how the owner of an account calls the new operation.
 - A test records what the contract says or what the server must keep doing, not an accident. If you meet a behaviour that looks
   wrong, do not write a test that fixes it in place: report it.

@@ -56,7 +56,7 @@ namespace {
 	$run("new_login", fn() => mail_send_new_login($account, "Firefox sur Mac", "a1b2c3", "readWrite", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) Firefox/131.0", "2027-10-27 10:00:00"));
 	$run("reminder", fn() => mail_send_reminder($account));
 	$run("deletion_warning", fn() => mail_send_deletion_warning($account, 10));
-	$run("terms_update", fn() => mail_send_terms_update($account, "https://www.moncycle.app/cgu?v=2&x=<y>", "2026-12-01"));
+	$run("terms_update", fn() => mail_send_terms_update($account, "https://get.laetitia.app/cgu?v=2&x=<y>", "2026-12-01"));
 	$run("cycle", fn() => mail_send_cycle($account, "01/09/2026", "28/09/2026", 28, ["cycle.pdf" => "x", "cycle.csv" => "y", "cycle.nfp" => "z"], 28));
 
 	file_put_contents("$dir/kinds.txt", implode("\n", $sent) . "\n");

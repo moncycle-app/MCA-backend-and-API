@@ -68,7 +68,7 @@ those on the copy from step 1.
 - `email1` becomes `login_email`, `email2` becomes `notification_emails` (a list separated by `;`).
 
 **API clients** written for v14 must be updated: the contract was reshaped and moved under `/api/v2/` (the old addresses answer 404).
-Start with the introduction of [`moncycle_app_open_api.yaml`](../www_data/api/moncycle_app_open_api.yaml) and `GET /api/v3/server_info`.
+Start with the introduction of [`laetitia_open_api.yaml`](../www_data/api/laetitia_open_api.yaml) and `GET /api/v3/server_info`.
 
 ## From v15 to v16
 
@@ -129,4 +129,14 @@ ends the same as after one clean run). On a 61 MB copy (315 000 days, 130 000 Fe
 
 ## From v16 to v17
 
-`script/migration/v16_to_v17` changes no table and no row: it sets the version of the schema.
+`script/migration/v16_to_v17` changes no table: it gives the two demo accounts their new address and sets the version of the schema.
+
+The app is renamed **Laetitia** in v17. Before and after the upgrade:
+
+- **Firewall first.** The session cookie is now `LAETITIA_TOKEN` and the contract's file `laetitia_open_api.yaml`: a firewall that names
+  the old ones must accept the new ones before the server is upgraded.
+- **Nobody is signed out** on the same domain: the former `MONCYCLEAPP_TOKEN` cookie is read and renamed. A browser never sends a cookie,
+  nor the web app's local copy with its unsent changes, to a new domain.
+- **Set `APP_URL`** (and the terms of service addresses) if you relied on the defaults: they are now on `laetitia.app`.
+- The former demo addresses (`demo.fr@moncycle.app`, `demo.en@moncycle.app`) still sign in.
+- Export files are named `laetitia_<date>`. `script/stat.php` prints `laetitia_` metrics, and the `moncycle_app_` ones as before.

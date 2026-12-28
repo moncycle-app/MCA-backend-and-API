@@ -1,5 +1,5 @@
 <?php
-/* moncycle.app
+/* Laetitia
 **
 ** Copyright (C) 2021-2026 Tech 4 Fertility, aka. T4F (https://tech4fertility.org)
 ** SPDX-License-Identifier: AGPL-3.0-or-later
@@ -9,7 +9,7 @@
 ** Software Foundation, either version 3 of the License, or (at your option) any
 ** later version. It is distributed WITHOUT ANY WARRANTY; see the licence for details.
 **
-** https://www.moncycle.app
+** https://get.laetitia.app
 ** https://github.com/moncycle-app/backend-api-web-app
 */
 
@@ -83,6 +83,11 @@ function sec_redirect_if_logged_out(?array $user_account): void {
 	exit;
 }
 
+// The address a sign-in means: a demo account's former address stands for its current one.
+function sec_email_current(string $email): string {
+	return ACCOUNT_DEMO_FORMER_EMAILS[$email] ?? $email;
+}
+
 // A demo account's password is on the sign-in page: its session protects nothing, and register treats its holder as a visitor.
 function sec_session_is_demo(?array $user_account): bool {
 	return !is_null($user_account) && in_array(intval($user_account["no_user_account"] ?? 0), ACCOUNT_DEMO_IDS, true);
@@ -140,7 +145,7 @@ function sec_totp_active(array $user_account): bool {
 function sec_totp_begin($db, array $user_account): array {
 	$totp = TOTP::generate();
 	$totp->setLabel($user_account["login_email"]);
-	$totp->setIssuer('MONCYCLE.APP');
+	$totp->setIssuer(APP_LONG_NAME);
 	$totp->setParameter('image', APP_URL . "img/moncycleapp512.jpg");
 	user_setting_set_totp($db, intval($user_account["no_user_account"]), TOTP_STATE_INIT, $totp->getSecret());
 

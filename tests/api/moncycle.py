@@ -14,7 +14,7 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "www_data")
-SPEC = open(os.path.join(ROOT, "api", "moncycle_app_open_api.yaml"), encoding="utf-8").read()   # the contract
+SPEC = open(os.path.join(ROOT, "api", "laetitia_open_api.yaml"), encoding="utf-8").read()   # the contract
 
 BASE = os.environ.get("MONCYCLE_TEST_URL", "http://127.0.0.1:8190").rstrip("/")
 # A second server on the same database with COOKIE_HOST_PREFIX on (tests/run.sh starts it); None on a server of your own.
