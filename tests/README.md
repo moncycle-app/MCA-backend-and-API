@@ -46,7 +46,7 @@ SMTP (`SMTP_URL=smtps://tests%40moncycle.test@127.0.0.1:1`), the default passwor
 | `api/test_infra.py` | the ids (`BIGINT UNSIGNED`, whole through the API), the keys the reads count on, the connection's UTC clock, how `SMTP_URL` is read, how a mail is built (the real PHPMailer, not sent) |
 | `api/test_days.py` | `GET/POST/DELETE /day`: replace-whole-day, validation, ranges, late writes (409), revisions and `If-Match` (412), the cleaning of texts |
 | `api/test_descriptions.py` | `/description`: create, rename, retype, delete, uniqueness, isolation between accounts |
-| `api/test_cycles.py` | `/cycle` and the cycles of the days: `cycleFirstDay`, `409 cycle_has_content`, create, move, `cycle_exists`, `If-Match` (412) and clocks (409), the frozen type of a finished cycle, the current one following the account, isolation between accounts |
+| `api/test_cycles.py` | `/cycle` and the cycles of the days: `cycleFirstDay`, `409 cycle_has_content`, create, move, `cycle_exists`, `If-Match` (412) and clocks (409), the type of each cycle (inherited, chosen, changed), isolation between accounts |
 | `api/test_sync.py` | `GET /timeline_sync`: `since`, overlap, deletions, cycles |
 | `api/test_settings.py` | optional settings (default, set, reset with `null`, wrong values), `customSettings`, exports following the date format and the unit |
 | `api/test_account.py` | `GET/POST /account`: settings, password, addresses, ETag, deletion |
@@ -77,7 +77,7 @@ def test_a_new_day_is_201_with_its_address_then_a_replacement_is_200(self):
     self.assertStatus(a.post("day/2026-09-20", {"stampColor": "Green"}), 200)
 ```
 
-- `Account(method=2)` makes a verified account (method 1-4) and a token; `a.get/post/delete(path, body)` call as that account,
+- `Account()` makes a verified account and a token (`account_of_type(1-4, "2026-09-01")`: with a first cycle of that type, see `TYPES`); `a.get/post/delete(path, body)` call as that account,
   `request(verb, path, body, token=...)` calls as anyone. `r.data` is the `data` of the answer, `r.error` its `error`.
 - `assertError(r, status, code)` and `assertIssues(r, "field", ...)` check the failure envelope of the contract.
 - Fixtures the API cannot give (`moncycle.py`): `fixture("email_token", ...)` is the link a mail would have held,

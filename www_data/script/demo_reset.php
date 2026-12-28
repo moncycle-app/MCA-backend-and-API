@@ -18,7 +18,7 @@ declare(strict_types=1);
 require_once __DIR__ . "/../config.php";
 require_once __DIR__ . "/../lib/data.php";
 
-// php demo_reset.php [--dry-run]. The two public demo accounts back as script/db/demo.sql makes them, their days
+// php demo_reset.php [--dry-run]. The public demo accounts back as script/db/demo.sql makes them, their days
 // dated from today: what a visitor wrote in them is gone, and so are their sessions. Run every hour by the Docker
 // image (server_conf/moncycle-demo.crontab, when DEMO_ENABLED), where script/cron.php runs once a day: that one sends
 // mail and erases accounts, so it must not run more often. Does nothing when DEMO_ENABLED is off or in maintenance.

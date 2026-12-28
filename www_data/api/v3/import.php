@@ -21,6 +21,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . "/../../config.php";
 require_once __DIR__ . "/../../lib/api.php";
+require_once __DIR__ . "/../../lib/db_querie.php";
 require_once __DIR__ . "/../../lib/input.php";
 require_once __DIR__ . "/../../lib/nfp_import.php";
 
@@ -53,7 +54,7 @@ if (!empty($schema_errors)) {
 	http_error(400, "invalid_nfp_structure", "The file does not match the NFP schema.", ["issues" => $schema_errors]);
 }
 
-$checked = nfp_import_build_plan($nfp_file, $user_account, $warnings);
+$checked = nfp_import_build_plan($nfp_file, db_querie_select_cycles($db, intval($user_account["no_user_account"])), $warnings);
 
 if (!empty($checked["issues"])) {
 	$details = [

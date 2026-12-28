@@ -115,12 +115,10 @@ const ACCOUNT_DEFAULT_LANGUAGE = "EN";   // user_account.language of an account 
 const SERVER_MESSAGE_MAX_CHARS = 500;   // the longest "important information" of the server, per language (SERVER_MESSAGES of the config)
 // The public demo accounts, one a language (script/db/demo.sql): never reminded, warned or erased, left out of the statistics. DEMO_ENABLED
 // (config) decides whether they can sign in and whether script/demo_reset.php puts them back every hour. The account ids under 100 are
-// theirs (schema.sql starts the counter at 100), and so are the first 10000 ids of day_timeline (a range of 1000 each: 1-1000 the French one,
-// 1001-2000 the English one, the rest for other languages; the counter starts at 10000).
-const ACCOUNT_DEMO_ID_FR = 2;
-const ACCOUNT_DEMO_ID_EN = 3;
-const ACCOUNT_DEMO_IDS = [ACCOUNT_DEMO_ID_FR, ACCOUNT_DEMO_ID_EN];
-const ACCOUNT_DEMO_IDS_SQL = ACCOUNT_DEMO_ID_FR . ", " . ACCOUNT_DEMO_ID_EN;   // for NOT IN (...): a constant expression cannot implode()
+// theirs (schema.sql starts the counter at 100), and so are the first 10000 ids of day_timeline (a range of 1000 each, in the order below:
+// 1-1000, 1001-2000, ... 6001-7000, the rest free; the counter starts at 10000).
+const ACCOUNT_DEMO_IDS = [2, 3, 4, 5, 6, 7, 8];   // FR, EN, ES, DE, IT, PL, PT
+const ACCOUNT_DEMO_IDS_SQL = "2, 3, 4, 5, 6, 7, 8";   // for NOT IN (...): the same, a constant expression cannot implode()
 
 // The demo addresses under the app's former name, which published apps still sign in with: each stands for the one on the right.
 const ACCOUNT_DEMO_FORMER_EMAILS = ["demo.fr@moncycle.app" => "demo.fr@laetitia.app", "demo.en@moncycle.app" => "demo.en@laetitia.app"];
@@ -224,7 +222,7 @@ const DB_SCRIPT_TABLES = __DIR__ . "/script/db/schema.sql";
 const DB_SCRIPT_DEMO = __DIR__ . "/script/db/demo.sql";
 
 // ===========================================================================
-// NFP METHODS -- what an account follows, and how it is stored and exposed
+// NFP METHODS -- what a cycle follows, and how it is stored and exposed
 // ===========================================================================
 
 // The method as the NFP format and the JSON API name it.
@@ -236,13 +234,15 @@ const NFP_METHOD_SYMPTOTHERMIC_FR = "symptothermic_fr";
 const NFP_METHODS_NATIVE = [NFP_METHOD_CERVICAL_MUCUS, NFP_METHOD_FERTILITY_CARE];
 const NFP_METHODS_KNOWN = [NFP_METHOD_CERVICAL_MUCUS, NFP_METHOD_FERTILITY_CARE, NFP_METHOD_SYMPTOTHERMIC_FR];
 
-// user_account.nfp_method: id => [the method, temperature tracked]. Read by lib/user_account.php only; js/tableau.js carries a copy.
+// cycle.nfp_method, the type of a cycle: id => [the method, temperature tracked].
 const NFP_METHOD_BY_ID = [
 	1 => [NFP_METHOD_CERVICAL_MUCUS, true],
 	2 => [NFP_METHOD_CERVICAL_MUCUS, false],
 	3 => [NFP_METHOD_FERTILITY_CARE, false],
 	4 => [NFP_METHOD_FERTILITY_CARE, true],
 ];
+// The type of the first cycle of an account when none is asked, and of the days of an account with no cycle: cervical mucus, no temperature.
+const CYCLE_DEFAULT_NFP_METHOD = 2;
 
 // ===========================================================================
 // THE SERVER AND ITS CONTRACT -- GET /api/v3/server_info (api/v3/server_info.php, lib/server.php), what a request may say (lib/input.php)
@@ -270,7 +270,7 @@ const UPGRADE_LABEL_MAX_CHARS = 100;
 // The names a POST /api/v3/account body may use, and the ones of GET /api/v3/account that the server alone writes (refused if sent).
 // The settings of USER_SETTINGS are accepted by their JSON name too (user_setting_names()).
 const ACCOUNT_UPDATE_FIELDS = [
-	"nickname", "method", "temperatureTracking", "birthYear", "language", "research", "customSettings",
+	"nickname", "birthYear", "language", "research", "customSettings",
 	"loginEmail", "newPassword", "logoutOtherDevices", "password", "code", "lastWriteClientUtc",
 ];
 const ACCOUNT_READ_ONLY_FIELDS = ["userId", "inscriptionDate", "oldestDay", "totpState", "settings"];
@@ -279,7 +279,7 @@ const ACCOUNT_READ_ONLY_FIELDS = ["userId", "inscriptionDate", "oldestDay", "tot
 // USER SETTINGS -- the table user_setting
 // ===========================================================================
 
-// What an account must have to exist stays in user_account (nickname, method, birth year, language, address, password, research
+// What an account must have to exist stays in user_account (nickname, birth year, language, address, password, research
 // consent). Everything else is a row of user_setting, one per account and name; no row means the default below. A number is stored in
 // value_int (a boolean as 0 / 1), a text in value_str.
 const USER_SETTING_TYPE_BOOL = "bool";

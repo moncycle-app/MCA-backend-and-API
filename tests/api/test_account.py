@@ -5,10 +5,10 @@ from moncycle import *
 
 class Settings(ApiTest):
     def test_the_account_as_the_contract_describes_it(self):
-        a = Account(method=3, nickname="MB")
+        a = Account(nickname="MB")
         d = a.get("account").data
-        self.assertEqual((d["userId"], d["loginEmail"], d["nickname"], d["method"]), (a.id, a.email, "MB", "fertilityCare"))
-        self.assertEqual((d["temperatureTracking"], d["totpState"], d["oldestDay"]), (False, "unknown", None))
+        self.assertEqual((d["userId"], d["loginEmail"], d["nickname"]), (a.id, a.email, "MB"))
+        self.assertEqual((d["totpState"], d["oldestDay"]), ("unknown", None))
         self.assertNotIn("sponsor", d)
 
     def test_a_setting_changes_alone_and_the_answer_says_what_changed(self):
@@ -17,7 +17,7 @@ class Settings(ApiTest):
         self.assertStatus(r, 200)
         self.assertEqual(sorted(r.json["meta"]["fieldsUpdated"]), ["nickname", "research"])
         d = a.get("account").data
-        self.assertEqual((d["nickname"], d["research"], d["method"]), ("New", True, "cervicalMucus"))
+        self.assertEqual((d["nickname"], d["research"]), ("New", True))
 
     def test_a_nickname_keeps_an_emoji_sequence_loses_its_controls_and_is_trimmed(self):
         a = Account()
@@ -30,19 +30,17 @@ class Settings(ApiTest):
         self.assertStatus(r, 200)
         self.assertEqual(r.json["meta"]["fieldsUpdated"], [])
 
-    def test_the_method_and_the_temperature_flag_are_independent(self):
-        a = Account(method=2)
-        a.post("account", {"method": "fertilityCare"})
+    def test_the_account_has_no_method_and_refuses_one(self):
+        a = Account()
         d = a.get("account").data
-        self.assertEqual((d["method"], d["temperatureTracking"]), ("fertilityCare", False))
-        a.post("account", {"temperatureTracking": True})
-        d = a.get("account").data
-        self.assertEqual((d["method"], d["temperatureTracking"]), ("fertilityCare", True))
+        self.assertNotIn("method", d)
+        self.assertNotIn("temperatureTracking", d)
+        self.assertIssues(a.post("account", {"method": "fertilityCare", "temperatureTracking": True}), "method", "temperatureTracking")
 
     def test_refusals_name_the_field(self):
         a = Account()
         self.assertIssues(a.post("account", {"foo": 1}), "foo")
-        self.assertIssues(a.post("account", {"method": "zzz"}), "method")
+
         self.assertIssues(a.post("account", {"nickname": ""}), "nickname")
         self.assertIssues(a.post("account", {"nickname": ["x"]}), "nickname")
         self.assertIssues(a.post("account", {"birthYear": 1800}), "birthYear")

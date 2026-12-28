@@ -21,7 +21,6 @@ declare(strict_types=1);
 // file is imported whole or not at all. A day of the file is read into the JSON day of lib/day_format.php and stored by data_write_day(),
 // like a day posted to /api/v3/day.
 
-require_once __DIR__ . "/user_account.php";
 require_once __DIR__ . "/cycle.php";
 require_once __DIR__ . "/data.php";
 require_once __DIR__ . "/day_format.php";
@@ -144,14 +143,12 @@ function nfp_import_is_unstored_field(string $where): bool {
 // stored at all: whatever this app's own export writes must stay a warning, or it would write files it refuses to read back. Answers the
 // report with "plan" (one entry per day to write, encoded for db_querie_update_day_timeline()), "cyclesRead" and "daysRead". $warnings are the
 // earlier stages': they open the list. Nothing here touches the DB.
-function nfp_import_build_plan(object $file, array $user_account, array $warnings = []): array {
-	$account_nfp_method = intval($user_account["nfp_method"]);
-	$account_method = user_account_method_name($account_nfp_method);
+function nfp_import_build_plan(object $file, array $account_cycles, array $warnings = []): array {
 	$report = ["issues" => [], "warnings" => $warnings, "ignored" => [], "mapped" => [], "duplicates" => []];
 	$plan = [];
 	$days_read = 0;
 
-	nfp_import_account_notes($file, $account_method, $report);
+	nfp_import_account_notes($file, $report);
 
 	$cycles = nfp_format_get($file, "cycles");
 	if (!is_array($cycles)) {
@@ -163,7 +160,7 @@ function nfp_import_build_plan(object $file, array $user_account, array $warning
 	$dates_seen = [];
 	foreach ($cycles as $index => $cycle) {
 		$where = sprintf("cycles[%d]", $index);
-		$header = nfp_import_cycle($cycle, $where, $account_nfp_method, $report);
+		$header = nfp_import_cycle($cycle, $where, $account_cycles, $report);
 		if (is_null($header)) continue;
 
 		$days_read += count($header["days"]);
@@ -188,20 +185,14 @@ function nfp_import_plan_result(array $report, array $plan, int $cycles_read, in
 }
 
 // An import never changes the account itself: a file must not change its address or its method.
-function nfp_import_account_notes(object $file, string $account_method, array &$report): void {
+function nfp_import_account_notes(object $file, array &$report): void {
 	if (nfp_format_has($file, "userInformation")) {
 		$report["ignored"][] = "[file] userInformation: the account's own identity is never changed by an import.";
 	}
 
-	$preferences = nfp_format_get($file, "userMethodPreferences");
-	if (is_null($preferences)) return;
-
-	$preferred = nfp_format_get($preferences, "preferredMethod");
-	$note = "[file] userMethodPreferences: the account's method is only changed from the account settings";
-	if (is_string($preferred) && $preferred !== '' && strcasecmp($preferred, $account_method) !== 0) {
-		$note .= sprintf(" (the file prefers '%s', this account is set to '%s')", $preferred, $account_method);
+	if (!is_null(nfp_format_get($file, "userMethodPreferences"))) {
+		$report["ignored"][] = "[file] userMethodPreferences: not recorded, each cycle of the file keeps its own method.";
 	}
-	$report["ignored"][] = $note . ".";
 }
 
 // The days of a file are between these: nothing older than the floor, nothing after today plus the grace (a client a time zone ahead).
@@ -211,8 +202,7 @@ function nfp_import_date_limits(): array {
 
 // ["method", "start_date", "days", "paused", "cycle" => what lib/cycle.php stores of it: "nfp_method", "comment"], or null when it is
 // refused (an issue says why).
-function nfp_import_cycle(mixed $cycle, string $where, int $account_nfp_method, array &$report): ?array {
-	$account_method = user_account_method_name($account_nfp_method);
+function nfp_import_cycle(mixed $cycle, string $where, array $account_cycles, array &$report): ?array {
 	[$floor, $ceiling] = nfp_import_date_limits();
 
 	$method = nfp_format_get($cycle, "method");
@@ -237,6 +227,9 @@ function nfp_import_cycle(mixed $cycle, string $where, int $account_nfp_method, 
 		return null;
 	}
 
+	// what a cycle of a method this app does not record takes: the type the account's cycles give its first day
+	$fallback_nfp_method = cycle_type_at($account_cycles, $start_date);
+
 	if ($method === '') {
 		$report["issues"][] = sprintf("[%s] 'method' is required and must not be empty.", $where);
 		return null;
@@ -245,7 +238,7 @@ function nfp_import_cycle(mixed $cycle, string $where, int $account_nfp_method, 
 		$report["warnings"][] = sprintf("[%s] method '%s' is not one this app knows; its days were read for the fields every method shares.", $where, $method);
 	}
 	elseif (!in_array($method, NFP_METHODS_NATIVE, true)) {
-		$report["warnings"][] = sprintf("[%s] method '%s' is not recorded by this app; only the fields it shares with %s were kept.", $where, $method, $account_method);
+		$report["warnings"][] = sprintf("[%s] method '%s' is not recorded by this app; only the fields it shares with %s were kept.", $where, $method, cycle_method_name($fallback_nfp_method));
 	}
 
 	foreach (NFP_CYCLE_FIELDS_NOT_STORED as $field => $why) {
@@ -273,17 +266,17 @@ function nfp_import_cycle(mixed $cycle, string $where, int $account_nfp_method, 
 	$comment = nfp_format_get($cycle, "comment");
 	$comment = is_string($comment) ? day_format_clean_text($comment) : '';
 	return ["method" => $method, "start_date" => $start_date, "days" => $days, "paused" => $paused, "cycle" => [
-		"nfp_method" => nfp_import_cycle_type($method, $days, $account_nfp_method),
+		"nfp_method" => nfp_import_cycle_type($method, $days, $fallback_nfp_method),
 		"comment" => $comment === '' ? null : $comment,
 	]];
 }
 
 // The type a cycle of the file is stored with (an nfp_method id). Its method: cervicalMucus and fertilityCare as they are, symptothermic_fr
-// as cervical mucus; another app's, the account's type whole. The format has no temperature flag of a cycle: a cycle of the first two tracks
+// as cervical mucus; another app's, $fallback_nfp_method whole. The format has no temperature flag of a cycle: a cycle of the first two tracks
 // temperature when one of its days carries one, symptothermic_fr always.
-function nfp_import_cycle_type(string $method, array $days, int $account_nfp_method): int {
+function nfp_import_cycle_type(string $method, array $days, int $fallback_nfp_method): int {
 	if ($method === NFP_METHOD_SYMPTOTHERMIC_FR) return intval(array_search([NFP_METHOD_CERVICAL_MUCUS, true], NFP_METHOD_BY_ID, true));
-	if (!in_array($method, NFP_METHODS_NATIVE, true)) return $account_nfp_method;
+	if (!in_array($method, NFP_METHODS_NATIVE, true)) return $fallback_nfp_method;
 	$temperature = !empty(array_filter($days, function ($day) {
 		$value = nfp_format_get($day, "temperature");
 		return (is_int($value) || is_float($value)) && $value > 0;
@@ -726,7 +719,7 @@ function nfp_import_write_plan($db, int $no_user_account, array $plan, bool $ove
 
 			$no_day = data_write_day($db, $no_user_account, $date, $existing, $entry["fields"], $no_descriptions, $last_write_client_UTC);
 			$written_days[] = ["no_day" => $no_day, "date" => $date];
-			$cycle = cycle_follow_day($db, $no_user_account, $no_day, $existing["no_cycle"] ?? null, $entry["cycle"], true, $last_write_client_UTC);
+			$cycle = cycle_follow_day($db, $no_user_account, $no_day, $date, $existing["no_cycle"] ?? null, $entry["cycle"], true, $last_write_client_UTC);
 			if (!is_null($cycle["event"])) $cycles[] = $cycle;
 			if ($cycle["event"] === "deleted") $cycles_deleted[] = nfp_import_cycle_deleted_note($date);
 

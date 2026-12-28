@@ -52,7 +52,7 @@ addresses, the `moncycle_app_` metrics. Repository, database, container and log 
 - **data.php**: `data_save_day` / `data_clear_day` / `data_write_day` are the one way a day is written (API and NFP import); each write moves the day's
   `revision`. `data_day_for_write()` (inside the transaction, under the account lock) applies the late-write guards. `data_sync` answers `timeline_sync`.
 - **cycle.php**: a `cycle` row sits on the `day_timeline` row of its first day. **First days are known from this table only**: a day read carries `no_cycle`
-  by a `LEFT JOIN cycle` in its query, never one query per day. A finished cycle's type is frozen; a cycle made, moved or deleted stamps its first day(s)
+  by a `LEFT JOIN cycle` in its query, never one query per day. **The type (method, temperature) is each cycle's, never the account's**: a new cycle takes the one its first day had (`cycle_type_at()`), any cycle's can be changed. A cycle made, moved or deleted stamps its first day(s)
   (`db_querie_update_day_timeline_touch()`) so the sync resends the days after them. A comment or a type changes no day. It requires neither `data.php` nor `user_account.php`.
 - **day_format.php**: the only file that knows the packed `stamp` and the `fc_*` columns. `day_format_clean_text()` is the one cleaning of every client text
   (controls out but `\n` and `\t`, `\r\n` to `\n`, trimmed; nothing else, no normalisation). The FertilityCare note is never one string in the DB or the API:
@@ -63,7 +63,7 @@ addresses, the `moncycle_app_` metrics. Repository, database, container and log 
   `doc_thermal_average()` is the rule in Celsius (the contract's), the chart converts.
 - **res.php / mail.php**: every word a user reads is in `res/lang/<language>/<domain>.php` (a missing key throws; a new language is a folder with every domain), none in `mail.php` or the layout; mail bodies are built with `mail_p()`,
   `mail_facts()`, `mail_callout()`, never hand-written HTML ([docs/mail.md](docs/mail.md)). A mail never holds a password.
-- **user_setting.php**: what an account needs to exist (nickname, method, birth year, language, research consent, address, password) stays a column of `user_account`;
+- **user_setting.php**: what an account needs to exist (nickname, birth year, language, research consent, address, password) stays a column of `user_account`;
   any other setting is a row of `user_setting` (an entry of `USER_SETTINGS` + its choices in `constants.php`, the YAML, a test: no column, no migration). Two-factor
   state is written by `user_setting_set_totp()` only; third-party keys are `custom.<key>`.
 - **user_account.php**: `user_account_update()` is the whole of `POST /api/v3/account` (partial; checks everything before writing; `newPassword`, `notificationEmails` and

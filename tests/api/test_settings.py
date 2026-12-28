@@ -8,7 +8,7 @@ def setting(a, name):
 
 
 def account_with_a_cycle(method=2):
-    a = Account(method=method)
+    a = account_of_type(method, "2026-09-20")
     a.post("day/2026-09-20", {"cycleFirstDay": True, "stampColor": "Red"})
     a.post("day/2026-09-21", {"stampColor": "Green"})
     return a
@@ -152,7 +152,7 @@ class CustomSettings(ApiTest):
 
 class Exports(ApiTest):
     def test_the_csv_has_iso_dates_and_follows_the_temperature_unit(self):
-        a = Account(method=4)
+        a = account_of_type(4, "2026-09-20")
         a.post("day/2026-09-20", {"temperature": 36.5, "cycleFirstDay": True})
         a.post("account", {"temperatureUnit": "F"})
         r = a.get("export/csv?from=2026-09-20&to=2026-09-20")

@@ -7,12 +7,11 @@
 
 The data is made up and seeded (the same file at every run). Days are dated from the day the SQL runs (CURDATE() - k), so that the
 hourly reset puts the last day on yesterday. Each account tells one story with three kinds of cycle: the three latest cycles (what a
-screen shows without scrolling) are of three different types, the one in progress symptomatic with the temperature (type 1, the account's
-method), the one before it symptomatic (type 2), the one before that FertilityCare (type 3); the older cycles keep alternating the same three.
+screen shows without scrolling) are of three different types, the one in progress symptomatic with the temperature (type 1), the one before it symptomatic (type 2), the one before that FertilityCare (type 3); the older cycles keep alternating the same three.
 
-Ids: the first 10000 ids of day_timeline are the demo's (schema.sql starts the counter at 10000). A range of 1000 ids an account, 500 used: the French
-account has the days 1-500, the English one 1001-1500; 2001-9999 wait for the demo accounts of other languages. day_description ids are in 1-49 the same way
-(schema.sql starts that counter at 50).
+Ids: the first 10000 ids of day_timeline are the demo's (schema.sql starts the counter at 10000). A range of 1000 ids an account, 500 used, in the
+order of ACCOUNTS: French 1-500, English 1001-1500, ... Portuguese 6001-6500; 7001-9999 are free. The labels (day_description) take the ids the
+database counts, as the cycles do, and the days are linked to them by name.
 """
 import random
 
@@ -22,14 +21,34 @@ PASSWORD_HASH = "$argon2id$v=19$m=47104,t=4,p=1$YVVFdlVUS1hTVXVZWC95SQ$ZXkJ7fb0E
 TYPE_SIMPLE, TYPE_TEMPERATURE, TYPE_FC = 2, 1, 3     # nfp_method ids (NFP_METHOD_BY_ID in constants.php)
 
 ACCOUNTS = [
-    dict(no=2, language="FR", name="Démo", email="demo.fr@laetitia.app", first_day_id=1, first_description_id=1, seed=20261,
+    dict(no=2, language="FR", name="Démo", email="demo.fr@laetitia.app", first_day_id=1, seed=20261,
          dry="sec", damp="humide", wet="mouillé", slippery="glissant",
          nothing="rien", brown="brun", pasty="pâteux", sticky="collant", creamy="crémeux", white="blanc", stringy="filant",
          transparent="transparent", stretchy="élastique"),
-    dict(no=3, language="EN", name="Demo", email="demo.en@laetitia.app", first_day_id=1001, first_description_id=14, seed=20262,
+    dict(no=3, language="EN", name="Demo", email="demo.en@laetitia.app", first_day_id=1001, seed=20262,
          dry="dry", damp="damp", wet="wet", slippery="slippery",
          nothing="nothing", brown="brown", pasty="pasty", sticky="sticky", creamy="creamy", white="white", stringy="stringy",
          transparent="transparent", stretchy="stretchy"),
+    dict(no=4, language="ES", name="Demo", email="demo.es@laetitia.app", first_day_id=2001, seed=20263,
+         dry="seco", damp="húmedo", wet="mojado", slippery="resbaladizo",
+         nothing="nada", brown="marrón", pasty="pastoso", sticky="pegajoso", creamy="cremoso", white="blanco", stringy="filante",
+         transparent="transparente", stretchy="elástico"),
+    dict(no=5, language="DE", name="Demo", email="demo.de@laetitia.app", first_day_id=3001, seed=20264,
+         dry="trocken", damp="feucht", wet="nass", slippery="glitschig",
+         nothing="nichts", brown="braun", pasty="pastös", sticky="klebrig", creamy="cremig", white="weißlich", stringy="fadenziehend",
+         transparent="durchsichtig", stretchy="dehnbar"),
+    dict(no=6, language="IT", name="Demo", email="demo.it@laetitia.app", first_day_id=4001, seed=20265,
+         dry="asciutto", damp="umido", wet="bagnato", slippery="scivoloso",
+         nothing="niente", brown="marrone", pasty="pastoso", sticky="appiccicoso", creamy="cremoso", white="bianco", stringy="filante",
+         transparent="trasparente", stretchy="elastico"),
+    dict(no=7, language="PL", name="Demo", email="demo.pl@laetitia.app", first_day_id=5001, seed=20266,
+         dry="sucho", damp="wilgotno", wet="mokro", slippery="ślisko",
+         nothing="nic", brown="brązowy", pasty="gęsty", sticky="lepki", creamy="kremowy", white="biały", stringy="ciągnący się",
+         transparent="przejrzysty", stretchy="rozciągliwy"),
+    dict(no=8, language="PT", name="Demo", email="demo.pt@laetitia.app", first_day_id=6001, seed=20267,
+         dry="seco", damp="úmido", wet="molhado", slippery="escorregadio",
+         nothing="nada", brown="marrom", pasty="pastoso", sticky="pegajoso", creamy="cremoso", white="branco", stringy="filamentoso",
+         transparent="transparente", stretchy="elástico"),
 ]
 SENSATIONS = ["dry", "damp", "wet", "slippery"]                       # description type 2
 OBSERVATIONS = ["nothing", "brown", "pasty", "sticky", "creamy", "white", "stringy", "transparent", "stretchy"]   # type 1
@@ -54,6 +73,51 @@ COMMENTS = {
         late=["Slept in, temperature taken at 9 am"],
         wine=["Late evening"],
     ),
+    "ES": dict(
+        start=["La regla llegó un poco antes de lo previsto", "La regla llegó al final del día"],
+        stress=["Mucho estrés hoy", "Semana intensa en el trabajo"],
+        tired=["Noche corta", "Me desperté durante la noche"],
+        travel=["De viaje por trabajo", "Fin de semana en casa de unos amigos"],
+        night=["Me desperté durante la noche, medición menos fiable ese día"],
+        late=["Me levanté tarde, temperatura tomada a las 9"],
+        wine=["Me acosté tarde"],
+    ),
+    "DE": dict(
+        start=["Periode kam etwas früher als erwartet", "Periode kam erst am Abend"],
+        stress=["Heute großer Stress", "Anstrengende Woche bei der Arbeit"],
+        tired=["Kurze Nacht", "Nachts aufgewacht"],
+        travel=["Auf Dienstreise", "Wochenende bei Freunden"],
+        night=["Nachts aufgewacht, Messung an diesem Tag weniger zuverlässig"],
+        late=["Verschlafen, Temperatur erst um 9 Uhr gemessen"],
+        wine=["Spät ins Bett"],
+    ),
+    "IT": dict(
+        start=["Mestruazioni arrivate un po' prima del previsto", "Mestruazioni arrivate a fine giornata"],
+        stress=["Molto stress oggi", "Settimana intensa al lavoro"],
+        tired=["Notte breve", "Risveglio durante la notte"],
+        travel=["In trasferta", "Fine settimana da amici"],
+        night=["Risveglio durante la notte, misurazione meno affidabile quel giorno"],
+        late=["Sveglia tardi, temperatura presa alle 9"],
+        wine=["A letto tardi"],
+    ),
+    "PL": dict(
+        start=["Miesiączka przyszła trochę wcześniej niż zwykle", "Miesiączka przyszła pod koniec dnia"],
+        stress=["Dziś duży stres", "Ciężki tydzień w pracy"],
+        tired=["Krótka noc", "Pobudka w środku nocy"],
+        travel=["Wyjazd służbowy", "Weekend u znajomych"],
+        night=["Pobudka w nocy, pomiar tego dnia mniej wiarygodny"],
+        late=["Późna pobudka, temperatura zmierzona o 9"],
+        wine=["Długi wieczór"],
+    ),
+    "PT": dict(
+        start=["A menstruação veio um pouco antes do previsto", "A menstruação veio no fim do dia"],
+        stress=["Muito estresse hoje", "Semana puxada no trabalho"],
+        tired=["Noite curta", "Acordei durante a noite"],
+        travel=["Viagem a trabalho", "Fim de semana na casa de amigos"],
+        night=["Acordei durante a noite, medição menos confiável nesse dia"],
+        late=["Acordei tarde, temperatura medida às 9h"],
+        wine=["Fui dormir tarde"],
+    ),
 }
 CYCLE_COMMENTS = {
     "FR": dict(first="Premier cycle noté dans l'application.",
@@ -68,6 +132,36 @@ CYCLE_COMMENTS = {
                back="Back to the simple symptomatic method.",
                long="Two weeks abroad: jet lag and a longer cycle.",
                short="Shorter than usual, after a stressful period."),
+    "ES": dict(first="Primer ciclo anotado en la aplicación.",
+               fc="Primer ciclo FertilityCare, con el acompañamiento de una monitora.",
+               temp="Añadida la temperatura de la mañana a la observación del moco.",
+               back="Vuelta al método sintomático simple.",
+               long="Dos semanas de viaje: desfase horario y un ciclo más largo.",
+               short="Ciclo más corto de lo habitual, tras una época de estrés."),
+    "DE": dict(first="Erster in der App notierter Zyklus.",
+               fc="Erster FertilityCare-Zyklus, mit Begleitung durch eine Beraterin.",
+               temp="Zur Schleimbeobachtung kommt jetzt die Morgentemperatur dazu.",
+               back="Zurück zur einfachen symptomatischen Methode.",
+               long="Zwei Wochen verreist: Jetlag und ein längerer Zyklus.",
+               short="Kürzerer Zyklus als sonst, nach einer stressigen Zeit."),
+    "IT": dict(first="Primo ciclo annotato nell'applicazione.",
+               fc="Primo ciclo FertilityCare, con l'accompagnamento di un'istruttrice.",
+               temp="Aggiunta la temperatura del mattino all'osservazione del muco.",
+               back="Ritorno al metodo sintomatico semplice.",
+               long="Due settimane di viaggio: fuso orario diverso e ciclo più lungo.",
+               short="Ciclo più corto del solito, dopo un periodo di stress."),
+    "PL": dict(first="Pierwszy cykl zapisany w aplikacji.",
+               fc="Pierwszy cykl FertilityCare, ze wsparciem instruktorki.",
+               temp="Do obserwacji śluzu dochodzi poranna temperatura.",
+               back="Powrót do prostej metody objawowej.",
+               long="Dwa tygodnie w podróży: zmiana strefy czasowej i dłuższy cykl.",
+               short="Cykl krótszy niż zwykle, po stresującym okresie."),
+    "PT": dict(first="Primeiro ciclo anotado no aplicativo.",
+               fc="Primeiro ciclo FertilityCare, com o acompanhamento de uma instrutora.",
+               temp="A temperatura da manhã passa a acompanhar a observação do muco.",
+               back="De volta ao método sintomático simples.",
+               long="Duas semanas viajando: fuso horário diferente e um ciclo mais longo.",
+               short="Ciclo mais curto que o habitual, depois de um período de estresse."),
 }
 
 
@@ -225,7 +319,6 @@ def generate(account):
     lengths = cycle_plan(rng)
     count = len(lengths)
     rows, cycles, links = [], [], []
-    description_id = {name: account["first_description_id"] + i for i, name in enumerate(SENSATIONS + OBSERVATIONS)}
     day_number = 0
     previous_kind = None
     long_noted = short_noted = False
@@ -252,34 +345,36 @@ def generate(account):
             back = DAYS - day_number                      # the day is CURDATE() - back
             rows.append((no_day, back, d))
             for label in d["labels"]:
-                links.append((no_day, description_id[label]))
+                links.append((no_day, label))
             day_number += 1
     assert day_number == DAYS, (day_number, DAYS)
-    return rows, cycles, links, description_id, previous_kind
+    return rows, cycles, links
 
 
 def main():
-    out = ["-- The public demo accounts, one a language (2 = FR, 3 = EN), made by tools/gen_demo.py: do not edit by hand, run it again.",
+    ids = ", ".join(str(a["no"]) for a in ACCOUNTS)
+    out = ["-- The public demo accounts, one a language (%s), made by tools/gen_demo.py: do not edit by hand, run it again."
+           % ", ".join("%d = %s" % (a["no"], a["language"]) for a in ACCOUNTS),
            "-- Days are dated from today (the last one is yesterday). 500 days an account, with their ids given, no auto increment:",
-           "-- the first 10000 ids of day_timeline are the demo's (a range of 1000 an account, 500 used: French 1-500, English 1001-1500, the rest is free for",
-           "-- other languages) and schema.sql starts the counter at 10000. day_description ids 1-49 are the demo's too (counter at 50).",
+           "-- the first 10000 ids of day_timeline are the demo's (a range of 1000 an account, 500 used, in the order above: 1-500, 1001-1500, ..., the rest",
+           "-- is free) and schema.sql starts the counter at 10000. The labels have no given id: the days are linked to them by name.",
            "-- The three latest cycles of an account are of three types (in progress: symptomatic with the temperature, before it: symptomatic,",
-           "-- before that: FertilityCare), the older ones keep alternating the same three:",
-           "-- its cycles have those three types, and the account has the one of the cycle in progress. The password of both is \"demo\".",
+           "-- before that: FertilityCare), the older ones keep alternating the same three.",
+           "-- The password of every one is \"demo\".",
            "",
            "SET NAMES utf8mb4;",
            "",
-           "DELETE FROM `user_account` WHERE `no_user_account` IN (2, 3);",
+           "DELETE FROM `user_account` WHERE `no_user_account` IN (%s);" % ids,
            ""]
     accounts_sql, settings_sql, desc_sql, day_sql, cycle_sql, link_sql = [], [], [], [], [], []
     for account in ACCOUNTS:
-        rows, cycles, links, description_id, last_kind = generate(account)
-        accounts_sql.append("\t(%d,%s,%d,1990,%s,%s,%s,NOW())" % (account["no"], sql(account["name"]), last_kind, sql(account["email"]), sql(PASSWORD_HASH), sql(account["language"])))
+        rows, cycles, links = generate(account)
+        accounts_sql.append("\t(%d,%s,1990,%s,%s,%s,NOW())" % (account["no"], sql(account["name"]), sql(account["email"]), sql(PASSWORD_HASH), sql(account["language"])))
         settings_sql.append("\t(%d,'totp_state',0)" % account["no"])
         settings_sql.append("\t(%d,'thermal_average',1)" % account["no"])
-        for name, no in description_id.items():
-            kind = 2 if name in SENSATIONS else 1
-            desc_sql.append("\t(%d,%d,%s,%d,NOW()+INTERVAL-%d DAY)" % (no, account["no"], sql(account[name]), kind, DAYS))
+        for label in SENSATIONS + OBSERVATIONS:
+            kind = 2 if label in SENSATIONS else 1
+            desc_sql.append("\t(%d,%s,%d,NOW()+INTERVAL-%d DAY)" % (account["no"], sql(account[label]), kind, DAYS))
         for no_day, back, d in rows:
             day_sql.append("\t(%d,%d,CURDATE()+INTERVAL-%d DAY,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW()+INTERVAL-%d DAY)" % (
                 no_day, account["no"], back, sql(d["not_observed"]), sql(d["bleeding"]), sql(d["brown"]), sql(d["sensation"]),
@@ -287,15 +382,17 @@ def main():
                 sql(d["time"]), sql(d["peak"]), sql(d["intercourse"]), sql(d["comment"]), "NULL", back))
         for no_day, kind, note, back in cycles:
             cycle_sql.append("\t(%d,%d,%d,%s,NOW()+INTERVAL-%d DAY)" % (account["no"], no_day, kind, sql(note), back))
-        for no_day, no_description in links:
-            link_sql.append("\t(%d,%d)" % (no_day, no_description))
+        for label in SENSATIONS + OBSERVATIONS:
+            days = [str(no_day) for no_day, name in links if name == label]
+            assert days, (account["language"], label)
+            link_sql.append((account["no"], account[label], ",\n\t".join(",".join(days[i:i + 25]) for i in range(0, len(days), 25))))
 
-    out.append("INSERT INTO `user_account` (`no_user_account`, `name`, `nfp_method`, `age`, `login_email`, `password`, `language`, `email_verified_at`)\nVALUES")
+    out.append("INSERT INTO `user_account` (`no_user_account`, `name`, `age`, `login_email`, `password`, `language`, `email_verified_at`)\nVALUES")
     out.append(",\n".join(accounts_sql) + ";\n")
     out.append("-- no two-factor authentication on the demo accounts, and the thermal average line drawn on the curves\n"
                "INSERT INTO `user_setting` (`no_user_account`, `name`, `value_int`)\nVALUES")
     out.append(",\n".join(settings_sql) + ";\n")
-    out.append("INSERT INTO `day_description` (`no_day_description`, `no_user_account`, `name`, `type`, `last_write_client_UTC`)\nVALUES")
+    out.append("INSERT INTO `day_description` (`no_user_account`, `name`, `type`, `last_write_client_UTC`)\nVALUES")
     out.append(",\n".join(desc_sql) + ";\n")
     columns = ("`no_day`, `no_user_account`, `date_obs`, `day_not_observed`, `fc_bleeding`, `fc_bleeding_brown`, `fc_mucus_sensation`, "
                "`fc_mucus_observation`, `fc_number_observations`, `fc_pain`, `fc_arrow`, `stamp`, `temperature`, `time_temp_taken`, "
@@ -306,9 +403,12 @@ def main():
     out.append("-- The cycles start on these days. No id: real cycles share the counter, and the cycle has no reserved range.\n"
                "INSERT INTO `cycle` (`no_user_account`, `no_day`, `nfp_method`, `comment`, `last_write_client_UTC`)\nVALUES")
     out.append(",\n".join(cycle_sql) + ";\n")
-    for i in range(0, len(link_sql), 500):
-        out.append("INSERT INTO `link_day_timeline_day_description` (`no_day`, `no_day_description`)\nVALUES")
-        out.append(",\n".join(link_sql[i:i + 500]) + ";\n")
+    out.append("-- The labels of the days, one statement a label: its id is the one the database has just given it.")
+    for no_account, name, days in link_sql:
+        out.append("INSERT INTO `link_day_timeline_day_description` (`no_day`, `no_day_description`)\n"
+                   "SELECT dt.`no_day`, dd.`no_day_description`\n"
+                   "FROM `day_description` AS dd INNER JOIN `day_timeline` AS dt ON dt.`no_user_account` = dd.`no_user_account`\n"
+                   "WHERE dd.`no_user_account` = %d AND dd.`name` = %s AND dt.`no_day` IN (\n\t%s);\n" % (no_account, sql(name), days))
     print("\n".join(out), end="")
 
 

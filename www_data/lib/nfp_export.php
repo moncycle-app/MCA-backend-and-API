@@ -18,15 +18,15 @@ declare(strict_types=1);
 // The NFP export: an account's days as an NFP file, to move to another app. The day is the JSON day of lib/day_format.php with the few
 // fields the format names differently; the way back is lib/nfp_import.php, and a file this app exports must always import.
 
+require_once __DIR__ . "/cycle.php";
 require_once __DIR__ . "/data.php";
 require_once __DIR__ . "/date.php";
 require_once __DIR__ . "/day_format.php";
 require_once __DIR__ . "/db_querie.php";
 require_once __DIR__ . "/nfp_format.php";
-require_once __DIR__ . "/user_account.php";
 
 // One JSON day as an NFP day, with only what the format defines and nothing empty ([] is a day with nothing, "{}" in the file). Every
-// stored value is written whatever the account's method: dropping data from a portability file is worse than a field a receiving app
+// stored value is written whatever the cycle's method: dropping data from a portability file is worse than a field a receiving app
 // does not expect, and the format allows custom values there.
 function nfp_export_day(array $day): array {
 	$nfp = [];
@@ -84,15 +84,15 @@ function nfp_export_cycle(array $cycle, string $start_date, array $days, bool $p
 
 // What nfp_export_cycle() writes of the cycle a row starts (its cycle_* columns).
 function nfp_export_cycle_of_row(array $row): array {
-	return ["method" => user_account_method_name(intval($row["cycle_nfp_method"])), "comment" => $row["cycle_comment"]];
+	return ["method" => cycle_method_name(intval($row["cycle_nfp_method"])), "comment" => $row["cycle_comment"]];
 }
 
 // The cycles of a period, split at each cycle's first day, each with its own type and comment; the days before the account's first
-// cycle are one cycle of the account's method. The period is widened back to the first day of the cycle $start_date is in, so that no cycle
-// is cut in half, and never runs past today. Three queries. $rows_read: the day rows read (a gap is none).
+// cycle are one cycle of its method (cycle_type_at()). The period is widened back to the first day of the cycle $start_date is in, so that
+// no cycle is cut in half, and never runs past today. Four queries. $rows_read: the day rows read (a gap is none).
 function nfp_export_cycles($db, string $start_date, string $end_date, array $user_account, ?int &$rows_read = null): array {
 	$no_user_account = intval($user_account["no_user_account"]);
-	$cycle = ["method" => user_account_method_name(intval($user_account["nfp_method"])), "comment" => null];
+	$cycle = ["method" => cycle_method_name(cycle_type_at(db_querie_select_cycles($db, $no_user_account), $start_date)), "comment" => null];
 	$cycle_start_date = db_querie_select_cycle_of_date($db, $start_date, $no_user_account)["start_date"] ?? null;
 
 	$rows = db_querie_select_day_timelines_range($db, $cycle_start_date ?? $start_date, date_next_day($end_date), $no_user_account);
@@ -141,7 +141,9 @@ function nfp_export_file($db, string $start_date, string $end_date, array $user_
 		if (!empty($user_account["login_email"])) $user["email"] = $user_account["login_email"];
 		$file["userInformation"] = $user;
 	}
-	$file["userMethodPreferences"] = ["preferredMethod" => user_account_method_name(intval($user_account["nfp_method"]))];
+	// the method followed today: the one of today's cycle
+	$cycles = db_querie_select_cycles($db, intval($user_account["no_user_account"]));
+	$file["userMethodPreferences"] = ["preferredMethod" => cycle_method_name(cycle_type_at($cycles, date('Y-m-d')))];
 	$file["cycles"] = nfp_export_cycles($db, $start_date, $end_date, $user_account, $rows_read);
 	return $file;
 }

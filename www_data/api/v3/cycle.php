@@ -22,7 +22,6 @@ require_once __DIR__ . "/../../lib/data.php";
 require_once __DIR__ . "/../../lib/date.php";
 require_once __DIR__ . "/../../lib/day_format.php";
 require_once __DIR__ . "/../../lib/input.php";
-require_once __DIR__ . "/../../lib/user_account.php";
 
 [$db, $user_account] = api_start();
 $no_user_account = intval($user_account["no_user_account"]);
@@ -79,8 +78,7 @@ elseif ($method === "DELETE") {
 else {
 	input_query([], $issues);
 	$creates = $path === [];
-	$known = $creates ? ["startDate", "comment", "lastWriteClientUtc"] : ["startDate", "comment", "method", "temperatureTracking", "lastWriteClientUtc"];
-	$body = input_body($known, $issues, [], ["id", "finished", "revision", "lastWriteDb"]);
+	$body = input_body(["startDate", "comment", "method", "temperatureTracking", "lastWriteClientUtc"], $issues, [], ["id", "finished", "revision", "lastWriteDb"]);
 
 	$changes = [];
 	if ($creates) input_require($body, "startDate", $issues);
@@ -91,11 +89,8 @@ else {
 	}
 	$comment = day_format_body_text($body, "comment", CYCLE_LIMIT_COMMENT_CHARS, $issues);
 	if (!is_null($comment)) $changes["comment"] = $comment === "" ? null : $comment;
-	// the same values and issues as POST /account; the part of the type not sent is the cycle's own
-	if ((array_key_exists("method", $body) || array_key_exists("temperatureTracking", $body)) && !is_null(user_account_method_id_from_json($body, $issues))) {
-		if (array_key_exists("method", $body)) $changes["method"] = $body["method"];
-		if (array_key_exists("temperatureTracking", $body)) $changes["temperature"] = $body["temperatureTracking"];
-	}
+	// the part of the type not sent is the cycle's own, or for a new cycle the one its first day had
+	$changes = array_merge($changes, cycle_type_from_body($body, $issues));
 	if (!$creates && empty(array_diff(array_keys($body), ["lastWriteClientUtc"]))) {
 		$issues[] = input_issue("body", "missing_field", "Send what to change: 'startDate', 'comment', 'method' or 'temperatureTracking'.");
 	}
@@ -111,9 +106,6 @@ else {
 	http_exit_if_write_refused($saved, "cycle", "saved");
 	if ($saved["outcome"] === "cycle_exists") {
 		http_error(409, "cycle_exists", "Another cycle of this account starts on this date: nothing was saved. details.id is its id.", ["id" => $saved["id"]]);
-	}
-	if ($saved["outcome"] === "cycle_finished") {
-		http_error(409, "cycle_finished", "The type of a finished cycle (followed by another one, or paused) cannot change: nothing was saved. Its comment and start can.");
 	}
 
 	$cycle = cycle_get($db, $no_user_account, $saved["id"]);

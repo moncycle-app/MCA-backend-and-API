@@ -129,7 +129,29 @@ ends the same as after one clean run). On a 61 MB copy (315 000 days, 130 000 Fe
 
 ## From v16 to v17
 
-`script/migration/v16_to_v17` changes no table: it gives the two demo accounts their new address and sets the version of the schema.
+`script/migration/v16_to_v17` gives the two demo accounts their new address, drops `user_account.nfp_method` (instant) and sets the
+version of the schema.
+
+v17 adds a demo account in Spanish, German, Italian, Polish and Portuguese (ids 4 to 8). With `DEMO_ENABLED` they appear at the next
+hourly reset, or at once with `php demo_reset.php`; until then the demo button fails in those languages.
+
+**The method (cervical mucus or FertilityCare, with or without temperature) is each cycle's, no longer the account's.** This one breaks
+`/api/v3`, so upgrade the web app with the server and update the other clients:
+
+- `POST /register` and `POST /account` refuse `method` and `temperatureTracking` (`400 validation_failed`), and `GET /account` no longer
+  has them. `meta.currentCycleUpdated` and `409 cycle_finished` are gone.
+- `POST /cycle` takes `method` and `temperatureTracking` (optional), and `POST /cycle/{id}` changes them on any cycle, finished or not.
+- A new cycle takes the type its first day had (that of the cycle before it, also when a cycle is split in two). The first cycle of an
+  account is cervical mucus without temperature unless `POST /cycle` says otherwise.
+- Cycles keep their type. **An account with days and no cycle** keeps its days but not its method: it chooses again with its first cycle.
+  To know how many are concerned, count them **before** the upgrade:
+
+```sql
+SELECT u.`nfp_method`, COUNT(*) FROM `user_account` u
+WHERE EXISTS (SELECT 1 FROM `day_timeline` d WHERE d.`no_user_account` = u.`no_user_account`)
+  AND NOT EXISTS (SELECT 1 FROM `cycle` c WHERE c.`no_user_account` = u.`no_user_account`)
+GROUP BY u.`nfp_method`;
+```
 
 The app is renamed **Laetitia** in v17. Before and after the upgrade:
 

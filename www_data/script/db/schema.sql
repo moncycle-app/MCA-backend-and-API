@@ -3,7 +3,6 @@ SET NAMES utf8mb4;
 CREATE TABLE `user_account` (
   `no_user_account` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `name` varchar(255) COLLATE utf8mb4_bin NOT NULL,
-  `nfp_method` smallint(5) unsigned NOT NULL DEFAULT 1,
   `age` smallint(5) unsigned NOT NULL,
   `login_email` varchar(255) COLLATE utf8mb4_bin NOT NULL,
   `password` varchar(255) COLLATE utf8mb4_bin NOT NULL,
@@ -76,7 +75,7 @@ CREATE TABLE `day_timeline` (
   CONSTRAINT `fk_day_timeline_user_account` FOREIGN KEY (`no_user_account`) REFERENCES `user_account` (`no_user_account`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=10000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
--- A cycle starts on the day_timeline row of its first day (no_day, of the same account). Its type is an nfp_method id, as user_account's.
+-- A cycle starts on the day_timeline row of its first day (no_day, of the same account). Its type is an nfp_method id (NFP_METHOD_BY_ID).
 -- `no_day`: one cycle a day, and the join from a day to the cycle it starts. `user_account`: the cycles of an account (a sync, a list).
 CREATE TABLE `cycle` (
   `no_cycle` bigint(20) unsigned NOT NULL AUTO_INCREMENT,

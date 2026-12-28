@@ -183,7 +183,7 @@ return [
 	"cycle.fact_cycle" => "Zyklus",
 	"cycle.fact_duration" => "Dauer",
 	"cycle.attachments" => "Im Anhang",
-	"cycle.about_pdf" => "Das Zyklusblatt, um es mit Ihrer Beraterin oder Ihrem Berater zu teilen.",
+	"cycle.about_pdf" => "Das Zyklusblatt, um es mit Ihrem Berater zu teilen.",
 	"cycle.about_csv" => "Ihre Beobachtungen Tag für Tag, zum Öffnen in LibreOffice oder Microsoft Excel für eine genauere Auswertung.",
 	"cycle.about_nfp" => "Die NFP-Datei enthält alle Daten dieses Zyklus in einem Austauschformat: Bewahren Sie sie als Sicherung auf; Sie können sie unter {@app.settings}, Bereich „NFP-Datei importieren“, wieder in Laetitia importieren. Sie funktioniert auch mit anderen Apps, falls Sie Ihre Daten übertragen möchten.",
 	"cycle.opt_out" => "Dieser Versand erfolgt automatisch. Sie können ihn jederzeit deaktivieren: Öffnen Sie „Einstellungen“, Bereich „{@app.cycles_by_email}“, und entfernen Sie das Häkchen bei „Jeden Zyklus per E-Mail erhalten“.",

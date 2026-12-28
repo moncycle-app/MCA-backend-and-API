@@ -20,7 +20,7 @@ Every line is printed a second time under the former prefix, `moncycle_app_`, so
 |---|---|
 | Account | A person's sign-in: a nickname, a login e-mail address and the daily observations. |
 | Verified account | An account whose owner used the link mailed at sign-up. An unverified one cannot sign in and is erased after a few days. |
-| Demo accounts | Two public accounts with made-up data, reset every hour when the operator enables them. Not real users. |
+| Demo accounts | Seven public accounts (one a language) with made-up data, reset every hour when the operator enables them. Not real users. |
 | Active account | An account that recorded at least one day in the last 35 days. |
 | Observation, "day" | What a user records for one calendar day. One row in the database. |
 | Cycle | The period between two periods; a new one starts on the day the user marks as its first. |
@@ -78,7 +78,7 @@ The **Unit** column says what one unit of the value is. "Unix time" is the secon
 
 ### Accounts and sessions
 
-Printed outside maintenance only. Counts of accounts include the two demo accounts; counts of days and cycles leave them out.
+Printed outside maintenance only. Counts of accounts include the seven demo accounts; counts of days and cycles leave them out.
 
 | Metric | Unit | Meaning |
 |---|---|---|
@@ -98,7 +98,7 @@ Printed only when at least one account is active.
 
 | Metric | Unit | Meaning |
 |---|---|---|
-| `accounts_active_<method>` | accounts | Active accounts using that method. `<method>` is `cervicalmucus`, `cervicalmucus_temp`, `fertilitycare` or `fertilitycare_temp`. |
+| `accounts_active_<method>` | accounts | Active accounts whose latest cycle has that method (an account with no cycle counts in none). `<method>` is `cervicalmucus`, `cervicalmucus_temp`, `fertilitycare` or `fertilitycare_temp`. |
 | `accounts_active_<method>_percent` | % | The same, as a share of `accounts_active`. |
 | `accounts_recent` | accounts | Accounts created in the last 15 days that signed in at least once (new users who really started). |
 | `cycles` | cycles | Cycles started, all time. |

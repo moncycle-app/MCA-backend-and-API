@@ -43,13 +43,13 @@ info:
 
     A **cycle** is stored as an object of its own (`/cycle`): its first day (`startDate`), an `id`, a `comment`
     (empty by default; a cycle has no title: a client shows its own heading, such as "Cycle du 3 mars au 29 mars"), and a
-    **type**, the same two choices as the account's (`method`, `temperatureTracking`;
-    section 7). A cycle runs from its first day to the day before the next one. The cycle of a date is the closest one that
+    **type**, two choices (`method`, `temperatureTracking`; section 7). A cycle runs from its first day to the day before
+    the next one. The cycle of a date is the closest one that
     starts at or before it; a day's `cycleStartDate` and `cycleDay` are still computed by the server on every read, and its
     `cycleFirstDay` tells whether a cycle starts on it.
 
-    Two ways to start a cycle: write the day with `cycleFirstDay: true` (it gets the type of the account), or
-    `POST /cycle` with its `startDate`. To undo it, write the day with `cycleFirstDay: false`, clear the day, or
+    Two ways to start a cycle: write the day with `cycleFirstDay: true` (it takes the type of the cycle before it, section 7),
+    or `POST /cycle` with its `startDate`, which can also choose the type. To undo it, write the day with `cycleFirstDay: false`, clear the day, or
     `DELETE /cycle/{id}`. A cycle that has a `comment` is never deleted by a write of its day: that write
     is refused (`409 cycle_has_content`); only `DELETE /cycle/{id}` deletes it.
 
@@ -77,7 +77,7 @@ info:
     | `400` | The request is not valid (`validation_failed`, `invalid_json`), see below |
     | `401` | Not signed in (`unauthorized`) |
     | `403` | Refused: `read_only_token`, `cross_origin_refused`, `account_locked`... |
-    | `409` | Conflict with the current state (`stale_write`, `duplicate_name`, `cycle_has_content`, `cycle_exists`, `cycle_finished`...) |
+    | `409` | Conflict with the current state (`stale_write`, `duplicate_name`, `cycle_has_content`, `cycle_exists`...) |
     | `412` | `revision_mismatch`: a write with `If-Match` on a day or a cycle that is no longer the version you named; nothing was written, `details.current` is the day or the cycle as it is now (see "Writing only what you have seen", section 8) |
     | `413` | `file_too_large`: the body is over the server's limit (10 MB by default, an operator setting; `requestBodyMaxBytes` of `GET /server_info` tells it), on any endpoint |
     | `415` | `unsupported_media_type`: a body that is not sent as JSON. `multipart/form-data` and `application/x-www-form-urlencoded` are refused on every endpoint, before anything is read: the API takes no upload and no form |
@@ -135,6 +135,9 @@ info:
       `code`. **A client must ignore the fields and enum values it does not know**, and treat an unknown `code` like
       any other error of the same status.
     - A breaking change is published as `/api/v4/`; v3 is not touched. (`/api/v2/` is gone: v3 reshaped the account, see below.)
+    - One exception, made in release 17: the account lost `method` and `temperatureTracking`. `GET /account` no longer answers
+      them, `POST /account` and `POST /register` refuse them (`400`, `unknown_field`), and `meta.currentCycleUpdated` and
+      `409 cycle_finished` are gone. The type is each cycle's (section 7).
 
     ## 3. Authentication
 
@@ -195,7 +198,7 @@ info:
     curl -s -X POST http://localhost:8003/api/v3/register \
       -H 'Content-Type: application/json' \
       -d '{"nickname":"MB","email":"marie@example.org","password":"a long passphrase","birthYear":1994,
-           "method":"cervicalMucus","temperatureTracking":false,"termsAccepted":true,
+           "termsAccepted":true,
            "captcha":"a7k2fm","captchaToken":"1790000000.9f2c..."}'
     # -> 202 {"data":{"sent":true}}
     ```
@@ -293,7 +296,8 @@ info:
 
     ## 7. Method and notation
 
-    An account makes two independent choices, at registration and later with `POST /account`.
+    Every cycle carries two independent choices, its **type**. The account has none: registration asks nothing about the method,
+    and `/account` does not know it.
 
     **The field names do not follow the words shown to users:** what a user reads as their *method* is the boolean
     `temperatureTracking`, and what they read as their *notation* is the field `method`.
@@ -317,21 +321,21 @@ info:
 
     ### Each cycle has its own type
 
-    A cycle keeps the two choices it was recorded with, its **type** (`method` and `temperatureTracking` of the `Cycle`),
-    so that a user who changes method keeps a correct history. **Show each cycle in its own type**: a `fertilityCare`
-    cycle shows the FertilityCare fields of its days even when the account is now `cervicalMucus`, and the other way
-    round; the temperature follows the cycle's `temperatureTracking`. The account's own choices say what a **new** cycle
-    gets.
+    A cycle keeps its **type** (`method` and `temperatureTracking` of the `Cycle`), so that a user who changes method keeps
+    a correct history. **Show each cycle in its own type**: a `fertilityCare` cycle shows the FertilityCare fields of its
+    days whatever the type of the other cycles; the temperature follows the cycle's `temperatureTracking`.
 
-    - **A new cycle takes the type of the account at that moment**, whatever makes it (`cycleFirstDay: true`,
-      `POST /cycle`; an import gives it the method of the file's cycle, see `NfpCycle`).
-    - **The current cycle** (the latest one, if it is not paused) **follows the account**: when `POST /account` changes
-      `method` or `temperatureTracking`, it gets the new type in the same write (its `revision` moves, and `meta` of that
-      answer says `currentCycleUpdated`). Its type can also be changed on its own, with `POST /cycle/{id}`.
-    - **A finished cycle** (one followed by another, or one of whose days has `observationPaused`) keeps its type: a
-      request that would change it is `409 cycle_finished`. Its `comment` and start stay editable.
-    - Nothing is recomputed: a cycle that becomes finished keeps the type it had then. `finished` is computed at every
-      read.
+    The type of a **date** is the type of its cycle; before the first cycle, that of the first cycle; while the account has no
+    cycle, `cervicalMucus` without temperature.
+
+    - **A new cycle takes the type its first day had**: the type of the cycle before it, also when it splits one in two
+      (`cycleFirstDay: true` in the middle of a cycle). `POST /cycle` can choose another.
+    - **The first cycle is where the user chooses**: ask when they create it, and send `method` and `temperatureTracking`
+      with `POST /cycle`.
+    - **The type of any cycle can be changed**, the current one or a finished one, with `POST /cycle/{id}`. It changes that
+      cycle alone: the ones that follow keep theirs.
+    - Nothing is recomputed: a day keeps all it holds when the type of its cycle changes.
+    - An import gives a cycle the method of the file's cycle (see `NfpCycle`).
 
     ### Cervical mucus labels are shared objects
 
@@ -698,9 +702,8 @@ paths:
         | `termsAccepted` | boolean | Yes | Must be `true`. |
         | `captcha` | string | Yes | The text read in the picture (purpose `register`). |
         | `captchaToken` | string | Yes | The `token` that came with the picture. |
-        | `method` | `cervicalMucus` or `fertilityCare` | No | The notation (section 7). Default `cervicalMucus`. |
+
         | `language` | `EN`, `FR`, `ES`, `DE`, `IT`, `PL`, `PT` | No | Default `EN`. The mails the server sends to the account are written in it. |
-        | `temperatureTracking` | boolean | No | `true` for symptothermal methods: also record basal body temperature. Default `false`. |
         | `discoveredComment` | string (max 255) | No | How the user found the app. |
         | `okForResearch` | boolean | No | Consent to share anonymous data with research. Default `false`. |
         | `autoMailExport` | boolean | No | Mail the export of each finished cycle to the login address, as a backup. Default `false`. |
@@ -740,20 +743,11 @@ paths:
                   type: string
                   description: The `token` that came with the picture (purpose `register`, this address). Valid for 5 minutes.
                   example: 1790000000.9f2c6b1e0d4a8f7c3b5e2a1d9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b
-                method:
-                  type: string
-                  enum: [cervicalMucus, fertilityCare]
-                  default: cervicalMucus
-                  description: The notation, `cervicalMucus` being the symptomatic one (introduction, section 7).
                 language:
                   type: string
                   enum: [EN, FR, ES, DE, IT, PL, PT]
                   default: EN
                   description: "The language of the account. The mails the server sends to the account are written in it."
-                temperatureTracking:
-                  type: boolean
-                  default: false
-                  description: Does the user also record basal body temperature (symptothermal methods)?
                 discoveredComment:
                   type: string
                   maxLength: 255
@@ -1029,7 +1023,7 @@ paths:
 
         Each sign-in creates a **new** token and leaves the others valid, so signing in on a phone does not disconnect the
         laptop. **A script should sign in once and keep its token**: every sign-in adds a token to the list and sends a mail
-        to the owner (the two public demo accounts excepted). That mail has the token's name, `prefix`, scope, expiry and
+        to the owner (the public demo accounts excepted). That mail has the token's name, `prefix`, scope, expiry and
         user agent.
 
         ### Which call do I make?
@@ -1126,7 +1120,7 @@ paths:
             `login_disabled` — this instance has logins turned off.
             `captcha_required` — send `captcha` (the answer) and `captchaToken` (from `POST /captcha`, purpose `login`, this address). Also the answer to a wrong or used-up one: after each refused attempt, ask for a new token.
             `captcha_expired` — the `captchaToken` is more than 5 minutes old.
-            `account_disabled` — the account was deactivated by an administrator, or it is one of the two public demo accounts and this instance has them turned off (`DEMO_ENABLED`).
+            `account_disabled` — the account was deactivated by an administrator, or it is one of the public demo accounts and this instance has them turned off (`DEMO_ENABLED`).
             `email_not_verified` — the password is right, but the address was never proved: the link mailed at sign-up has not been used (`POST /verify_email`). Said only to someone who knows the password (a wrong one still answers `401 invalid_credentials`), counted as no failed attempt, and no token is made.
             `account_locked` — too many recent failures. Wait; it clears after 60 minutes with no new failure. With two-factor authentication on, it also refuses the right password and code.
             `cross_origin_refused` — a browser page of another origin sent this write (see section 3 of the introduction).
@@ -1161,7 +1155,7 @@ paths:
         the list helps the owner recognise devices, it proves nothing about who holds a token. When in doubt, revoke the
         others and change the password.
 
-        `lastUsedAt` is updated at most every 5 minutes. The two demo accounts have no list (`403 demo_account`).
+        `lastUsedAt` is updated at most every 5 minutes. The demo accounts have no list (`403 demo_account`).
       responses:
         "200":
           description: The tokens.
@@ -1572,7 +1566,7 @@ paths:
       summary: The account and its settings
       description: |-
         Who the user is and their settings, in one small call. Make it after sign-in and when the app comes back to the
-        foreground: `method` and `temperatureTracking` are the type a **new** cycle gets; the days of a cycle are shown in the type of their cycle (`Cycle`, introduction section 7).
+        foreground. The account has no method: each cycle has its own type (`Cycle`, introduction section 7).
 
         The timeline is not here. The cycles (`cycles`, `allCyclesFirstDay`, `allObservationPausedDates`) come with `GET /timeline_sync`, the news
         address with `GET /server_info`. No password hash or TOTP secret is ever returned.
@@ -1617,10 +1611,10 @@ paths:
       operationId: updateAccount
       summary: Change the settings, the login address, the password
       description: |-
-        Every setting of the account is changed here: nickname, method, preferences, notification addresses, login address
+        Every setting of the account is changed here: nickname, preferences, notification addresses, login address
         and password. There are three kinds of settings:
 
-        - **Mandatory** (asked at sign-up, kept in the account): `nickname`, `method`, `temperatureTracking`, `birthYear`,
+        - **Mandatory** (asked at sign-up, kept in the account): `nickname`, `birthYear`,
           `language`, `research`, `loginEmail`, `newPassword`. `GET /account` shows them flat.
         - **Optional** (`timelineAscending`, `autoMailExport`, `dayBackgroundColor`, `thermalAverage`, `dateOrder`,
           `temperatureUnit`, `notificationEmails`): sent flat in the same body, e.g. `{"temperatureUnit": "F"}`. `GET /account` lists them all in
@@ -1681,7 +1675,7 @@ paths:
         The words (weekdays, months, their layout) belong to the client's language; the server's own are in the PDF.
 
         **Partial update:** only the fields you send change. (`POST /day/{date}` is the opposite.) `{}` is valid and changes
-        nothing; `null` is the same as not sent. Send only the one of `method` / `temperatureTracking` you change.
+        nothing; `null` is the same as not sent.
 
         An unknown field, a read-only field of `GET /account` (`userId`, `inscriptionDate`, `oldestDay`, `totpState`, `settings`) or a
         wrong value is refused with `400 validation_failed`, and nothing is changed.
@@ -1710,8 +1704,7 @@ paths:
         - `loggedOutDevices`: present when `newPassword` was sent.
         - `loginEmailLinkSent`: present when `loginEmail` was sent; `false` means the mail could not be sent. The answer is
           the same if another account has that address (its owner gets a mail instead).
-        - `currentCycleUpdated`: present when `method` or `temperatureTracking` changed and the current cycle took the new
-          type (introduction, section 7): its `id`. Its `revision` moved; read it again (`GET /cycle/{id}` or the next sync).
+
 
         ### Body fields
 
@@ -1726,8 +1719,7 @@ paths:
         | `loginEmail` | string (email) | Asks to change the login address. |
         | `code` | string (digits) | TOTP code, needed with `loginEmail` when two-factor is on. |
         | `notificationEmails` | string | See above (255 characters at most). `null` or `""` empties the list. |
-        | `method` | `cervicalMucus` or `fertilityCare` | The notation (introduction, section 7). The current cycle follows it. |
-        | `temperatureTracking` | boolean | `true` for symptothermal methods: also record basal temperature. The current cycle follows it. |
+
         | `birthYear` | integer | This year or up to 100 years earlier. |
         | `language` | `EN`, `FR`, `ES`, `DE`, `IT`, `PL`, `PT` | Language of the account. |
         | `timelineAscending`, `autoMailExport`, `dayBackgroundColor`, `thermalAverage` | boolean | Optional settings, see above. |
@@ -1780,7 +1772,7 @@ paths:
         "403":
           description: |-
             `read_only_token` — the token is read-only.
-            `demo_account` — `newPassword`, `notificationEmails` or `loginEmail` on one of the two public demo accounts.
+            `demo_account` — `newPassword`, `notificationEmails` or `loginEmail` on one of the public demo accounts.
             `account_locked` — `newPassword`, `notificationEmails` or `loginEmail` with too many wrong passwords or codes lately (section 9).
             `cross_origin_refused` — a browser page of another origin sent this write (see section 3 of the introduction).
           content:
@@ -2031,8 +2023,8 @@ paths:
 
         ### Starting a cycle
 
-        Send `cycleFirstDay: true`: a cycle starts on this date, with the type of the account (a cycle already there is kept as
-        it is). The server recomputes `cycleStartDate` and `cycleDay` for that day and the following ones.
+        Send `cycleFirstDay: true`: a cycle starts on this date, with the type the date had (introduction, section 7; a cycle
+        already there is kept as it is). The server recomputes `cycleStartDate` and `cycleDay` for that day and the following ones.
 
         `cycleFirstDay: false`, or left out (the body is the whole day), on a day that starts a cycle deletes that cycle. **A
         cycle that has a `comment` is not deleted that way**: the whole write is refused with `409
@@ -2296,8 +2288,8 @@ paths:
       operationId: createCycle
       summary: Start a cycle on a date
       description: |-
-        Starts a cycle on `startDate`, with the **type of the account** (introduction, section 7) and, if you send one, a
-        `comment`. It is the same as writing that day with `cycleFirstDay: true`, without rewriting the day:
+        Starts a cycle on `startDate`, with a **type** (introduction, section 7) and, if you send one, a `comment`. It is the
+        same as writing that day with `cycleFirstDay: true`, without rewriting the day:
 
         - a date with no day gets an empty one (it then comes back in the sync, empty but for `cycleFirstDay: true`);
         - a day that exists keeps what it holds; its `revision` moves (its `cycleFirstDay` changed);
@@ -2312,10 +2304,13 @@ paths:
         |---|---|---|---|
         | `startDate` | string (`YYYY-MM-DD`) | Yes | The first day of the cycle. |
         | `comment` | string (max 1024) | No | Cleaned ("Texts you send", introduction section 6). Empty: none. |
+        | `method` | `cervicalMucus` or `fertilityCare` | No | The cycle's notation. Default: the one `startDate` had. |
+        | `temperatureTracking` | boolean | No | Does the cycle record temperature? Default: what `startDate` had. |
         | `lastWriteClientUtc` | string (RFC 3339) | No | Your own clock. |
 
-        `method` and `temperatureTracking` are not taken here (`unknown_field`): a new cycle has the type of the account;
-        change it afterwards with `POST /cycle/{id}`.
+        Send `method` and `temperatureTracking` when the user chooses them, as for their first cycle. Without them the new cycle
+        takes the type its first day had: the one of the cycle before it (before the first cycle, of the first one; with no
+        cycle, `cervicalMucus` without temperature).
       requestBody:
         required: true
         content:
@@ -2417,10 +2412,8 @@ paths:
           get a new `revision` (a date with no day gets an empty one), and the days after both come back in the next sync. A
           date that starts another cycle is `409 cycle_exists`.
         - **`comment`**: cleaned ("Texts you send", introduction section 6), always editable.
-        - **`method`, `temperatureTracking`**: the type of the cycle; the one you do not send keeps the cycle's value. The
-          values and the issues are those of `POST /account`. Only the **current** cycle's type can change: on a finished
-          cycle (`finished: true`), a request that would change it is `409 cycle_finished` and nothing is written (sending the
-          type it already has is no change).
+        - **`method`, `temperatureTracking`**: the type of the cycle; the one you do not send keeps the cycle's value. Any
+          cycle's type can change, a finished one's too (`finished: true`). It changes this cycle alone, and no day.
 
         ### Conditions
 
@@ -2435,8 +2428,8 @@ paths:
         |---|---|---|
         | `startDate` | string (`YYYY-MM-DD`) | Move the cycle to this first day. |
         | `comment` | string (max 1024) | `""` empties it. |
-        | `method` | `cervicalMucus` or `fertilityCare` | The cycle's notation. Current cycle only. |
-        | `temperatureTracking` | boolean | Does the cycle record temperature? Current cycle only. |
+        | `method` | `cervicalMucus` or `fertilityCare` | The cycle's notation. |
+        | `temperatureTracking` | boolean | Does the cycle record temperature? |
         | `lastWriteClientUtc` | string (RFC 3339) | Your own clock. |
 
         `id`, `finished`, `revision` and `lastWriteDb` are read-only (`read_only_field`).
@@ -2459,7 +2452,7 @@ paths:
                 value:
                   startDate: "2026-03-11"
               type:
-                summary: The current cycle records temperature from now on
+                summary: The cycle records temperature
                 value:
                   temperatureTracking: true
       responses:
@@ -2497,7 +2490,7 @@ paths:
           description: |-
             `stale_write` — the cycle was written more recently than this change. Not answered to a change with `If-Match`.
             `cycle_exists` — `startDate` is the first day of another cycle; `error.details.id` is its id.
-            `cycle_finished` — the change would give a finished cycle another type.
+
             Nothing was written.
           content:
             application/json:
@@ -2818,8 +2811,8 @@ paths:
 
         UTF-8 with a BOM, fields separated by `;`, RFC 4180 quoting, CRLF line ends: Excel, LibreOffice and Google Sheets read
         it. One header row, then **one row per calendar day**, oldest first. The columns depend on the types of the cycles of
-        the period (introduction, section 7; the days before the first cycle that starts in the period have the type of the
-        cycle they are in, or the account's):
+        the period (introduction, section 7; the days before the first cycle that starts in the period have the type of their
+        date):
 
         | Cycles of the period | Columns |
         |---|---|
@@ -2857,7 +2850,7 @@ paths:
 
         ### NFP
 
-        `fileInformation`, `userMethodPreferences.preferredMethod` (the account's method), `userInformation` (unless
+        `fileInformation`, `userMethodPreferences.preferredMethod` (the method of today's cycle), `userInformation` (unless
         `anonymous=true`) and the cycles of the period, each with its own `method` and its `comment` (see
         `NfpCycle`). Re-importing an exported file reproduces the account, with these normalisations of the FertilityCare
         notation: `Br` becomes `B`, `x1`/`x2`/`x3` become uppercase, `C/K` becomes `CK`. The file holds the flow and the brown
@@ -2990,8 +2983,7 @@ paths:
         - `warnings`: imported, but worth showing: a cycle of the account an overwrite deleted, `null` values, and the shapes
           listed below.
 
-        A cycle of any `method` imports; the fields every method shares are kept. Each cycle keeps its own type, so a cycle
-        whose method is not the account's is shown in its own.
+        A cycle of any `method` imports; the fields every method shares are kept. Each cycle keeps its own type.
 
         ### What is read kindly
 
@@ -3005,8 +2997,8 @@ paths:
         enumeration), and a missing `schemaVersion`, `fileInformation`, `cycles`, or a cycle's `method`, `cycleStartDate`
         or `days`.
 
-        `userInformation` and `userMethodPreferences` are **never applied**: a file cannot rename the account, change its
-        address or its method (that is `POST /account`).
+        `userInformation` and `userMethodPreferences` are **never applied**: a file cannot rename the account or change its
+        address (that is `POST /account`).
 
         ### A file from `GET /export/nfp` always imports
 
@@ -3617,13 +3609,6 @@ components:
           type: string
           format: email
           description: The login address.
-        method:
-          type: string
-          enum: [cervicalMucus, fertilityCare]
-          description: "The notation (introduction, section 7): the type a new cycle gets, and the current cycle's. Each cycle's days are shown in the type of their cycle."
-        temperatureTracking:
-          type: boolean
-          description: Does the user also record basal body temperature (symptothermal methods)?
         birthYear:
           type: integer
           description: Year of birth, approximate, used for anonymous statistics.
@@ -3802,7 +3787,7 @@ components:
           default: false
           description: |-
             Does a cycle (`Cycle`) start on this date? On read, computed from the cycles. On write, `true` makes this date
-            **day 1 of a new cycle**, with the type of the account (one already there is kept), and `false` or left out deletes
+            **day 1 of a new cycle**, with the type the date had (one already there is kept), and `false` or left out deletes
             the cycle that starts here, merging it into the previous one, unless it has a comment: then the write
             is `409 cycle_has_content` (introduction, section 1; `POST /day/{date}`, "Starting a cycle").
         dayNotObserved:
@@ -4008,14 +3993,14 @@ components:
         method:
           type: string
           enum: [cervicalMucus, fertilityCare]
-          description: The notation of the cycle (introduction, section 7). Show its days with it, whatever the account's is now.
+          description: The notation of the cycle (introduction, section 7). Show its days with it.
         temperatureTracking:
           type: boolean
           description: Does the cycle record temperature? Draw its curve when it does.
         finished:
           type: boolean
           readOnly: true
-          description: Computed at every read. `true` when a later cycle exists or one of its days has `observationPaused`; its type is then frozen. `false` for the current cycle.
+          description: Computed at every read. `true` when a later cycle exists or one of its days has `observationPaused`. `false` for the current cycle. It locks nothing.
         revision:
           type: integer
           minimum: 1
@@ -4046,7 +4031,7 @@ components:
 
     CycleCreate:
       type: object
-      description: What `POST /cycle` takes. The type is the account's.
+      description: What `POST /cycle` takes.
       required: [startDate]
       properties:
         startDate:
@@ -4057,6 +4042,13 @@ components:
           type: string
           maxLength: 1024
           description: Cleaned ("Texts you send", introduction section 6); empty means none.
+        method:
+          type: string
+          enum: [cervicalMucus, fertilityCare]
+          description: The cycle's notation. When absent, the one `startDate` had (introduction, section 7).
+        temperatureTracking:
+          type: boolean
+          description: Does the cycle record temperature? When absent, what `startDate` had.
         lastWriteClientUtc:
           type: string
           format: date-time
@@ -4077,10 +4069,10 @@ components:
         method:
           type: string
           enum: [cervicalMucus, fertilityCare]
-          description: The current cycle only (`409 cycle_finished` otherwise). `temperatureTracking` keeps its value when you do not send it.
+          description: "`temperatureTracking` keeps its value when you do not send it."
         temperatureTracking:
           type: boolean
-          description: The current cycle only. `method` keeps its value when you do not send it.
+          description: "`method` keeps its value when you do not send it."
         lastWriteClientUtc:
           type: string
           format: date-time
@@ -4208,7 +4200,7 @@ components:
       type: object
       description: |-
         The user's method settings. Advisory: the `method` of each cycle decides how it is read.
-        **Never applied on import** (reported in `ignoredFields`): the method is changed with `POST /account`.
+        **Never applied on import** (reported in `ignoredFields`): the method is each cycle's.
       properties:
         preferredMethod:
           type: string
@@ -4240,7 +4232,7 @@ components:
             Export writes the cycle's own type (`Cycle.method`). The format has no temperature flag of a cycle, so an import
             gives the stored cycle (`Cycle`) its type this way: `cervicalMucus` and `fertilityCare` as they are, recording
             temperature when one of the cycle's days carries a `temperature`; `symptothermic_fr` as `cervicalMucus` with
-            temperature; another app's value, the account's type.
+            temperature; another app's value, the type the account gives the cycle's first day (introduction, section 7).
           example: cervicalMucus
         cycleStartDate:
           type: string
@@ -4626,7 +4618,7 @@ components:
           description: Does this instance accept new accounts?
         demoEnabled:
           type: boolean
-          description: Are the two public demo accounts on?
+          description: "Are the public demo accounts on? One a language, `demo.<language>@laetitia.app` (`fr`, `en`, `es`, `de`, `it`, `pl`, `pt`), password `demo`."
         captchaAvailable:
           type: boolean
           description: "`false` when the captcha is not configured: register and recover_password answer `503 captcha_unavailable`."
@@ -4810,13 +4802,7 @@ components:
           nullable: true
           description: The addresses that also receive the cycles by email, separated by `;` (5 at most, 255 characters in all). `""` or `null` empties the list. Needs `password`.
           example: partner@example.org;mother@example.org
-        method:
-          type: string
-          enum: [cervicalMucus, fertilityCare]
-          description: The notation (introduction, section 7). `temperatureTracking` keeps its value when you do not send it.
-        temperatureTracking:
-          type: boolean
-          description: Does the user also record basal temperature (symptothermal methods)? `method` keeps its value when you do not send it.
+
         birthYear:
           type: integer
           description: Year of birth, for anonymous statistics. The current year or up to 100 years earlier.
@@ -4878,17 +4864,13 @@ components:
           items:
             type: string
             description: One of the keys of the body, `password`, or `customSettings.<key>`.
-          example: [method]
+          example: [nickname]
         loggedOutDevices:
           type: integer
           description: Number of other sessions closed. Present when `newPassword` was sent.
         loginEmailLinkSent:
           type: boolean
           description: Only when `loginEmail` was sent. `false` means the mail with the link could not be sent.
-        currentCycleUpdated:
-          type: integer
-          description: Only when `method` or `temperatureTracking` changed and the current cycle took the new type (introduction, section 7). The `id` of that cycle.
-          example: 412
 
     TotpConfirmRequest:
       type: object

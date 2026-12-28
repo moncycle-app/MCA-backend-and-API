@@ -433,16 +433,6 @@ class Sessions(ApiTest):
 
 
 class Demo(ApiTest):
-    def test_the_two_public_demo_accounts_sign_in_and_keep_their_password(self):
-        for email in ("demo.fr@laetitia.app", "demo.en@laetitia.app"):
-            with self.subTest(email=email):
-                r = request("POST", "token", {"email": email, "password": "demo"})
-                self.assertStatus(r, 201)
-                tok = r.data["token"]
-                self.assertStatus(request("GET", "account", token=tok), 200)
-                r = request("POST", "account", {"password": "demo", "newPassword": "Another-passw0rd"}, token=tok)
-                self.assertError(r, 403, "demo_account")   # its password is public
-
     def test_a_former_demo_address_still_signs_in_its_account(self):
         for former, email in (("demo.fr@moncycle.app", "demo.fr@laetitia.app"), ("demo.en@moncycle.app", "demo.en@laetitia.app")):
             with self.subTest(email=former):
@@ -450,13 +440,26 @@ class Demo(ApiTest):
                 self.assertStatus(r, 201)
                 self.assertEqual(request("GET", "account", token=r.data["token"]).data["loginEmail"], email)
 
-    def test_each_demo_account_has_500_days_and_cycles_of_the_three_types(self):
-        for email, language in (("demo.fr@laetitia.app", "FR"), ("demo.en@laetitia.app", "EN")):
-            with self.subTest(email=email):
-                tok = request("POST", "token", {"email": email, "password": "demo"}).data["token"]
-                self.assertEqual(request("GET", "account", token=tok).data["language"], language)
-                sync = request("GET", "timeline_sync", token=tok).data
-                self.assertEqual(len(sync["days"]), 500)
-                kinds = {(c["method"], c["temperatureTracking"]) for c in sync["cycles"]}
-                self.assertEqual(kinds, {("cervicalMucus", False), ("cervicalMucus", True), ("fertilityCare", False)})
-                self.assertEqual(len(sync["cycles"]), len(sync["allCyclesFirstDay"]))
+
+
+def demo_account_test(language):
+    """One test a language an account can choose: each has its own demo account, and they run side by side."""
+    def test(self):
+        r = request("POST", "token", {"email": "demo.%s@laetitia.app" % language.lower(), "password": "demo"})
+        self.assertStatus(r, 201)
+        tok = r.data["token"]
+        self.assertEqual(request("GET", "account", token=tok).data["language"], language)
+        r = request("POST", "account", {"password": "demo", "newPassword": "Another-passw0rd"}, token=tok)
+        self.assertError(r, 403, "demo_account")   # its password is public
+        sync = request("GET", "timeline_sync", token=tok).data
+        self.assertEqual(len(sync["days"]), 500)
+        kinds = {(c["method"], c["temperatureTracking"]) for c in sync["cycles"]}
+        self.assertEqual(kinds, {("cervicalMucus", False), ("cervicalMucus", True), ("fertilityCare", False)})
+        self.assertEqual(len(sync["cycles"]), len(sync["allCyclesFirstDay"]))
+        self.assertEqual(len(sync["descriptions"]), 13)
+        self.assertTrue(all(d["useCount"] > 0 for d in sync["descriptions"]), sync["descriptions"])
+    return test
+
+
+for language in ("EN", "FR", "ES", "DE", "IT", "PL", "PT"):
+    setattr(Demo, "test_the_%s_demo_account_signs_in_keeps_its_password_and_has_500_days" % language.lower(), demo_account_test(language))

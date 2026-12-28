@@ -117,7 +117,7 @@ constants of the app (database codes, API vocabularies, limits, PDF layouts) are
 | `APP_URL` | `https://chart.laetitia.app/` | Public URL of your instance, **with a trailing `/`**. It builds the links in mails and the TOTP QR code: set it, or they point to the official instance. |
 | `REGISTRATION_ENABLED` | `true` | Allow account creation. |
 | `LOGIN_ENABLED` | `true` | Allow sign-in. |
-| `DEMO_ENABLED` | `false` | The two public demo accounts. See [Demo accounts](#demo-accounts). |
+| `DEMO_ENABLED` | `false` | The public demo accounts. See [Demo accounts](#demo-accounts). |
 | `MAINTENANCE_MODE` | `false` | Every endpoint answers `503 maintenance` and the cron refuses to run. See [Maintenance mode](#maintenance-mode). |
 | `NEWS_URL` | `https://tech4fertility.org/latest-news.json` | JSON file of the news banner (`{"fr": {"title", "description", "url", "pubDate"}, ...}`), fetched by the browser. https, or `http://localhost:PORT/...` for development. **Empty: no banner.** |
 | `SERVER_MESSAGE_EN`, `SERVER_MESSAGE_FR`, … | – | The "important information" box of the web app (maintenance, update, incident; not the Tech 4 Fertility news): one **plain text** per language, one variable per code of `ACCOUNT_LANGUAGES` (`SERVER_MESSAGE_ES`, `_DE`, …), 500 characters at most, no markup. A language with no text shows the English one. Told by `server_info` as `importantMessages`. **All empty: no box.** |
@@ -222,15 +222,18 @@ not verified within 7 days (`ACCOUNT_INACTIVITY_DELETE_YEARS`, `ACCOUNT_UNVERIFI
 
 ### Demo accounts
 
-One public account a language: 2 (`demo.fr@laetitia.app`, French) and 3 (`demo.en@laetitia.app`, English). The password is `demo`, and the
-sign-in page has one demo button that picks the account of the page's language (English when there is none). Each holds 500 days
+One public account a language, `demo.<language>@laetitia.app`: 2 French (`fr`), 3 English (`en`), 4 Spanish (`es`), 5 German (`de`),
+6 Italian (`it`), 7 Polish (`pl`), 8 Portuguese (`pt`). The password is `demo`, and the sign-in page has one demo button that picks the
+account of the page's language (English when there is none). Each is written in its language and holds 500 days
 (ending yesterday) in cycles of the three types: its three latest cycles are of three types (the one in progress symptomatic with the temperature, the one before symptomatic, the one before that FertilityCare), the older ones keep alternating the same three. They are
 made by [`demo.sql`](www_data/script/db/demo.sql), which `python3 tools/gen_demo.py > www_data/script/db/demo.sql` writes: the ids of its days
-are given (French 1-500, English 1001-1500), not counted, because the first 10000 ids of `day_timeline` are the demo's (`schema.sql` starts the
-counter at 10000; 2001-9999 wait for other languages). The account ids under 100 are theirs too: real accounts start at 100.
+are given (French 1-500, English 1001-1500, ... Portuguese 6001-6500), not counted, because the first 10000 ids of `day_timeline` are the
+demo's (`schema.sql` starts the counter at 10000). The account ids under 100 are theirs too: real accounts start at 100. A new language is an
+entry in `tools/gen_demo.py`, its id in `ACCOUNT_DEMO_IDS` and `ACCOUNT_DEMO_IDS_SQL` (`constants.php`) and its address in the web app
+(`src/js/model/store.js`).
 `DEMO_ENABLED` (off by default) is their switch:
 
-- **On.** They can sign in. Every hour `script/demo_reset.php` deletes and recreates both accounts, with days dated from the day of
+- **On.** They can sign in. Every hour `script/demo_reset.php` deletes and recreates them all, with days dated from the day of
   the run: whatever a visitor wrote is gone and **a visitor is signed out at the next hour**. The Docker image schedules it unless
   `CRON_ENABLED=false`; if you run the cron from the host, add
   `0 * * * * docker exec -u www-data <container> php /var/www/html/script/demo_reset.php`. `php demo_reset.php --dry-run` changes nothing.

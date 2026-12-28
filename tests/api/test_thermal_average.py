@@ -86,7 +86,7 @@ class TheRule(ApiTest):
 
 class ThePdf(ApiTest):
     def test_off_by_default_the_pdf_has_no_line_and_is_the_same_as_with_the_setting_false(self):
-        a = Account(method=1)
+        a = account_of_type(1, "2026-09-01")
         record(a, {"2026-09-01": {"cycleFirstDay": True, "temperature": 36.2}, "2026-09-02": 36.2, "2026-09-03": 36.2})
         unset = pdf(a)
         self.assertEqual(chart(a)["lines"], {})
@@ -95,7 +95,7 @@ class ThePdf(ApiTest):
         self.assertEqual(chart(a)["lines"], {})
 
     def test_on_a_line_above_every_reading_raises_the_scale_of_the_whole_export(self):
-        a = Account(method=1)
+        a = account_of_type(1, "2026-09-01")
         record(a, {"2026-09-01": {"cycleFirstDay": True, "temperature": 36.2}, "2026-09-02": 36.2, "2026-09-03": 36.2,
                    "2026-09-10": {"cycleFirstDay": True, "temperature": 36.1}})
         off = chart(a)
@@ -110,7 +110,7 @@ class ThePdf(ApiTest):
         self.assertNotEqual(pdf(a), off_pdf)
 
     def test_on_a_line_within_the_readings_leaves_the_scale_as_it_was(self):
-        a = Account(method=1)
+        a = account_of_type(1, "2026-09-01")
         record(a, {"2026-09-01": {"cycleFirstDay": True, "temperature": 36.2}, "2026-09-02": 36.2, "2026-09-03": 36.2, "2026-09-04": 37.0})
         off = chart(a)["scale"]
         a.post("account", {"thermalAverage": True})
@@ -119,7 +119,7 @@ class ThePdf(ApiTest):
         self.assertEqual(on["scale"], off)
 
     def test_the_earliest_peak_of_a_cycle_sets_its_line(self):
-        a = Account(method=1)
+        a = account_of_type(1, "2026-09-01")
         record(a, {"2026-09-01": {"cycleFirstDay": True, "temperature": 36.2}, "2026-09-02": 36.3, "2026-09-03": 36.4,
                    "2026-09-04": {"isPeak": True, "temperature": 36.5}, "2026-09-05": 36.6, "2026-09-06": 36.7,
                    "2026-09-07": {"isPeak": True, "temperature": 36.8}})
@@ -127,7 +127,7 @@ class ThePdf(ApiTest):
         self.assertEqual(chart(a)["lines"], {"0": 36.6})
 
     def test_the_days_a_pause_hides_do_not_count(self):
-        a = Account(method=1)
+        a = account_of_type(1, "2026-09-01")
         record(a, {"2026-09-01": {"cycleFirstDay": True, "temperature": 36.2}, "2026-09-02": 36.3, "2026-09-03": 36.4,
                    "2026-09-04": {"observationPaused": True, "temperature": 36.5},
                    "2026-09-05": 37.5, "2026-09-06": 37.5, "2026-09-07": 37.5})
@@ -135,7 +135,7 @@ class ThePdf(ApiTest):
         self.assertEqual(chart(a)["lines"], {"0": 36.7})
 
     def test_a_cycle_begun_before_the_export_gets_no_line_and_the_next_one_does(self):
-        a = Account(method=1)
+        a = account_of_type(1, "2026-09-01")
         record(a, {"2026-09-01": {"cycleFirstDay": True, "temperature": 36.2}, "2026-09-02": 36.3, "2026-09-03": 36.4,
                    "2026-09-04": 36.5, "2026-09-05": 36.6,
                    "2026-09-10": {"cycleFirstDay": True, "temperature": 36.1}, "2026-09-11": 36.2, "2026-09-12": 36.3})
@@ -144,7 +144,7 @@ class ThePdf(ApiTest):
         self.assertEqual(chart(a, "?from=2026-09-02&to=2026-09-30")["lines"], {"1": 36.5})
 
     def test_in_fahrenheit_the_line_and_the_scale_are_in_fahrenheit(self):
-        a = Account(method=1)
+        a = account_of_type(1, "2026-09-01")
         record(a, {"2026-09-01": {"cycleFirstDay": True, "temperature": 36.2}, "2026-09-02": 36.2, "2026-09-03": 36.2})
         a.post("account", {"thermalAverage": True, "temperatureUnit": "F"})
         c = chart(a)
@@ -152,7 +152,7 @@ class ThePdf(ApiTest):
         self.assertGreaterEqual(c["scale"][1], 97.7)
 
     def test_the_pdf_with_a_line_is_made_in_every_language(self):
-        a = Account(method=1)
+        a = account_of_type(1, "2026-09-01")
         record(a, {"2026-09-01": {"cycleFirstDay": True, "temperature": 36.2}, "2026-09-02": 36.3, "2026-09-03": 36.4})
         a.post("account", {"thermalAverage": True})
         for language in ("EN", "FR", "ES", "DE", "IT", "PL", "PT"):
@@ -160,14 +160,14 @@ class ThePdf(ApiTest):
             self.assertTrue(pdf(a).startswith(b"%PDF"), language)
 
     def test_the_fertilitycare_pdf_does_not_change(self):
-        a = Account(method=4)
+        a = account_of_type(4, "2026-09-01")
         record(a, {"2026-09-01": {"cycleFirstDay": True, "temperature": 36.2}, "2026-09-02": 36.3, "2026-09-03": 36.4, "2026-09-04": 36.5})
         off = pdf(a)
         a.post("account", {"thermalAverage": True})
         self.assertEqual(pdf(a), off)
 
     def test_a_method_without_temperature_has_no_curve_and_no_line(self):
-        a = Account(method=2)
+        a = account_of_type(2, "2026-09-01")
         record(a, {"2026-09-01": {"cycleFirstDay": True, "stampColor": "Red"}, "2026-09-02": {"stampColor": "Green"}})
         off = pdf(a)
         a.post("account", {"thermalAverage": True})

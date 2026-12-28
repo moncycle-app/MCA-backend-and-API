@@ -28,7 +28,7 @@ declare(strict_types=1);
 // not fit carries on to the next under the same headers. PDF_CERVICAL_MUCUS_BORDERS (config) swaps the lines between days for stripes.
 // A cycle's comment is under the page title of its first page, above the table.
 
-require_once __DIR__ . "/user_account.php";
+require_once __DIR__ . "/cycle.php";
 require_once __DIR__ . "/date.php";
 require_once __DIR__ . "/doc.php";
 require_once __DIR__ . "/doc_pdf.php";
@@ -111,7 +111,7 @@ function doc_mucus_curve_plan(array $days, int $nfp_method, string $temperature_
 	$rows = doc_mucus_rows($days);
 
 	$readings = array_filter(array_column($rows, "temperature"), fn($t) => !is_null($t));
-	if (!user_account_tracks_temperature($nfp_method) || empty($readings)) return [$days, $rows, null, []];
+	if (!cycle_tracks_temperature($nfp_method) || empty($readings)) return [$days, $rows, null, []];
 	return [$days, $rows, doc_mucus_temperature_scale([...$readings, ...array_values($thermal_lines)]), $thermal_lines];
 }
 

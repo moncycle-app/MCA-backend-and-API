@@ -11,6 +11,12 @@
 UPDATE IGNORE `user_account` SET `login_email` = 'demo.fr@laetitia.app' WHERE `no_user_account` = 2 AND `login_email` = 'demo.fr@moncycle.app';
 UPDATE IGNORE `user_account` SET `login_email` = 'demo.en@laetitia.app' WHERE `no_user_account` = 3 AND `login_email` = 'demo.en@moncycle.app';
 
+-- The method is each cycle's alone (cycle.nfp_method): the account's goes. An account with no cycle yet makes its choice again with
+-- its first one.
+ALTER TABLE `user_account`
+DROP COLUMN IF EXISTS `nfp_method`,
+ALGORITHM=INSTANT;
+
 -- The version of the schema, which the code checks at every request (APP_VERSION, constants.php): a database that says another
 -- number is not served (503 schema_mismatch). Every migration ends by setting it to its own number.
 INSERT INTO `key_value` (`key`, `value`) VALUES ('schema_version', 17) ON DUPLICATE KEY UPDATE `value` = 17;

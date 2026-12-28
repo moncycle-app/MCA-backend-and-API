@@ -215,10 +215,10 @@ Why the differences:
 | Clear a day | `DELETE` with `If-Match` | `POST` of an **empty day** with `If-Match` | `DELETE` with `If-Match` |
 | Move a day to another date | no | no | write the new date, then clear the old one (`DAY_MOVE`) |
 | Base revision | the pending change's, else the revision when the form opened | `Day.baseRevision` (`"0"` for a day made on the phone) | `day_sync_meta`: the last version the server confirmed |
-| Make a cycle | `POST /cycle` (the answer's id replaces the local one) | `POST /cycle`, or the day write when the day is being edited | **never `POST /cycle`**: the write of the first day (`cycleFirstDay`) makes it; a comment waits until the next pull gives the cycle its id |
+| Make a cycle | `POST /cycle` (the answer's id replaces the local one), with `method` / `temperatureTracking` only when the person chose them (the first cycle) | `POST /cycle`, or the day write when the day is being edited | **never `POST /cycle`**: the write of the first day (`cycleFirstDay`) makes it; a comment waits until the next pull gives the cycle its id |
 | Change, move, delete a cycle | `POST` / `DELETE /cycle/{id}` with `If-Match`; a **release** first when a cycle with a comment is deleted through its first day | the same | `POST` / `DELETE /cycle/{id}` with `If-Match`, then re-reads the first day(s) it touched |
 | `409 cycle_has_content` | the form asks before such a write; otherwise the change is dropped, the cycle restored, the person told | the same; listed under "Cycles" in "Days to check" | a conflict for the person: keep the server's cycle, or delete it |
-| `409 cycle_exists` / `cycle_finished` | change dropped, cycles read again (and a full pull next, in case that read fails), person told | change dropped, person told | change **held** for the person |
+| `409 cycle_exists` | change dropped, cycles read again (and a full pull next, in case that read fails), person told | change dropped, person told | change **held** for the person |
 | `409 stale_write` | change dropped, day downloaded again | the server's day replaces it, person told | never sent without `If-Match` against a v3 server |
 | Other `4xx` (`validation_failed`...) | change dropped, person told, day downloaded again | day **kept** and marked (`syncRefusal`), not sent until edited | change kept, marked as a permanent error, not retried (a firewall's `422` too). A redirect (`3xx`) is **not** permanent: never followed, the change is kept and retried |
 | Answer lost (timeout, app killed) | stays queued, sent again | stays queued, sent again | the next run **reads** the day: revision unchanged = replay; moved = its own write (acknowledged) or someone else's (merge or conflict) |
@@ -234,7 +234,7 @@ Why the differences:
 | An empty returned day | removed from the copy; its revision kept apart | the row stays, blank, with its revision | the row stays, blank, with its revision |
 | Cycles | `cycles` taken whole, except its own unsent or to-check changes | the same (`SyncMerge.mergeCycles`) | the same, **only if the whole list is readable** (a partial list would unbind the cycles it misses) |
 | A batch it cannot read | — | logged (`ContractCheck`); the phone's value is kept | the whole batch is refused and **quarantined**; nothing is applied, the cursor does not move |
-| Account settings | `GET /account` with ETag; written online, undone locally on refusal | per-field pending marks, partial `POST`. **Never merged on sign-in**: the account's settings are taken, nothing the phone held is sent | per setting: one side changed, it wins; both changed, the person is asked. The account's **method** sets this phone's display only at the first read, and is never sent from the settings |
+| Account settings | `GET /account` with ETag; written online, undone locally on refusal | per-field pending marks, partial `POST`. **Never merged on sign-in**: the account's settings are taken, nothing the phone held is sent | per setting: one side changed, it wins; both changed, the person is asked. |
 
 ### Conflicts
 

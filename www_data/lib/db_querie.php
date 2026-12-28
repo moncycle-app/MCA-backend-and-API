@@ -99,11 +99,11 @@ function db_querie_select_user_account_by_email($db, string $email): ?array {
 }
 
 // The new id, null when the address has an account. The terms are accepted now: the sign-up refuses a request that does not accept them.
-function db_querie_insert_user_account($db, $name, $nfp_method, $age, $email, $password_hash, $register_comment, $research, string $language = ACCOUNT_DEFAULT_LANGUAGE): ?string {
+function db_querie_insert_user_account($db, $name, $age, $email, $password_hash, $register_comment, $research, string $language = ACCOUNT_DEFAULT_LANGUAGE): ?string {
 	return db_ops_unless_duplicate(fn() => db_ops_insert($db,
-		"INSERT INTO user_account (name, nfp_method, age, login_email, password, language, register_comment, research, terms_accepted_at)
-		VALUES (:name, :nfp_method, :age, :login_email, :password, :language, :register_comment, :research, NOW())",
-		["name" => $name, "nfp_method" => $nfp_method, "age" => $age, "login_email" => $email, "password" => $password_hash, "language" => $language, "register_comment" => $register_comment, "research" => $research]
+		"INSERT INTO user_account (name, age, login_email, password, language, register_comment, research, terms_accepted_at)
+		VALUES (:name, :age, :login_email, :password, :language, :register_comment, :research, NOW())",
+		["name" => $name, "age" => $age, "login_email" => $email, "password" => $password_hash, "language" => $language, "register_comment" => $register_comment, "research" => $research]
 	));
 }
 
@@ -168,7 +168,7 @@ function db_querie_select_user_account_unverified_old($db, int $days): array {
 
 function db_querie_update_user_account_settings($db, $no_user_account, array $fields, string $last_write_client_UTC): int {
 	return db_ops_exec($db,
-		"UPDATE user_account SET `name` = :name, nfp_method = :nfp_method, age = :age, research = :research, `language` = :language, last_write_client_UTC = :last_write_client_UTC
+		"UPDATE user_account SET `name` = :name, age = :age, research = :research, `language` = :language, last_write_client_UTC = :last_write_client_UTC
 		WHERE no_user_account = :no_user_account",
 		$fields + ["last_write_client_UTC" => $last_write_client_UTC, "no_user_account" => $no_user_account]
 	);
@@ -229,7 +229,7 @@ function db_querie_select_user_account_auth_token($db, string $auth_token_str): 
 	return db_ops_row($db,
 		"SELECT J.no_user_account, J.no_auth_token, J.auth_token_prefix AS prefix_auth_token, C.name AS name_user_account,
 		J.scope AS scope_auth_token, J.expire, J.date_expire, J.date_creation, " . db_querie_sql_old_auth_token("J.") . " AS expired_auth_token,
-		C.nfp_method, C.age, C.login_email, ne.value_str AS notification_emails,
+		C.age, C.login_email, ne.value_str AS notification_emails,
 		C.nb_connection_attempts, C.last_failed_attempt, C.user_enabled, C.is_inactive, C.inscription_date,
 		tk.value_str AS totp_secret, ts.value_int AS totp_state, C.research, C.language, C.last_write_client_UTC
 		FROM auth_token AS J INNER JOIN user_account AS C ON J.no_user_account = C.no_user_account"
@@ -654,17 +654,12 @@ function db_querie_delete_cycle($db, int $no_user_account, int $no_cycle): int {
 	return db_ops_exec($db, "DELETE FROM cycle WHERE no_cycle = :no_cycle AND no_user_account = :no_user_account", ["no_cycle" => $no_cycle, "no_user_account" => $no_user_account]);
 }
 
-// The type a new cycle takes: the account's, read under its lock (null: no such account).
-function db_querie_select_user_account_nfp_method($db, int $no_user_account): ?int {
-	$nfp_method = db_ops_value($db, "SELECT u.nfp_method FROM user_account AS u WHERE u.no_user_account = :no_user_account", ["no_user_account" => $no_user_account]);
-	return $nfp_method === false ? null : intval($nfp_method);
-}
 
 // the accounts whose cycle began, or whose observations were paused, two days ago (so the cycle before is finished) and that receive
 // their cycles (auto_mail_export)
 function db_querie_select_cycles_finished($db): array {
 	return db_ops_rows($db,
-		"SELECT SUBDATE(obs.date_obs, 1) AS cycle_complet, obs.no_user_account, c.name, c.nfp_method, c.login_email, ne.value_str AS notification_emails, c.language
+		"SELECT SUBDATE(obs.date_obs, 1) AS cycle_complet, obs.no_user_account, c.name, c.login_email, ne.value_str AS notification_emails, c.language
 		FROM day_timeline AS obs JOIN user_account AS c ON obs.no_user_account = c.no_user_account
 		LEFT JOIN cycle AS cy ON cy.no_day = obs.no_day"
 		. db_querie_sql_setting_join("c", "ne", "notification_emails") . db_querie_sql_setting_join("c", "ame", "auto_mail_export") . "
@@ -719,10 +714,16 @@ function db_querie_count_user_accounts_active($db): int {
 	return intval(db_ops_value($db, "SELECT COUNT(DISTINCT no_user_account) FROM day_timeline WHERE date_obs >= DATE(NOW()) - INTERVAL 35 DAY"));
 }
 
+// The active accounts whose latest cycle is of this type. An account with no cycle is of none. One row an account: its latest first day,
+// which one cycle starts on.
 function db_querie_count_user_accounts_active_by_method($db, int $nfp_method): int {
 	return intval(db_ops_value($db,
-		"SELECT COUNT(DISTINCT obs.no_user_account) FROM day_timeline AS obs JOIN user_account AS com ON obs.no_user_account = com.no_user_account
-		WHERE obs.date_obs >= DATE(NOW()) - INTERVAL 35 DAY AND com.nfp_method = :nfp_method",
+		"SELECT COUNT(cy.no_cycle)
+		FROM (SELECT c.no_user_account, MAX(d.date_obs) AS start_date FROM cycle AS c JOIN day_timeline AS d ON d.no_day = c.no_day GROUP BY c.no_user_account) AS latest
+		JOIN day_timeline AS dt ON dt.no_user_account = latest.no_user_account AND dt.date_obs = latest.start_date
+		JOIN cycle AS cy ON cy.no_day = dt.no_day
+		WHERE cy.nfp_method = :nfp_method
+		AND EXISTS (SELECT 1 FROM day_timeline AS obs WHERE obs.no_user_account = latest.no_user_account AND obs.date_obs >= DATE(NOW()) - INTERVAL 35 DAY)",
 		["nfp_method" => $nfp_method]
 	));
 }

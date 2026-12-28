@@ -20,6 +20,9 @@ BASE = os.environ.get("MONCYCLE_TEST_URL", "http://127.0.0.1:8190").rstrip("/")
 # A second server on the same database with COOKIE_HOST_PREFIX on (tests/run.sh starts it); None on a server of your own.
 BASE_HOST_PREFIX = (os.environ.get("MONCYCLE_TEST_URL_HOST_PREFIX") or "").rstrip("/") or None
 PASSWORD = "Test-passw0rd-Longer"   # matches the default password policy
+# The four types of a cycle, by their nfp_method id, as a /cycle body takes them.
+TYPES = {1: {"method": "cervicalMucus", "temperatureTracking": True}, 2: {"method": "cervicalMucus", "temperatureTracking": False},
+         3: {"method": "fertilityCare", "temperatureTracking": False}, 4: {"method": "fertilityCare", "temperatureTracking": True}}
 
 
 class Response:
@@ -114,14 +117,13 @@ def contract_operations():
 
 
 class Account:
-    """A verified account with a read-write token. method: 1-4 (see `method` in the contract: 1 and 2 cervical mucus,
-    3 FertilityCare, 4 FertilityCare + temperature)."""
+    """A verified account with a read-write token."""
 
-    def __init__(self, method=2, password=PASSWORD, nickname="Test"):
+    def __init__(self, password=PASSWORD, nickname="Test"):
         self.email = unique("t.") + "@example.invalid"
         self.password = password
         self.ip = random_ip()
-        made = fixture("account", email=self.email, password=password, method=method, nickname=nickname)
+        made = fixture("account", email=self.email, password=password, nickname=nickname)
         self.id, self.token = made["userId"], made["token"]
 
     def call(self, method, path, body=None, **kw):
@@ -142,6 +144,14 @@ class Account:
     def sign_in(self, **extra):
         """POST /token with this account's address and password."""
         return request("POST", "token", dict({"email": self.email, "password": self.password}, **extra), ip=self.ip)
+
+
+def account_of_type(method, start):
+    """An account with one cycle, which starts on `start` and has this type (a key of TYPES)."""
+    a = Account()
+    made = a.post("cycle", {"startDate": start, **TYPES[method]})
+    assert made.status == 201, made
+    return a
 
 
 def totp_on():

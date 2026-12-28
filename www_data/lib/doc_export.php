@@ -18,6 +18,7 @@ declare(strict_types=1);
 // The front door of the period exports (api/v3/export.php, script/cron.php): the days of a period, and the charts of their cycles, each on the
 // chart of its own type.
 
+require_once __DIR__ . "/cycle.php";
 require_once __DIR__ . "/data.php";
 require_once __DIR__ . "/date.php";
 require_once __DIR__ . "/day_format.php";
@@ -28,20 +29,19 @@ require_once __DIR__ . "/doc_fc.php";
 require_once __DIR__ . "/doc_pdf.php";
 require_once __DIR__ . "/nfp_format.php";
 require_once __DIR__ . "/res.php";
-require_once __DIR__ . "/user_account.php";
 
 // The days of [$start_date, $end_date], oldest first, each day_format_to_json()'s with the NFP names and shapes of some fields
 // (mucusNotObserved; comments and the five codified* lists of codes: one string each, the codes one after the other), isGap false, and of its cycle:
 // cycleNfpMethod (the type, an nfp_method id, on every day), cycleComment (on its first day; null elsewhere). A date with no
 // row between two recorded days is a gap: the same keys, empty, isGap true; gaps, and the days after the last row, never run past today. The
 // period is exactly the one asked for (not widened to a cycle start, unlike the NFP export): cycleDay counts from the latest cycleFirstDay
-// inside it, and is null before the first one; those days have the type of the cycle they are in, or the account's before any cycle. Three
-// queries, whatever the length.
+// inside it, and is null before the first one; those days have the type of their date (cycle_type_at()). Three queries, whatever the
+// length.
 function doc_export_days($db, string $start_date, string $end_date, array $user_account): array {
 	$no_user_account = intval($user_account["no_user_account"]);
 	$rows = db_querie_select_day_timelines_range($db, $start_date, date_next_day($end_date), $no_user_account);
 	$descriptions = data_descriptions_by_day($db, $rows, $no_user_account);
-	$cycle = ["nfp_method" => intval(db_querie_select_cycle_of_date($db, $start_date, $no_user_account)["nfp_method"] ?? $user_account["nfp_method"]), "start" => null];
+	$cycle = ["nfp_method" => cycle_type_at(db_querie_select_cycles($db, $no_user_account), $start_date), "start" => null];
 
 	$today = date('Y-m-d');
 	$previous_date = null;
@@ -102,7 +102,7 @@ function doc_export_pdf(array $days, string $name, string $language, array $disp
 
 	$pdf = null;
 	foreach (doc_export_runs($days) as [$nfp_method, $run]) {
-		$fertility_care = user_account_method_name($nfp_method) === NFP_METHOD_FERTILITY_CARE;
+		$fertility_care = cycle_method_name($nfp_method) === NFP_METHOD_FERTILITY_CARE;
 		[$orientation, $size] = $fertility_care ? DOC_FC_PAGE : DOC_MUCUS_PAGE;
 		if (is_null($pdf)) $pdf = new DocPdf($orientation, $size, $title, $name);
 		else $pdf->UseFormat($orientation, $size);

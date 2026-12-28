@@ -184,7 +184,7 @@ return [
 	"cycle.fact_cycle" => "Ciclo",
 	"cycle.fact_duration" => "Durata",
 	"cycle.attachments" => "In allegato",
-	"cycle.about_pdf" => "La tabella del tuo ciclo, da condividere con la tua insegnante o il tuo insegnante.",
+	"cycle.about_pdf" => "La tabella del tuo ciclo, da condividere con il tuo insegnante.",
 	"cycle.about_csv" => "Le tue osservazioni giorno per giorno, da aprire in LibreOffice o Microsoft Excel per un'analisi più dettagliata.",
 	"cycle.about_nfp" => "Il file NFP contiene tutti i dati di questo ciclo in un formato di scambio: conservalo come backup; potrai reimportarlo in Laetitia da {@app.settings}, sezione «Importa un file NFP». Funziona anche con altre applicazioni, se vuoi trasferire i tuoi dati.",
 	"cycle.opt_out" => "Questo invio è automatico. Puoi disattivarlo in qualsiasi momento: apri «Impostazioni», sezione «{@app.cycles_by_email}», poi togli la spunta da «Ricevi ogni ciclo via email».",

@@ -45,7 +45,7 @@ set: a browser that sends one gets the same token under the current name, so the
   (written at most every 5 minutes), expiry, and the user agent and network of the address (`a.b.c.0`, or the first 48 bits of IPv6).
 - `DELETE /api/v3/token` ends the caller's own session. `DELETE /api/v3/token/{prefix}` revokes one token of the caller's account.
   `DELETE /api/v3/token?others=true` revokes all the others. No body.
-- The two demo accounts (a shared account with a public password) can neither list nor revoke other tokens.
+- The demo accounts (shared accounts with a public password) can neither list nor revoke other tokens.
 
 **Every sign-in is announced by mail** to the account's address (demo accounts excepted): token name, `prefix`, scope, expiry, user
 agent, no IP address. A slow SMTP server slows the sign-in (10 s at most); a mail that cannot be sent never fails it.
@@ -96,7 +96,7 @@ and the password is hashed either way.
 password and proves the address; it does not close open sessions or touch the TOTP (a mail tells the owner, who can close sessions
 from the settings page). It sleeps 1 to 5 s on purpose, holding a worker: rate-limit it at the edge.
 
-**Account settings.** `POST /api/v3/account` changes every setting. The mandatory ones (nickname, method, birth year, language, research
+**Account settings.** `POST /api/v3/account` changes every setting. The mandatory ones (nickname, birth year, language, research
 consent, address, password) are columns of `user_account`; the optional ones (`timelineAscending`, `autoMailExport`, `dayBackgroundColor`,
 `thermalAverage`, `dateOrder`, `temperatureUnit`, `notificationEmails`), the two-factor state and the keys of third parties (`customSettings`) are rows of
 `user_setting`. Every value is checked in PHP before it is written, and only what is sent is written. A key of `customSettings` is stored as
@@ -109,7 +109,7 @@ want the current password again as `password`:
   address and the change happens when it is used. The current address is told; an address another account has gets a mail saying so
   (same answer); sessions stay open.
 
-A request is checked whole before anything is written. The two demo accounts cannot change these three (`403 demo_account`).
+A request is checked whole before anything is written. The demo accounts cannot change these three (`403 demo_account`).
 
 ## Login protection
 

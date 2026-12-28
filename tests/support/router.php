@@ -62,7 +62,7 @@ case "account":
 	$email = strtolower((string) $in["email"]);
 	$db->prepare("DELETE FROM user_account WHERE login_email = ?")->execute([$email]);
 	$hash = password_hash((string) $in["password"], PASSWORD_ARGON2ID, ["memory_cost" => 8, "time_cost" => 1, "threads" => 1]);
-	$id = db_querie_insert_user_account($db, (string) ($in["nickname"] ?? "Test"), (int) ($in["method"] ?? 2), 1990, $email, $hash, null, 0);
+	$id = db_querie_insert_user_account($db, (string) ($in["nickname"] ?? "Test"), 1990, $email, $hash, null, 0);
 	db_querie_update_user_account_email_verified($db, $id);
 	$token = sec_token_random();
 	db_querie_insert_auth_token($db, $id, "tests", 2, null, null, null, sec_token_hash($token), substr($token, 0, AUTH_TOKEN_PREFIX_CHARS));
@@ -134,7 +134,7 @@ case "mucus_chart":
 	// its settings as both read them, the curve's scale (shared by every cycle) and the thermal average line of each cycle.
 	$display = user_setting_display(user_setting_load($db, (int) $in["userId"]));
 	$days = doc_export_days($db, (string) $in["from"], (string) $in["to"], ["no_user_account" => (int) $in["userId"]]);
-	$method = (int) db_querie_select_user_account($db, (int) $in["userId"])["nfp_method"];
+	$method = cycle_type_at(db_querie_select_cycles($db, (int) $in["userId"]), (string) $in["from"]);
 	[, , $scale, $lines] = doc_mucus_curve_plan($days, $method, $display["temperature_unit"], $display["thermal_average"]);
 	$out = ["display" => $display, "scale" => $scale, "lines" => (object) $lines];
 	break;

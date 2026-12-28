@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """/cycle: a cycle is a row of its own on its first day, with a type and a comment. The days start and stop cycles with
-cycleFirstDay; a cycle with content is protected from that; its type is frozen once it is finished and follows the account while current."""
+cycleFirstDay; a cycle with content is protected from that. The type is each cycle's: a new one takes the one its first day had."""
 from moncycle import *
 
 
@@ -14,13 +14,18 @@ def cycle_on(a, date):
     return found[0] if found else None
 
 
+def types(a):
+    """[(first day, method, temperature)] of the cycles of the account, oldest first."""
+    return [(c["startDate"], c["method"], c["temperatureTracking"]) for c in reversed(a.get("cycle").data)]
+
+
 class FromTheDays(ApiTest):
-    def test_a_first_day_makes_a_cycle_of_the_type_of_the_account_in_get_cycle_and_the_sync(self):
-        a = Account(method=4)
+    def test_the_first_day_of_all_makes_a_cervical_mucus_cycle_without_temperature_in_get_cycle_and_the_sync(self):
+        a = Account()
         a.post("day/2026-09-20", {"cycleFirstDay": True})
         cycles = a.get("cycle").data
         self.assertEqual([(c["startDate"], c["method"], c["temperatureTracking"], c["comment"], c["finished"]) for c in cycles],
-                         [("2026-09-20", "fertilityCare", True, None, False)])
+                         [("2026-09-20", "cervicalMucus", False, None, False)])
         self.assertEqual(a.get("timeline_sync").data["cycles"], cycles)
 
     def test_writing_a_first_day_again_keeps_its_cycle(self):
@@ -62,9 +67,9 @@ class FromTheDays(ApiTest):
 
 
 class Writing(ApiTest):
-    def test_post_cycle_makes_it_with_the_type_of_the_account_and_the_empty_day_it_starts_on(self):
-        a = Account(method=1)
-        r = a.post("cycle", {"startDate": "2026-09-20", "comment": "slept badly"})
+    def test_post_cycle_makes_it_with_the_type_asked_and_the_empty_day_it_starts_on(self):
+        a = Account()
+        r = a.post("cycle", {"startDate": "2026-09-20", "comment": "slept badly", **TYPES[1]})
         self.assertStatus(r, 201)
         self.assertTrue(r.headers["Location"].endswith("/cycle/%d" % r.data["id"]))
         self.assertEqual(r.headers["ETag"], '"1"')
@@ -88,8 +93,8 @@ class Writing(ApiTest):
         self.assertEqual(r.error["details"]["id"], first["id"])
 
     def test_a_move_keeps_the_id_comment_and_type_and_the_sync_sends_the_days_after_it(self):
-        a = Account(method=3)
-        a.post("day/2026-09-10", {"cycleFirstDay": True})
+        a = Account()
+        a.post("cycle", {"startDate": "2026-09-10", **TYPES[3]})
         for date in ("2026-09-20", "2026-09-21", "2026-09-22"):
             a.post("day/" + date, {"stampColor": "Green"})
         cycle = a.post("cycle", {"startDate": "2026-09-20", "comment": "c"}).data
@@ -150,17 +155,19 @@ class Writing(ApiTest):
         cycle = a.post("cycle", {"startDate": "2026-09-20"}).data
         self.assertIssues(a.post("cycle/%d" % cycle["id"], {"lastWriteClientUtc": "2026-09-20T10:00:00Z"}), "body")
 
-    def test_the_fields_the_server_writes_are_refused_and_the_type_is_not_chosen_at_creation(self):
+    def test_the_fields_the_server_writes_are_refused(self):
         a = Account()
         cycle = a.post("cycle", {"startDate": "2026-09-20"}).data
         r = a.post("cycle/%d" % cycle["id"], {"comment": "x", "id": 3, "finished": False, "revision": 1, "lastWriteDb": "2026-09-20T10:00:00Z"})
         self.assertIssues(r, "id", "finished", "revision", "lastWriteDb")
-        self.assertIssues(a.post("cycle", {"startDate": "2026-09-21", "method": "fertilityCare"}), "method")
 
-    def test_a_wrong_type_is_refused_with_the_issues_of_post_account(self):
+    def test_a_wrong_type_is_refused_at_creation_and_on_a_change(self):
         a = Account()
+        wrong = {"method": "symptomatic", "temperatureTracking": "yes"}
+        self.assertIssues(a.post("cycle", {"startDate": "2026-09-20", **wrong}), "method", "temperatureTracking")
+        self.assertEqual(a.get("cycle").data, [])
         cycle = a.post("cycle", {"startDate": "2026-09-20"}).data
-        self.assertIssues(a.post("cycle/%d" % cycle["id"], {"method": "symptomatic", "temperatureTracking": "yes"}), "method", "temperatureTracking")
+        self.assertIssues(a.post("cycle/%d" % cycle["id"], wrong), "method", "temperatureTracking")
 
     def test_deleting_a_cycle_removes_it_whatever_it_holds_and_its_day_stays(self):
         a = Account()
@@ -208,42 +215,59 @@ class Conditions(ApiTest):
 
 
 class Type(ApiTest):
+    def test_a_new_cycle_takes_the_type_of_the_one_before_it_however_it_is_made(self):
+        a = Account()
+        a.post("cycle", {"startDate": "2026-08-01", **TYPES[4]})
+        a.post("cycle", {"startDate": "2026-08-29"})
+        a.post("day/2026-09-26", {"cycleFirstDay": True})
+        self.assertEqual(types(a), [("2026-08-01", "fertilityCare", True), ("2026-08-29", "fertilityCare", True), ("2026-09-26", "fertilityCare", True)])
+
+    def test_a_cycle_split_in_two_keeps_its_type_on_both_sides(self):
+        a = Account()
+        a.post("cycle", {"startDate": "2026-08-01", **TYPES[3]})
+        a.post("cycle", {"startDate": "2026-09-01", **TYPES[1]})
+        a.post("day/2026-08-15", {"cycleFirstDay": True})
+        self.assertEqual(types(a), [("2026-08-01", "fertilityCare", False), ("2026-08-15", "fertilityCare", False), ("2026-09-01", "cervicalMucus", True)])
+
+    def test_a_cycle_before_the_first_one_takes_its_type(self):
+        a = Account()
+        a.post("cycle", {"startDate": "2026-09-01", **TYPES[3]})
+        a.post("day/2026-08-01", {"cycleFirstDay": True})
+        self.assertEqual(types(a)[0], ("2026-08-01", "fertilityCare", False))
+
+    def test_the_part_of_the_type_not_asked_at_creation_is_the_one_the_date_had(self):
+        a = Account()
+        a.post("cycle", {"startDate": "2026-08-01", **TYPES[1]})
+        made = a.post("cycle", {"startDate": "2026-09-01", "method": "fertilityCare"}).data
+        self.assertEqual((made["method"], made["temperatureTracking"]), ("fertilityCare", True))
+
     def test_the_type_of_the_current_cycle_changes_and_the_other_part_is_kept(self):
-        a = Account(method=1)
-        cycle = a.post("cycle", {"startDate": "2026-09-20"}).data
+        a = Account()
+        cycle = a.post("cycle", {"startDate": "2026-09-20", **TYPES[1]}).data
         changed = a.post("cycle/%d" % cycle["id"], {"method": "fertilityCare"}).data
         self.assertEqual((changed["method"], changed["temperatureTracking"]), ("fertilityCare", True))
-        self.assertEqual(a.get("account").data["method"], "cervicalMucus")
 
-    def test_the_type_of_a_cycle_followed_by_another_is_frozen_and_its_comment_is_not(self):
+    def test_the_type_of_a_finished_cycle_changes_alone(self):
         a = Account()
         first = a.post("cycle", {"startDate": "2026-09-01"}).data
         a.post("cycle", {"startDate": "2026-09-29"})
         self.assertTrue(cycle_on(a, "2026-09-01")["finished"])
-        self.assertError(a.post("cycle/%d" % first["id"], {"temperatureTracking": True}), 409, "cycle_finished")
-        same = a.post("cycle/%d" % first["id"], {"method": "cervicalMucus", "comment": "kept"}).data   # the type it has: no change
-        self.assertEqual((same["comment"], same["method"]), ("kept", "cervicalMucus"))
+        r = a.post("cycle/%d" % first["id"], {"method": "fertilityCare", "temperatureTracking": True})
+        self.assertStatus(r, 200)
+        self.assertEqual(r.data["revision"], 2)
+        self.assertEqual(types(a), [("2026-09-01", "fertilityCare", True), ("2026-09-29", "cervicalMucus", False)])
 
-    def test_the_type_of_a_paused_cycle_is_frozen(self):
+    def test_the_type_of_a_paused_cycle_changes(self):
         a = Account()
         cycle = a.post("cycle", {"startDate": "2026-09-01"}).data
         a.post("day/2026-09-15", {"observationPaused": True})
         self.assertTrue(a.get("cycle/%d" % cycle["id"]).data["finished"])
-        self.assertError(a.post("cycle/%d" % cycle["id"], {"method": "fertilityCare"}), 409, "cycle_finished")
+        self.assertEqual(a.post("cycle/%d" % cycle["id"], {"method": "fertilityCare"}).data["method"], "fertilityCare")
 
-    def test_the_current_cycle_follows_the_account_and_a_finished_one_does_not(self):
-        a = Account(method=2)
-        a.post("cycle", {"startDate": "2026-09-01"})
-        current = a.post("cycle", {"startDate": "2026-09-29"}).data
-        r = a.post("account", {"method": "fertilityCare", "temperatureTracking": True})
-        self.assertEqual(r.json["meta"]["currentCycleUpdated"], current["id"])
-        self.assertEqual([(c["startDate"], c["method"], c["temperatureTracking"], c["revision"]) for c in a.get("cycle").data],
-                         [("2026-09-29", "fertilityCare", True, 2), ("2026-09-01", "cervicalMucus", False, 1)])
-
-    def test_a_paused_current_cycle_does_not_follow_the_account(self):
-        a = Account(method=2)
-        a.post("cycle", {"startDate": "2026-09-01"})
-        a.post("day/2026-09-15", {"observationPaused": True})
-        r = a.post("account", {"method": "fertilityCare"})
-        self.assertNotIn("currentCycleUpdated", r.json["meta"])
-        self.assertEqual(a.get("cycle").data[0]["method"], "cervicalMucus")
+    def test_a_change_of_type_leaves_the_days_as_they_are(self):
+        a = Account()
+        cycle = a.post("cycle", {"startDate": "2026-09-01"}).data
+        a.post("day/2026-09-02", {"stampColor": "Red", "temperature": 36.5})
+        before = a.get("day/2026-09-02").data
+        a.post("cycle/%d" % cycle["id"], TYPES[3])
+        self.assertEqual(a.get("day/2026-09-02").data, before)

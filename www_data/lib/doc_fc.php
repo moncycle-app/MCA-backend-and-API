@@ -21,7 +21,7 @@ declare(strict_types=1);
 // are the stamps' colours and the baby. The words are in the language of the account. A cycle's comment is written in a box over the
 // empty cells after its last day, when there are DOC_FC_NOTE_MIN_CELLS of them at least: the grid has no other room.
 
-require_once __DIR__ . "/user_account.php";
+require_once __DIR__ . "/cycle.php";
 require_once __DIR__ . "/date.php";
 require_once __DIR__ . "/doc.php";
 require_once __DIR__ . "/doc_pdf.php";
@@ -31,7 +31,7 @@ require_once __DIR__ . "/res.php";
 // $name: as the page shows it (anonymised by the caller).
 function doc_fc_pages(DocPdf $pdf, array $days, int $nfp_method, string $name, string $language, bool $anonymous = false, string $date_order = USER_SETTING_DATE_ORDER_DEFAULT): void {
 	$days = doc_days_without_paused($days);
-	$with_temperature = user_account_tracks_temperature($nfp_method);
+	$with_temperature = cycle_tracks_temperature($nfp_method);
 	$pdf->SetMargins(DOC_PDF_MARGIN, DOC_PDF_MARGIN);
 	$grid = doc_fc_layout($pdf, $with_temperature, $anonymous, $language);
 	$grid["date_order"] = $date_order;

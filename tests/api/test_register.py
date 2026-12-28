@@ -64,6 +64,11 @@ class Register(ApiTest):
         self.assertStatus(request("POST", "register", register_body(a.email, a.ip, autoMailExport=True), ip=a.ip), 202)
         self.assertEqual(a.get("account").data["settings"]["autoMailExport"], {"value": False, "isSet": False, "default": False})
 
+    def test_no_method_is_asked_at_registration(self):
+        email, ip = unique("r.") + "@example.invalid", random_ip()
+        r = request("POST", "register", register_body(email, ip, method="fertilityCare", temperatureTracking=True), ip=ip)
+        self.assertIssues(r, "method", "temperatureTracking")
+
     def test_the_terms_must_be_accepted(self):
         email, ip = unique("reg.") + "@example.invalid", random_ip()
         self.assertIssues(request("POST", "register", register_body(email, ip, termsAccepted=False), ip=ip), "termsAccepted")

@@ -87,7 +87,7 @@ Every key the code can write. The first block is on every line.
 | `totp` | A one-time code was required and given. |
 | `err` | The refusal or API error code (`invalid_credentials`, `captcha_invalid`, `unauthorized`...). |
 | `why` | The reason: for `auth.token_rejected` `unknown`, `expired` or `disabled`; for `account.deleted` `user_request`, `inactivity` or `unverified`; for `system.log_sink_failed` `open_basedir`, `permission_denied`, `read_only`, `missing_directory`, `is_directory`, `not_permitted`, `cannot_open` or `write_failed`. |
-| `nfp` | The NFP method id (1 to 4) of a new account; on `data.cycle_saved`, the type a cycle was given (absent when its type did not change). |
+| `nfp` | The NFP method id (1 to 4) a cycle was given (`data.cycle_saved`; absent when its type did not change). |
 | `act` | What was refused: `register`, `recover_password`, `account` (`POST /api/v3/account`, which asks the password again), `delete`, `verify_email`, `totp_enable`, `totp_disable`, `reauth`. |
 | `purp` | What a link by mail is for: `accountCreation`, `resetPassword` or `changeEmail` (never the token itself). |
 | `out` | Number of other sessions closed by a password change, or tokens revoked by `DELETE /api/v3/token/{prefix}` or `DELETE /api/v3/token?others=true`. |
@@ -154,7 +154,7 @@ Every key the code can write. The first block is on every line.
 | `auth.token_revoked` | info | `out`, `rev` | Tokens revoked by `DELETE /api/v3/token/{prefix}` or `DELETE /api/v3/token?others=true`: `rev` names them. |
 | `auth.captcha_issued` | debug | | A captcha challenge was issued (the picture, the answer, the token and its mac are never logged). |
 | `auth.token_rejected` | debug | `why`, `sid` | A token was presented and no active account matched. `uid` and `sid` name the account and the session when the token is known (`expired`, `disabled`). |
-| `account.registered` | info | `nfp` | An account was created (its address not proved yet). |
+| `account.registered` | info | | An account was created (its address not proved yet). |
 | `account.refused` | warning | `act`, `err` | A registration or a password recovery (`act` `register`, `recover_password`) refused (`registration_disabled`, `captcha_invalid`, `captcha_expired`, `captcha_unavailable`, `rate_limited`), a registration for an address that already has an account (`account_exists`: the caller was told nothing), a link by mail refused (`act` `verify_email`: `invalid_token`, `token_expired`, `email_taken`, `rate_limited`), a wrong password (`invalid_password`) on `POST /api/v3/account` (`act` `account`), an account deletion (`act` `delete`) or `POST /api/v3/totp/confirm` (`act` `totp_enable`), a wrong or missing TOTP code (`totp_invalid`, `totp_required`) to change the login address or to delete the account, or a password or code asked again on a session while the account is over the lockout threshold (`act` `reauth`, `account_locked`). |
 | `account.email_token_issued` | info | `purp` | A link was written in the slot of an account (the mail goes after): to verify the address, choose a password or change the address. |
 | `account.email_verified` | info | | The link that proves an address was used. |
@@ -173,7 +173,7 @@ Every key the code can write. The first block is on every line.
 | `data.day_revision_mismatch` | info | `day`, `dt`, `ifm`, `drv` | A `POST` or `DELETE /api/v3/day/{date}` refused with `412 revision_mismatch`: the day is not the version its `If-Match` named. Nothing was written. `day` is absent for a date with no row. |
 | `data.description_saved` | info | `dsc`, `new`, `tch` | `tch` on a rename or a retype: the days it re-stamped. |
 | `data.description_deleted` | info | `dsc`, `tch` | `tch`: the days it re-stamped (the links go with the description). |
-| `data.cycle_saved` | info | `cyc`, `day`, `new`, `mov`, `nfp` | A cycle made or changed: by `POST /api/v3/cycle(/{id})`, by a day written with `cycleFirstDay: true` (`new`), or by `POST /api/v3/account` when the current cycle takes the account's new type (`nfp`). Written once the transaction has committed. |
+| `data.cycle_saved` | info | `cyc`, `day`, `new`, `mov`, `nfp` | A cycle made or changed: by `POST /api/v3/cycle(/{id})`, or by a day written with `cycleFirstDay: true` (`new`). Written once the transaction has committed. |
 | `data.cycle_deleted` | info | `cyc`, `day` | By `DELETE /api/v3/cycle/{id}`, or by a write or a clear of the day it started on. |
 | `data.cycle_revision_mismatch` | info | `cyc`, `ifm`, `crv` | A `POST` or `DELETE /api/v3/cycle/{id}` refused with `412 revision_mismatch`. Nothing was written. |
 | `data.cycle_has_content` | info | `cyc`, `day`, `dt` | A `POST` or `DELETE /api/v3/day/{date}` refused with `409 cycle_has_content`: it would have deleted a cycle that has a comment. Nothing was written. |

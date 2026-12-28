@@ -69,7 +69,7 @@ class Public(ApiTest):
 class PublicCounts(ApiTest):
     def test_pub_stat_counts_the_cycles_of_the_cycle_table(self):
         sql("DELETE FROM key_value WHERE `key` LIKE 'pub\\_stat\\_%'")   # counted at once instead of the cron's copy
-        tens = lambda: int(sql("SELECT COUNT(cy.no_cycle) AS n FROM cycle AS cy WHERE cy.no_user_account NOT IN (2, 3)")[0]["n"] / 10 + 0.5) * 10
+        tens = lambda: int(sql("SELECT COUNT(cy.no_cycle) AS n FROM cycle AS cy WHERE cy.no_user_account >= 100")[0]["n"] / 10 + 0.5) * 10   # under 100: the demo accounts
         before = tens()
         counted = request("GET", "pub_stat").data["cycles"]
         after = tens()

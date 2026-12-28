@@ -11,7 +11,7 @@ D = "2026-09-20"
 class WriteAndRead(ApiTest):
     @classmethod
     def setUpClass(cls):
-        cls.a = Account(method=2)
+        cls.a = Account()
 
     def test_a_new_day_is_201_with_its_address_then_a_replacement_is_200(self):
         a = Account()
@@ -62,13 +62,13 @@ class WriteAndRead(ApiTest):
         self.assertNotEqual(r.data["cycleDay"], 99)
 
     def test_fertilitycare_codes(self):
-        b = Account(method=3)
+        b = Account()
         b.post("day/" + D, {"stampColor": "Green", "codifiedMucusObservation": ["C", "K"], "codifiedArrow": "Up"})
         d = b.get("day/" + D).data
         self.assertEqual((d["codifiedMucusObservation"], d["codifiedArrow"]), (["C", "K"], "Up"))
 
     def test_each_part_of_a_fertilitycare_note_comes_back_in_its_own_field(self):
-        b = Account(method=3)
+        b = Account()
         note = {"codifiedBleedingObservation": ["VL"], "codifiedBleedingBrown": True, "codifiedMucusSensation": ["10WL"],
                 "codifiedMucusObservation": ["K", "L"], "codifiedNumberObservations": ["AD"], "codifiedPainObservations": ["RAP"]}
         self.assertStatus(b.post("day/" + D, note), 201)
@@ -76,25 +76,25 @@ class WriteAndRead(ApiTest):
         self.assertEqual({k: d[k] for k in note}, note)
 
     def test_a_fertilitycare_day_read_can_be_sent_back_and_a_day_without_a_note_says_so(self):
-        b = Account(method=3)
+        b = Account()
         b.post("day/" + D, {"stampColor": "Green"})
         d = b.get("day/" + D).data
         self.assertEqual((d["codifiedBleedingObservation"], d["codifiedBleedingBrown"], d["codifiedMucusObservation"]), ([], False, []))
         self.assertStatus(b.post("day/" + D, d), 200)
 
     def test_zero_is_a_fertilitycare_code_not_an_empty_one(self):
-        b = Account(method=3)
+        b = Account()
         b.post("day/" + D, {"codifiedMucusSensation": ["0"]})
         self.assertEqual(b.get("day/" + D).data["codifiedMucusSensation"], ["0"])
 
     def test_the_mucus_letters_are_answered_in_one_order_each_once_and_any_case_is_read(self):
-        b = Account(method=3)
+        b = Account()
         b.post("day/" + D, {"codifiedMucusObservation": ["l", "K", "r", "B", "K"], "codifiedNumberObservations": ["x1"]})
         d = b.get("day/" + D).data
         self.assertEqual((d["codifiedMucusObservation"], d["codifiedNumberObservations"]), (["B", "K", "R", "L"], ["X1"]))
 
     def test_every_part_of_a_fertilitycare_note_takes_several_codes_even_where_the_notation_wants_one(self):
-        b = Account(method=3)
+        b = Account()
         note = {"codifiedBleedingObservation": ["m", "VH", "H"], "codifiedMucusSensation": ["10DL", "0", "2W"], "codifiedNumberObservations": ["AD", "X1", "X3"],
                 "codifiedPainObservations": ["LAP", "AP", "RAP"], "codifiedBleedingBrown": True}
         self.assertStatus(b.post("day/" + D, note), 201)
@@ -105,7 +105,7 @@ class WriteAndRead(ApiTest):
         self.assertEqual(b.get("day/" + D).data["codifiedBleedingObservation"], [])
 
     def test_a_fertilitycare_note_must_be_given_in_its_parts(self):
-        b = Account(method=3)
+        b = Account()
         for field, value in (("codifiedBleedingObservation", "VLB"), ("codifiedBleedingObservation", ["B"]), ("codifiedBleedingObservation", ["HM"]),
                              ("codifiedMucusSensation", ["10KL"]), ("codifiedMucusSensation", ["24"]), ("codifiedNumberObservations", "X1"),
                              ("codifiedPainObservations", "AP"), ("codifiedPainObservations", ["AP", "ZAP"]), ("codifiedMucusObservation", "CK"),

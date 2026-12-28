@@ -133,7 +133,7 @@ function data_day_for_write($db, int $no_user_account, string $date, string $las
 }
 
 // A day checked by day_format_validate(), with its descriptions (created when a name is new), in one transaction, on the condition of
-// $if_match (data_day_for_write()). cycleFirstDay starts a cycle there (with the account's type) or keeps the one that is there; false, or
+// $if_match (data_day_for_write()). cycleFirstDay starts a cycle there (with the type the date had) or keeps the one that is there; false, or
 // left out, deletes it, unless it holds a comment (cycle_day_refusal()). Answers ["outcome" => "created" | "updated" |
 // "stale_write" | "revision_mismatch" | "unknown_label" | "cycle_has_content", "current" => the day as it is, for a revision_mismatch, the
 // cycle as it is, for a cycle_has_content, "field" => the field, for an unknown_label]. A new name in `freeOther` is an unknown_label:
@@ -162,7 +162,7 @@ function data_save_day($db, int $no_user_account, string $date, array $day, stri
 
 		$no_day = data_write_day($db, $no_user_account, $date, $existing, day_format_from_json($day), $no_descriptions, $last_write_client_UTC);
 		log_context(["day" => $no_day]);
-		$cycle = cycle_follow_day($db, $no_user_account, $no_day, $existing["no_cycle"] ?? null, $first_day ? [] : null, false, $last_write_client_UTC);
+		$cycle = cycle_follow_day($db, $no_user_account, $no_day, $date, $existing["no_cycle"] ?? null, $first_day ? [] : null, false, $last_write_client_UTC);
 		return ["outcome" => is_null($existing) ? "created" : "updated", "created" => $created, "cycle" => $cycle];
 	});
 	if (!in_array($saved["outcome"], ["created", "updated"], true)) return $saved;
@@ -187,7 +187,7 @@ function data_clear_day($db, int $no_user_account, string $date, string $last_wr
 		if (!is_null($refused)) return $refused;
 
 		$no_day = data_write_day($db, $no_user_account, $date, $existing, [], [], $last_write_client_UTC);
-		$cycle = cycle_follow_day($db, $no_user_account, $no_day, $existing["no_cycle"], null, false, $last_write_client_UTC);
+		$cycle = cycle_follow_day($db, $no_user_account, $no_day, $date, $existing["no_cycle"], null, false, $last_write_client_UTC);
 		return ["outcome" => "cleared", "revision" => intval($existing["revision"]) + 1, "row" => true, "cycle" => $cycle];
 	});
 

@@ -23,16 +23,16 @@ require_once __DIR__ . "/data.php";
 require_once __DIR__ . "/day_format.php";
 require_once __DIR__ . "/db_querie.php";
 require_once __DIR__ . "/doc.php";
-require_once __DIR__ . "/user_account.php";
+require_once __DIR__ . "/cycle.php";
 
 // Named after the NFP fields, or the API's day where NFP has none (date, cycleDay, cycleFirstDay, cycleComment). $nfp_methods: the
 // types of the cycles of the period; each brings its columns, in one order: the cervical mucus ones, then the FertilityCare ones, the
 // temperature when one of them tracks it.
 function doc_csv_columns(array $nfp_methods): array {
-	$methods = array_map(fn($nfp_method) => user_account_method_name(intval($nfp_method)), $nfp_methods);
+	$methods = array_map(fn($nfp_method) => cycle_method_name(intval($nfp_method)), $nfp_methods);
 	$cervical_mucus = in_array(NFP_METHOD_CERVICAL_MUCUS, $methods, true);
 	$fertility_care = in_array(NFP_METHOD_FERTILITY_CARE, $methods, true);
-	$temperature = !empty(array_filter($nfp_methods, fn($nfp_method) => user_account_tracks_temperature(intval($nfp_method))));
+	$temperature = !empty(array_filter($nfp_methods, fn($nfp_method) => cycle_tracks_temperature(intval($nfp_method))));
 
 	return ["date", "cycleDay", "cycleFirstDay", "cycleComment", "mucusNotObserved", "stampColor", "stampBaby",
 		...($cervical_mucus ? ["freeMucusSensation", "freeMucusObservation"] : []),
