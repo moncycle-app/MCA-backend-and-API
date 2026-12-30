@@ -24,4 +24,10 @@ Scalar.createApiReference("#app", {
 	operationTitleSource: "path",
 	hideClientButton: true,
 	showDeveloperTools: "never",
+	// Scalar lets a table cell break inside a word, which squeezes a narrow column to two characters ("30 / 4").
+	// Words stay whole; a table too wide for a small screen scrolls sideways.
+	customCss: `
+		.scalar-app .markdown table { display: block; }
+		.scalar-app .markdown table :is(td, th) { word-break: normal; padding-inline: 8px; font-size: var(--scalar-mini); }
+	`,
 });

@@ -8,6 +8,8 @@ info:
     name: AGPL-3.0-or-later
     url: https://www.gnu.org/licenses/agpl-3.0.html
   description: |-
+    [Laetitia home page](https://get.laetitia.app) · [Web app (uses this API)](https://chart.laetitia.app) · [Raw YAML file](laetitia_open_api.yaml)
+
     This API stores **daily fertility observations** for one person, or for one couple sharing
     an account. It is the backend of the Laetitia web app; mobile apps, scripts and research
     tools can use it too.
