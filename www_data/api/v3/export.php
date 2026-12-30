@@ -39,7 +39,7 @@ if (!in_array($type, EXPORT_TYPES, true)) {
 	$issues[] = input_issue("path.format", "invalid_value", "The format in the URL must be one of: " . implode(", ", EXPORT_TYPES) . ".");
 }
 
-$query = input_query(["from", "to", "anonymous", "inline"], $issues);
+$query = input_query(["from", "to", "anonymous", "inline", "toFillAsNotObserved"], $issues);
 input_check_no_body($issues);
 foreach (["from", "to"] as $name) {
 	if (!isset($query[$name])) $issues[] = input_issue("query.$name", "missing_field", "'$name' is required: the first and the last date of the period, both included, YYYY-MM-DD.");
@@ -48,9 +48,11 @@ $start_date = input_query_date($query, "from", $issues);
 $end_date = input_query_date($query, "to", $issues);
 if (!is_null($start_date) && !is_null($end_date) && $start_date > $end_date) $issues[] = input_issue("query.from", "invalid_range", "'from' must not be after 'to'.");
 
-// 'anonymous' applies to pdf and nfp, 'inline' (shown in the browser) to nfp; another format accepts and ignores them
+// 'anonymous' applies to pdf and nfp, 'inline' (shown in the browser) and 'toFillAsNotObserved' (on when not sent) to nfp; another format
+// accepts and ignores them
 $anonymous = input_query_bool($query, "anonymous", $issues);
 $inline = input_query_bool($query, "inline", $issues) && $type === EXPORT_TYPE_NFP;
+$to_fill_not_observed = input_query_bool($query, "toFillAsNotObserved", $issues, true);
 input_exit_if_issues($issues);
 
 // csv and pdf read exactly the period; the nfp export reads its own, widened back to the cycle start
@@ -69,7 +71,7 @@ if (!$has_data) {
 
 // the NFP file is made before the log line, for the rows it read
 $rows_read = null;
-$nfp_json = $type === EXPORT_TYPE_NFP ? nfp_export_json($db, $start_date, $end_date, $user_account, $anonymous, $rows_read) : null;
+$nfp_json = $type === EXPORT_TYPE_NFP ? nfp_export_json($db, $start_date, $end_date, $user_account, $anonymous, $to_fill_not_observed, $rows_read) : null;
 
 // only the length of the period and the number of days read are logged, not the dates
 log_event("export.file", [

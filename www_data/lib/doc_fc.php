@@ -256,8 +256,8 @@ function doc_fc_grid_rows(array $days, string $language): array {
 	return $rows;
 }
 
-// What a day's stamp cell says, its colour and the colour of its text: [text, [r, g, b], [r, g, b]]. A day not observed (???), a day not
-// filled in (!!!) and a pause are the mucus chart's light blue and pink; the baby adds its letters before the colour's and lightens the stamp.
+// What a day's stamp cell says, its colour and the colour of its text: [text, [r, g, b], [r, g, b]]. A day not observed (?), a day not
+// filled in (!) and a pause are the mucus chart's light blue, violet and pink; the baby adds its letters before the colour's and lightens the stamp.
 // $day is null for the padding after a cycle's last day.
 function doc_fc_stamp(?array $day, string $language): array {
 	$none = ["", DOC_FC_STAMP_NONE, DOC_PDF_STYLES['fc.stamp'][3]];

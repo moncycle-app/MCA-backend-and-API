@@ -90,7 +90,9 @@ function nfp_export_cycle_of_row(array $row): array {
 // The cycles of a period, split at each cycle's first day, each with its own type and comment; the days before the account's first
 // cycle are one cycle of its method (cycle_type_at()). The period is widened back to the first day of the cycle $start_date is in, so that
 // no cycle is cut in half, and never runs past today. Four queries. $rows_read: the day rows read (a gap is none).
-function nfp_export_cycles($db, string $start_date, string $end_date, array $user_account, ?int &$rows_read = null): array {
+// $to_fill_not_observed: a day left to fill in, one the file would write as "{}" (no row, or a row that holds nothing), is written as a
+// day not observed. Never after a pause: those days are in no cycle, nothing was to be entered on them.
+function nfp_export_cycles($db, string $start_date, string $end_date, array $user_account, bool $to_fill_not_observed, ?int &$rows_read = null): array {
 	$no_user_account = intval($user_account["no_user_account"]);
 	$cycle = ["method" => cycle_method_name(cycle_type_at(db_querie_select_cycles($db, $no_user_account), $start_date)), "comment" => null];
 	$cycle_start_date = db_querie_select_cycle_of_date($db, $start_date, $no_user_account)["start_date"] ?? null;
@@ -108,12 +110,8 @@ function nfp_export_cycles($db, string $start_date, string $end_date, array $use
 	$current_paused = false;
 	$last_date = min($end_date, date('Y-m-d'));
 	for ($date = $cycle_start_date; $date <= $last_date; $date = date_next_day($date)) {
-		if (!isset($rows[$date])) {
-			$current_days[] = new stdClass();   // a gap: "{}"
-			continue;
-		}
-		$row = $rows[$date];
-		if (!is_null($row["no_cycle"])) {
+		$row = $rows[$date] ?? null;
+		if (!is_null($row["no_cycle"] ?? null)) {
 			if ($date !== $current_start) {
 				$cycles[] = nfp_export_cycle($cycle, $current_start, $current_days, $current_paused);
 				[$current_start, $current_days, $current_paused] = [$date, [], false];
@@ -121,7 +119,8 @@ function nfp_export_cycles($db, string $start_date, string $end_date, array $use
 			$cycle = nfp_export_cycle_of_row($row);
 		}
 		if (!empty($row["observation_paused"])) $current_paused = true;
-		$nfp_day = nfp_export_day(day_format_to_json(data_day($row, null, $descriptions[$row["no_day"]] ?? [])));
+		$nfp_day = is_null($row) ? [] : nfp_export_day(day_format_to_json(data_day($row, null, $descriptions[$row["no_day"]] ?? [])));
+		if (empty($nfp_day) && $to_fill_not_observed && !$current_paused) $nfp_day = ['mucusNotObserved' => true];
 		$current_days[] = empty($nfp_day) ? new stdClass() : $nfp_day;
 	}
 	$cycles[] = nfp_export_cycle($cycle, $current_start, $current_days, $current_paused);
@@ -129,7 +128,8 @@ function nfp_export_cycles($db, string $start_date, string $end_date, array $use
 }
 
 // The whole file. $anonymous leaves out what identifies the account (to share with a practitioner); the data is the same.
-function nfp_export_file($db, string $start_date, string $end_date, array $user_account, bool $anonymous, ?int &$rows_read = null): array {
+// $to_fill_not_observed: nfp_export_cycles().
+function nfp_export_file($db, string $start_date, string $end_date, array $user_account, bool $anonymous, bool $to_fill_not_observed, ?int &$rows_read = null): array {
 	$file = [
 		"schemaVersion" => NFP_SCHEMA_VERSION,
 		"fileInformation" => ["sourceApp" => APP_NAME, "sourceAppVersion" => (string) APP_VERSION, "fileCreationTimestamp" => date('c')],
@@ -144,11 +144,11 @@ function nfp_export_file($db, string $start_date, string $end_date, array $user_
 	// the method followed today: the one of today's cycle
 	$cycles = db_querie_select_cycles($db, intval($user_account["no_user_account"]));
 	$file["userMethodPreferences"] = ["preferredMethod" => cycle_method_name(cycle_type_at($cycles, date('Y-m-d')))];
-	$file["cycles"] = nfp_export_cycles($db, $start_date, $end_date, $user_account, $rows_read);
+	$file["cycles"] = nfp_export_cycles($db, $start_date, $end_date, $user_account, $to_fill_not_observed, $rows_read);
 	return $file;
 }
 
-function nfp_export_json($db, string $start_date, string $end_date, array $user_account, bool $anonymous, ?int &$rows_read = null): string {
-	$file = nfp_export_file($db, $start_date, $end_date, $user_account, $anonymous, $rows_read);
+function nfp_export_json($db, string $start_date, string $end_date, array $user_account, bool $anonymous, bool $to_fill_not_observed, ?int &$rows_read = null): string {
+	$file = nfp_export_file($db, $start_date, $end_date, $user_account, $anonymous, $to_fill_not_observed, $rows_read);
 	return json_encode($file, NFP_JSON_FLAGS);
 }

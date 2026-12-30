@@ -661,9 +661,10 @@ const DOC_MUCUS_FIELDS = [
 	"freeOther",
 ];
 
-// The fields of a day that make it a day with something on it (the comment aside): doc_day_is_blank().
+// The fields of a day that make it a day with something on it (the comment aside): doc_day_is_blank(). Not cycleFirstDay: the first day of
+// a cycle with nothing entered on it is still to fill in.
 const DOC_DAY_CONTENT_FIELDS = [
-	"stampColor", "stampBaby", "isPeak", "counterStart", "sexUnion", "observationPaused", "cycleFirstDay", "temperature", "codifiedArrow",
+	"stampColor", "stampBaby", "isPeak", "counterStart", "sexUnion", "observationPaused", "temperature", "codifiedArrow",
 	"freeMucusSensation", "freeMucusObservation", "freeOther",
 	"codifiedBleedingObservation", "codifiedMucusSensation", "codifiedMucusObservation", "codifiedNumberObservations", "codifiedPainObservations",
 ];
@@ -803,10 +804,11 @@ const DOC_MUCUS_TEXT_COLUMNS = [
 ];
 
 // The stamps that are not a colour of the app: kind => [fill, glyph, glyph colour]. "unknown" (?) is a day marked not observed, "missing"
-// (!) a day nothing was entered on. Those two are light blue, so as not to pass for a white stamp's baby.
+// (!) a day left to fill in, nothing entered on it. Light blue and violet, as in the apps: neither passes for a white stamp's baby nor for a
+// yellow stamp.
 const DOC_MUCUS_SPECIAL_STAMPS = [
 	"unknown" => [[219, 232, 248], "?", [36, 96, 170]],
-	"missing" => [[219, 232, 248], "!", [36, 96, 170]],
+	"missing" => [[226, 212, 255], "!", [106, 69, 184]],
 	"paused" => [[255, 226, 230], "", DOC_PAUSE_COLOR],   // no glyph: doc_mucus_draw_stamp() draws the two bars of a pause
 ];
 const DOC_MUCUS_STATE_STAMPS = ["paused" => "paused", "not_observed" => "unknown", "not_filled" => "missing"];   // doc_day_stamp_state() => stamp

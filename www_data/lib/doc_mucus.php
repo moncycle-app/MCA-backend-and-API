@@ -680,7 +680,7 @@ function doc_mucus_draw_mark(DocPdf $pdf, array $colors, ?string $text, float $x
 	$pdf->Cell(DOC_MUCUS_MARK_W, DOC_MUCUS_MARK_H, $text, 0, 0, 'C');
 }
 
-// The stamp: a square of the day's colour, with the baby on it. A day not observed is a grey "?", one nothing was entered on a grey "!", a
+// The stamp: a square of the day's colour, with the baby on it. A day not observed is a blue "?", one nothing was entered on a violet "!", a
 // pause of the observations a pink "II".
 function doc_mucus_draw_stamp(DocPdf $pdf, ?string $kind, bool $baby, float $x, float $y, float $size): void {
 	if (is_null($kind)) return;

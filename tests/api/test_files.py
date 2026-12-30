@@ -89,10 +89,56 @@ class Export(ApiTest):
         self.assertIn(self.a.email, r.body.decode("utf-8-sig"))
 
 
+class ExportDaysToFillIn(ApiTest):
+    """toFillAsNotObserved: the period is 09-20 (a cycle starts, nothing else on it) to 09-27."""
+
+    NOT_OBSERVED = {"mucusNotObserved": True}
+    PERIOD = "export/nfp?from=2026-09-20&to=2026-09-27"
+
+    @classmethod
+    def setUpClass(cls):
+        a = cls.a = account_of_type(2, "2026-09-20")
+        a.post("day/2026-09-20", {"cycleFirstDay": True})
+        a.post("day/2026-09-21", {})   # a row with nothing on it; 09-22 has no row at all
+        a.post("day/2026-09-23", {"temperature": 36.5})
+        a.post("day/2026-09-24", {"comment": "a note"})
+        a.post("day/2026-09-25", {"observationPaused": True})
+        a.post("day/2026-09-26", {})   # after the pause, like 09-27
+
+    def days(self, query=""):
+        return self.a.get(self.PERIOD + query).json["cycles"][0]["days"]
+
+    def test_a_day_with_nothing_on_it_is_not_observed_when_the_option_is_not_sent(self):
+        days = self.days()
+        self.assertEqual(days[:3], [self.NOT_OBSERVED] * 3)
+        self.assertEqual(days, self.days("&toFillAsNotObserved=true"))
+
+    def test_a_day_with_anything_on_it_is_written_as_it_is(self):
+        days = self.days()
+        self.assertEqual(days[3:5], [{"temperature": 36.5}, {"comments": ["a note"]}])
+
+    def test_the_days_after_a_pause_are_not_to_fill_in(self):
+        self.assertEqual(self.days()[6:], [{}, {}])
+
+    def test_without_the_option_a_day_with_nothing_is_empty(self):
+        days = self.days("&toFillAsNotObserved=false")
+        self.assertEqual(days[:3], [{}] * 3)
+        self.assertNotIn("mucusNotObserved", json.dumps(days))
+
+    def test_the_option_is_a_boolean_and_the_other_formats_ignore_it(self):
+        self.assertIssues(self.a.get(self.PERIOD + "&toFillAsNotObserved=maybe"), "query.toFillAsNotObserved")
+        self.assertStatus(self.a.get("export/csv?from=2026-09-20&to=2026-09-27&toFillAsNotObserved=false"), 200)
+
+    def test_an_import_reads_the_days_back_as_not_observed(self):
+        dst = Account()
+        self.assertStatus(dst.post("import", self.a.get(self.PERIOD).json), 200)
+        self.assertEqual([dst.get("day/2026-09-%d" % day).data["dayNotObserved"] for day in (20, 21, 22, 23)], [True, True, True, False])
+
+
 class Import(ApiTest):
     def test_a_file_this_app_exports_imports_back_the_same_days(self):
         src = account_with_a_cycle()
-        f = src.get("export/nfp" + FROM_TO).json
+        f = src.get("export/nfp" + FROM_TO + "&toFillAsNotObserved=false").json
         dst = Account()
         r = dst.post("import", f)
         self.assertStatus(r, 200)
@@ -165,14 +211,14 @@ class Import(ApiTest):
         self.assertEqual((d["stampColor"], d["codifiedBleedingObservation"]), ("Red", []))
 
     def test_a_dry_run_writes_nothing(self):
-        f = account_with_a_cycle().get("export/nfp" + FROM_TO).json
+        f = account_with_a_cycle().get("export/nfp" + FROM_TO + "&toFillAsNotObserved=false").json
         dst = Account()
         r = dst.post("import?dryRun=true", f)
         self.assertEqual((r.status, r.data["dryRun"], len(r.data["daysCreated"])), (200, True, 2))
         self.assertIsNone(dst.get("day/2026-09-20").data["stampColor"])
 
     def test_days_the_account_has_are_kept_unless_override(self):
-        f = account_with_a_cycle().get("export/nfp" + FROM_TO).json
+        f = account_with_a_cycle().get("export/nfp" + FROM_TO + "&toFillAsNotObserved=false").json
         dst = Account()
         dst.post("day/2026-09-20", {"stampColor": "White", "comment": "mine"})
         r = dst.post("import", f)

@@ -2804,6 +2804,11 @@ paths:
         - `anonymous=true` (`pdf`, `nfp`) leaves the user's name off the chart and omits `userInformation` from the NFP file.
           Observations are unchanged. Use it before sharing the file. It does nothing for `csv`.
         - `inline=true` (`nfp` only) returns indented JSON in the response instead of a download.
+        - `toFillAsNotObserved` (`nfp` only, **`true` when not sent**): a day left to fill in is written as
+          `{"mucusNotObserved": true}`. Such a day is a date with no recorded day, or a day with nothing entered on it (the
+          first day of a cycle included), up to the last day of the file. A day with anything on it (a comment, a temperature,
+          a label...) is written as it is, and the days after a pause, up to the next cycle, are no days to fill in: they stay
+          `{}`. `false` writes `{}` for every day with nothing.
 
         The response is an attachment named `laetitia_<date>.<ext>` (except `nfp` with `inline=true`).
 
@@ -2839,6 +2844,9 @@ paths:
         **Each cycle is drawn on the chart of its own type** (introduction, section 7), and consecutive cycles of one type
         make one chart; a period that holds both types holds both charts, one after the other, in one file.
 
+        In the stamp's place, a day not observed shows a blue `?`, a day left to fill in (no recorded day, or nothing entered
+        on it) a violet `!`, and a paused day a pink pause sign.
+
         - Cervical mucus (A4 portrait): one line per day (date, cycle day, stamp, peak, counter, union, sensations,
           observations, comment, and the temperature with its curve when the cycle records temperature), a new page for each
           cycle. A cycle's `comment` is written under the page title of its first page, above the table (4 lines at most).
@@ -2852,7 +2860,9 @@ paths:
 
         `fileInformation`, `userMethodPreferences.preferredMethod` (the method of today's cycle), `userInformation` (unless
         `anonymous=true`) and the cycles of the period, each with its own `method` and its `comment` (see
-        `NfpCycle`). Re-importing an exported file reproduces the account, with these normalisations of the FertilityCare
+        `NfpCycle`). Re-importing an exported file reproduces the account, except that with `toFillAsNotObserved` (on when
+        not sent) the days left to fill in come back as days not observed (with `override=true`, they replace what the
+        account holds on those dates), and with these normalisations of the FertilityCare
         notation: `Br` becomes `B`, `x1`/`x2`/`x3` become uppercase, `C/K` becomes `CK`. The file holds the flow and the brown
         bleeding in its one field `codifiedBleedingObservation` (`VLB`, `MB`, `B`, and `BL` for `L` with brown), the mucus letters
         as one string (`CK`), and the codes of any other part one after the other (`HMB`, `21010DL`, `X1AD`, `APLAP`). The CSV and the PDF write them the same way. The labels with no type yet
@@ -2897,6 +2907,15 @@ paths:
           schema:
             type: boolean
             default: false
+        - name: toFillAsNotObserved
+          in: query
+          required: false
+          description: |-
+            `nfp` only. `true` (also when not sent) = a day left to fill in (no recorded day, or nothing entered on it) is
+            written as `mucusNotObserved`; not the days after a pause. `false` = such a day is `{}`. `1` and `0` are read too.
+          schema:
+            type: boolean
+            default: true
       responses:
         "200":
           description: The file.
@@ -4337,6 +4356,7 @@ components:
           description: |-
             The user recorded nothing that day (`dayNotObserved` of the API). The format calls it incompatible with a
             mucus observation on the same day, but this app can hold both: import accepts it, keeps both and reports it in `warnings`.
+            The export also writes it on a day left to fill in (`toFillAsNotObserved` of `GET /export/nfp`).
           example: true
         booleanPregnancyDetected:
           type: boolean

@@ -61,7 +61,7 @@ class Victim(Account):
         self.description = self.post("description", {"name": self.mark + "-desc", "type": "observation"}).data["id"]
         assert self.post("account", {"customSettings": {"mark": self.mark}}).status == 200
         self.prefix = add_token(self, name=self.mark)[:5]
-        self.nfp = self.get("export/nfp?" + PERIOD).json
+        self.nfp = self.get("export/nfp?" + PERIOD + "&toFillAsNotObserved=false").json
 
 
 def calls(a):

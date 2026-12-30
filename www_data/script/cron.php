@@ -76,7 +76,7 @@ foreach (db_querie_select_cycles_finished($db) as $account) {
 	rewind($csv);
 
 	// the NFP export reads the account the way a logged-in request gives it: the name is "name_user_account"
-	$nfp = nfp_export_json($db, $cycle_start, $account["cycle_complet"], $account + ["name_user_account" => $account["name"]], false);
+	$nfp = nfp_export_json($db, $cycle_start, $account["cycle_complet"], $account + ["name_user_account" => $account["name"]], false, true);
 
 	$file_name = 'laetitia_' . date_human(new DateTime($cycle_start), '_');
 	$sent = mail_send_cycle(
